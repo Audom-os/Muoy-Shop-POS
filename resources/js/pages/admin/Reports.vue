@@ -11,12 +11,13 @@ const today = isoDay();
 const now = new Date();
 const presets = [
     ['ថ្ងៃនេះ', today, today],
+    ['ម្សិលមិញ', daysAgo(1), daysAgo(1)],
     ['7 ថ្ងៃ', daysAgo(6), today],
     ['ខែនេះ', `${today.slice(0, 8)}01`, today],
     ['ខែមុន', isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)), isoDay(new Date(now.getFullYear(), now.getMonth(), 0))],
     ['ឆ្នាំនេះ', `${today.slice(0, 4)}-01-01`, today],
 ];
-const range = reactive({ from: presets[2][1], to: today });
+const range = reactive({ from: presets[3][1], to: today });
 const data = ref(null);
 const loading = ref(false);
 let latest = 0;

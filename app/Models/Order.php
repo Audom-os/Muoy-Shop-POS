@@ -16,11 +16,13 @@ class Order extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['discount_percent' => 0, 'discount' => 0];
+
     protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime'];
+        return ['subtotal' => 'float', 'discount_percent' => 'float', 'discount' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime'];
     }
 
     /** Addresses show the order's own number. The database's number still opens links from before. */
@@ -74,7 +76,7 @@ class Order extends Model
     /** For the customer who placed it. Only their browser knows the request key, which opens it again. */
     public function toPublicArray(): array
     {
-        return $this->only(['request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note', 'delivery', 'latitude', 'longitude', 'distance_km'])
+        return $this->only(['request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'discount_percent', 'discount', 'delivery_fee', 'total', 'note', 'delivery', 'latitude', 'longitude', 'distance_km'])
             + ['progress' => $this->progress(), 'items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'line_total'])];
     }
 }

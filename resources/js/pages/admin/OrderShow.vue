@@ -113,6 +113,7 @@ async function act(action, data, done) {
 
             <dl class="num mt-4 ml-auto max-w-72 space-y-1">
                 <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(order.subtotal) }}</dd></div>
+                <div v-if="order.discount" class="flex justify-between text-good"><dt>បញ្ចុះតម្លៃ {{ order.discount_percent }}%</dt><dd>−{{ usd(order.discount) }}</dd></div>
                 <div class="flex justify-between"><dt>ថ្លៃដឹក</dt><dd>{{ order.delivery_fee === null ? 'មិនទាន់កំណត់' : usd(order.delivery_fee) }}</dd></div>
                 <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(order.total) }}</dd></div>
                 <div class="text-right text-soft">{{ khr(order.total) }}</div>

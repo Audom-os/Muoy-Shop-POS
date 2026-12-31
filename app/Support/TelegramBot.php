@@ -155,6 +155,7 @@ class TelegramBot
             Setting::values()['shop_name']." បានទទួលការបញ្ជាទិញ {$order->order_no} របស់អ្នកហើយ ✅",
             '',
             ...$this->items($order),
+            ...$this->discount($order),
             'ថ្លៃដឹក៖ '.($order->delivery_fee === null ? 'មិនទាន់រាប់បញ្ចូល' : sprintf('$%.2f', $order->delivery_fee)),
             sprintf('សរុប៖ $%.2f', $order->total).($order->sale?->status === 'paid' ? ' (បានបង់រួច)' : ' (បង់ពេលទទួលទំនិញ)'),
             "វិក្កយបត្រ៖ {$order->sale?->invoice_no}",
@@ -205,9 +206,14 @@ class TelegramBot
         ];
     }
 
+    private function discount(Order $order): array
+    {
+        return $order->discount > 0 ? [sprintf('បញ្ចុះតម្លៃ %s%%៖ -$%.2f', $order->discount_percent, $order->discount)] : [];
+    }
+
     private function text(Order $order): string
     {
-        $lines = ["🛍 ការបញ្ជាទិញ {$order->order_no}", ...$this->items($order, $order->status === 'new')];
+        $lines = ["🛍 ការបញ្ជាទិញ {$order->order_no}", ...$this->items($order, $order->status === 'new'), ...$this->discount($order)];
         $lines[] = 'ថ្លៃដឹក៖ '.($order->delivery_fee === null ? 'មិនទាន់កំណត់ (បញ្ចូលបានក្នុង Admin)' : sprintf('$%.2f', $order->delivery_fee));
         $lines[] = sprintf('សរុប៖ $%.2f', $order->total);
         $lines[] = '';

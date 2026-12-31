@@ -18,6 +18,7 @@ export function telegramOrder(order) {
         `សួស្ដី! ខ្ញុំចង់បញ្ជាទិញ ${order.order_no}`,
         ...order.items.slice(0, MAX_LINES).map((i) => `• ${i.product_name} × ${i.quantity} = ${usd(i.line_total)}`),
         ...(more > 0 ? [`… និង ${more} មុខទៀត`] : []),
+        ...(order.discount ? [`បញ្ចុះតម្លៃ ${order.discount_percent}% -${usd(order.discount)}`] : []),
         ...(order.delivery_fee ? [`ថ្លៃដឹក ${usd(order.delivery_fee)}`] : []),
         `សរុប ${usd(order.total)}`,
         '',

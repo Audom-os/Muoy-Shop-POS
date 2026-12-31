@@ -32,6 +32,7 @@ Route::prefix('api')->group(function () {
     Route::get('shop/products/{product}', [ShopController::class, 'product'])->whereNumber('product');
     Route::get('shop/cart', [OrderController::class, 'cart']);
     Route::post('shop/orders', [OrderController::class, 'store'])->middleware('throttle:5,1,orders');
+    Route::post('shop/discount', [OrderController::class, 'discount'])->middleware('throttle:20,1,discount');
     Route::get('shop/orders/{key}', [OrderController::class, 'show'])->whereUuid('key')->middleware('throttle:60,1,order-status');
 
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');

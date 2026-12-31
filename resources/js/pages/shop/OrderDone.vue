@@ -76,6 +76,7 @@ const isNew = computed(() => progress.value === 'new');
                     <li v-for="(i, n) in order.items" :key="n" class="num flex justify-between gap-4"><span>{{ i.product_name }} <span class="text-soft">× {{ i.quantity }}</span></span><span>{{ usd(i.line_total) }}</span></li>
                 </ul>
                 <dl class="num mt-4 space-y-1 border-t border-line pt-4">
+                    <div v-if="order.discount" class="flex justify-between gap-4 text-good"><dt>បញ្ចុះតម្លៃ {{ order.discount_percent }}%</dt><dd>−{{ usd(order.discount) }}</dd></div>
                     <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ order.delivery_fee === null ? 'ហាងនឹងប្រាប់ដោយឡែក' : order.delivery_fee ? usd(order.delivery_fee) : 'ឥតគិតថ្លៃ' }}</dd></div>
                     <div class="flex justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(order.total) }}</dd></div>
                 </dl>

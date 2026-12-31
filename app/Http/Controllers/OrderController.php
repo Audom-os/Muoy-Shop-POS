@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
@@ -46,6 +47,7 @@ class OrderController extends Controller
             'latitude' => 'nullable|required_if:delivery,grab|required_with:longitude|numeric|between:9,15', // Cambodia
             'longitude' => 'nullable|required_with:latitude|numeric|between:102,108',
             'delivery_fee' => 'nullable|numeric', // what the customer saw
+            'discount' => 'nullable|numeric', // what the customer saw
             'note' => 'nullable|string|max:255',
             'subtotal' => 'required|numeric', // what the customer saw
             'items' => 'required|array|min:1|max:'.self::MAX_LINES,
@@ -70,9 +72,14 @@ class OrderController extends Controller
         }
 
         $delivery = $this->delivery($data, $settings);
+        $percent = Customer::withDiscount($data['name'], $data['phone'])->discount ?? 0;
+        $discount = round($subtotal * $percent / 100, 2);
+        if ($discount < (float) ($data['discount'] ?? 0) - 0.02) {
+            throw ValidationException::withMessages(['discount' => 'ការបញ្ចុះតម្លៃទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
+        }
 
         try {
-            $order = DB::transaction(function () use ($data, $lines, $subtotal, $delivery) {
+            $order = DB::transaction(function () use ($data, $lines, $subtotal, $delivery, $percent, $discount) {
                 $order = Order::create([
                     'order_no' => Numbering::next('ORD', 'orders', 'order_no'),
                     ...collect($data)->only(['request_key', 'name', 'area', 'note']),
@@ -81,7 +88,9 @@ class OrderController extends Controller
                     'address' => $data['address'] ?? 'ទីតាំងលើផែនទី',
                     'phone' => preg_replace('/[ \-]/', '', $data['phone']),
                     'subtotal' => $subtotal,
-                    'total' => round($subtotal + (float) $delivery['delivery_fee'], 2),
+                    'discount_percent' => $percent,
+                    'discount' => $discount,
+                    'total' => round($subtotal - $discount + (float) $delivery['delivery_fee'], 2),
                 ]);
                 $order->items()->createMany($lines);
 
@@ -94,6 +103,14 @@ class OrderController extends Controller
         $bot->announce($order);
 
         return response()->json($order->toPublicArray(), 201);
+    }
+
+    /** The percent off for a customer whom the shop gave one. Says nothing else about who is a customer. */
+    public function discount(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:100', 'phone' => 'required|string|max:30']);
+
+        return response()->json(['percent' => Customer::withDiscount($data['name'], $data['phone'])->discount ?? 0]);
     }
 
     /** Lets the customer's page follow what the shop does with the order. */

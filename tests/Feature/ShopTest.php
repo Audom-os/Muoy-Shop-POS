@@ -710,6 +710,40 @@ class ShopTest extends TestCase
         $send(['area' => 'province', 'address' => 'ភ្នំពេញ'] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('latitude', null);
     }
 
+    public function test_a_customers_discount_comes_off_their_website_order(): void
+    {
+        $product = $this->product();
+        $this->signIn();
+        $this->postJson('/api/admin/customers', ['name' => 'X', 'discount' => 101])->assertJsonValidationErrors('discount');
+        $id = $this->postJson('/api/admin/customers', ['name' => 'Chan Dara', 'phone' => '+855 98 700 100', 'discount' => 15])->assertCreated()->assertJsonPath('discount', 15)->json('id');
+        $ask = fn (string $name, string $phone) => $this->postJson('/api/shop/discount', ['name' => $name, 'phone' => $phone])->assertOk()->json();
+        $this->assertSame(['percent' => 15], $ask('chan  dara', '098700100'));
+        // Both must be right.
+        $this->assertSame(['percent' => 0], $ask('Chan', '098700100'));
+        $this->assertSame(['percent' => 0], $ask('Chan Dara', '098700101'));
+
+        // 15% off the goods, not off the delivery.
+        $who = ['name' => 'Chan Dara', 'phone' => '098 700 100', 'area' => 'province', 'delivery' => 'jt', 'delivery_fee' => 2];
+        $order = $this->postJson('/api/shop/orders', $this->orderPayload($product, $who + ['discount' => 3]))->assertCreated()
+            ->assertJsonPath('discount_percent', 15)->assertJsonPath('discount', 3)->assertJsonPath('total', 19)->json('order_no');
+        // Never the discount that the browser says.
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['discount' => 3]))->assertJsonValidationErrors('discount');
+
+        $this->postJson("/api/admin/orders/{$order}/accept", ['payment_method' => 'cash'])->assertOk();
+        $sale = Sale::first();
+        $this->assertSame([20.0, 3.0, 17.0, $id], [$sale->subtotal, $sale->discount, $sale->total, $sale->customer_id]);
+        $this->assertSame(1, Customer::count());
+        // A fee told by the shop is added to what is left.
+        $order = $this->postJson('/api/shop/orders', $this->orderPayload($product, ['area' => 'siem_reap'] + $who))->assertCreated()->assertJsonPath('total', 17)->json('order_no');
+        $this->postJson("/api/admin/orders/{$order}/accept", ['payment_method' => 'cash', 'delivery_fee' => 1])->assertOk()->assertJsonPath('total', 18);
+
+        // Saving without the discount keeps it. Staff who may not edit customers cannot give one.
+        $this->putJson("/api/admin/customers/{$id}", ['name' => 'Chan Dara', 'phone' => '098700100'])->assertOk()->assertJsonPath('discount', 15);
+        $this->putJson("/api/admin/customers/{$id}", ['name' => 'Chan Dara', 'phone' => '098700100', 'discount' => null])->assertOk()->assertJsonPath('discount', 0);
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]));
+        $this->postJson('/api/admin/customers', ['name' => 'Y', 'discount' => 50])->assertCreated()->assertJsonPath('discount', 0);
+    }
+
     public function test_orders_to_a_province_go_with_the_chosen_courier(): void
     {
         $product = $this->product();

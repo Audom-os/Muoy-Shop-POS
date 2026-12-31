@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\Customer;
 use App\Models\Order;
 use App\Support\TelegramBot;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +23,14 @@ class SettleOrder
             // Only when the website could not tell the fee yet.
             if ($locked->delivery_fee === null && $deliveryFee !== null) {
                 $fee = round($deliveryFee, 2);
-                $locked->fill(['delivery_fee' => $fee, 'total' => round($locked->subtotal + $fee, 2)]);
+                $locked->fill(['delivery_fee' => $fee, 'total' => round($locked->subtotal - $locked->discount + $fee, 2)]);
             }
 
             $sale = ($this->record)([
                 'items' => $items->map->only(['product_id', 'quantity', 'unit_price'])->all(),
+                'discount' => $locked->discount,
+                // Their number can be written differently in the list of customers.
+                'customer_id' => $locked->discount > 0 ? Customer::withDiscount($locked->name, $locked->phone)?->id : null,
                 'customer_name' => $locked->name,
                 'customer_phone' => $locked->phone,
                 'customer_address' => $locked->address,

@@ -48,11 +48,20 @@ class CustomerController extends Controller
 
     private function validated(Request $request, ?Customer $customer = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => 'required|string|max:150',
             'phone' => ['nullable', 'string', 'max:30', Rule::unique('customers')->ignore($customer)],
             'address' => 'nullable|string|max:255',
             'note' => 'nullable|string|max:255',
+            'discount' => 'nullable|numeric|between:0,100', // percent
         ]);
+        // Anyone at the till may add a customer, but a discount is money.
+        if ($request->user()->allows('customers_edit') && $request->has('discount')) {
+            $data['discount'] ??= 0;
+        } else {
+            unset($data['discount']);
+        }
+
+        return $data;
     }
 }

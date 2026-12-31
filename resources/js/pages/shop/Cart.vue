@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
@@ -47,7 +47,26 @@ const feeText = computed(() => {
     if (fee.value !== null) return fee.value ? usd(fee.value) : 'ឥតគិតថ្លៃ';
     return inTown.value && grab.value && shopPlace() && !place.value ? 'ជ្រើសទីតាំងលើផែនទី' : 'ហាងនឹងប្រាប់';
 });
-const total = computed(() => Math.round((subtotal.value + (fee.value ?? 0)) * 100) / 100);
+// The shop gives some customers a discount. It is found by their name and phone number together.
+const percent = ref(0);
+const discount = computed(() => Math.round(subtotal.value * percent.value) / 100);
+let timer;
+let asked = 0;
+function askDiscount() {
+    clearTimeout(timer);
+    const mine = ++asked;
+    percent.value = 0;
+    const { name, phone } = form;
+    if (!name.trim() || phone.replace(/\D/g, '').length < 8) return;
+    timer = setTimeout(async () => {
+        // Without an answer the server still takes it off when the order is sent.
+        const found = await api.post('shop/discount', { name, phone }).catch(() => null);
+        if (found && mine === asked) percent.value = found.percent;
+    }, 500);
+}
+watch(() => [form.name, form.phone], askDiscount);
+onBeforeUnmount(() => clearTimeout(timer));
+const total = computed(() => Math.round((subtotal.value - discount.value + (fee.value ?? 0)) * 100) / 100);
 const blocked = computed(() => cart.items.some((i) => !i.available));
 
 function change(item, by) {
@@ -65,7 +84,7 @@ async function order() {
     problem.value = '';
     try {
         const done = await api.post('shop/orders', {
-            ...form, request_key: key, subtotal: subtotal.value,
+            ...form, request_key: key, subtotal: subtotal.value, discount: discount.value,
             ...(inTown.value && place.value ? { latitude: place.value.lat, longitude: place.value.lng } : {}),
             ...(inTown.value && grab.value ? { delivery: 'grab', delivery_fee: fee.value } : {}),
             ...(inTown.value ? {} : { delivery: courier.value, delivery_fee: fee.value }),
@@ -82,6 +101,7 @@ async function order() {
         errors.value = e.errors ?? {};
         problem.value = e.message;
         if (errors.value.items) refresh().catch(() => {});
+        if (errors.value.discount) askDiscount();
         if (errors.value.delivery_fee) loadShop().catch(() => {});
     } finally {
         busy.value = false;
@@ -163,6 +183,7 @@ async function order() {
 
                 <dl class="num space-y-1 border-t border-line pt-4">
                     <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(subtotal) }}</dd></div>
+                    <div v-if="percent" class="flex justify-between font-medium text-good"><dt>បញ្ចុះតម្លៃ {{ percent }}%</dt><dd>−{{ usd(discount) }}</dd></div>
                     <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ feeText }}</dd></div>
                     <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(total) }}</dd></div>
                     <div class="text-right text-soft">{{ khr(total) }}</div>
