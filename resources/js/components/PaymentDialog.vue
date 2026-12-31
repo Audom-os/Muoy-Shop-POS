@@ -19,7 +19,8 @@ const choosing = ref(false);
 const code = computed(() => (form.mode === 'aba' && shop.settings.shop_khqr && total.value > 0 ? `/api/admin/khqr?amount=${total.value}` : null));
 const codeFailed = ref(false);
 
-const modes = [...Object.entries(PAYMENTS), ['debt', 'ជំពាក់']];
+// One KHQR is enough at the till: money sent to another account can be corrected on the invoice.
+const modes = [['cash', PAYMENTS.cash], ['aba', 'KHQR'], ['debt', 'ជំពាក់']];
 const typed = computed(() => form.usd !== '' || form.khr !== '');
 const change = computed(() => changeFor(total.value, form.usd, form.khr));
 const short = computed(() => form.mode === 'cash' && typed.value && change.value.usd < 0);
@@ -66,7 +67,7 @@ async function pay() {
         <form class="space-y-4" @submit.prevent="pay">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
 
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div class="grid grid-cols-3 gap-2">
                 <label v-for="[key, text] in modes" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.mode === key ? 'border-ink bg-ink text-white' : 'border-line'">
                     <input v-model="form.mode" type="radio" :value="key" class="sr-only">{{ text }}
                 </label>
@@ -86,7 +87,6 @@ async function pay() {
                     <p class="text-right">{{ khr(Math.abs(change.usd)) }}<template v-if="change.dollars && change.riel"> ឬ ${{ change.dollars }} + {{ riel(change.riel) }}</template></p>
                 </div>
             </template>
-            <p v-else-if="form.mode !== 'debt'" class="rounded-lg bg-mist px-4 py-3 text-[15px]">ពិនិត្យថាប្រាក់ចូលគណនី {{ form.mode === 'aba' ? 'ABA' : 'ACLEDA' }} ហើយ សឹមចុច «បង់រួច»។<span v-if="code" class="mt-1 block">ភ្ញៀវស្កេន QR ដោយ app ធនាគារណាក៏បាន។ ចំនួនប្រាក់មានស្រាប់។</span></p>
 
             <div v-if="cart.customer" class="flex items-center justify-between gap-3 rounded-lg border border-line py-1.5 pr-1.5 pl-4">
                 <span class="min-w-0"><span class="block font-medium wrap-break-word">{{ cart.customer.name }}</span><span v-if="cart.customer.phone" class="num block text-sm text-soft">{{ cart.customer.phone }}</span></span>
