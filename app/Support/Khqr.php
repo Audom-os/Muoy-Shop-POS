@@ -48,13 +48,18 @@ class Khqr
     public static function forAmount(float $usd, string $bank = 'aba', ?string $currency = null, int $number = 0): ?array
     {
         $settings = Setting::values();
-        // Rounded to 100 riel, as everywhere on the website.
-        $riel = (int) round($usd * (int) $settings['exchange_rate'] / 100) * 100;
+        $riel = self::riel($usd);
         $currency ??= $settings['khqr_currency'];
         $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $usd);
         $made = self::withAmount($settings[self::BANKS[$bank]], $amount, $currency, now()->getTimestampMs() + $number % 1000);
 
         return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $usd, 'bank' => $bank] : null;
+    }
+
+    /** Dollars in riel, rounded to 100 as everywhere on the website. */
+    public static function riel(float $usd): int
+    {
+        return (int) round($usd * (int) Setting::values()['exchange_rate'] / 100) * 100;
     }
 
     /** @param  int  $made  in milliseconds: no two codes should share it */

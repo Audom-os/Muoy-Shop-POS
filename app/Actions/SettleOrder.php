@@ -44,6 +44,7 @@ class SettleOrder
                 'payment_method' => $paymentMethod,
                 'status' => $paymentMethod === 'cod' ? 'unpaid' : 'paid',
                 'in_riel' => $inRiel,
+                'asked' => $locked->total,
                 // The delivery fee goes to the driver, so it is written down but not counted as a sale.
                 'note' => $locked->order_no.($locked->delivery_fee > 0 ? sprintf(' · ថ្លៃដឹក $%.2f (មិនរាប់ក្នុងសរុប)', $locked->delivery_fee) : ''),
                 'below_zero' => true, // staff are warned when the recorded stock is short

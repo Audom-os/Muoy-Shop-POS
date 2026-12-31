@@ -28,6 +28,7 @@ const facts = computed(() => [
     owesChange.value && ['សរុប', money.value.total],
     owesChange.value && ['ប្រាក់ទទួល', received.value],
     ['បង់តាម', paymentText(props.sale)],
+    props.sale.bank_payment && ['ប្រាក់ចូល ABA', `${props.sale.bank_payment.money} · ${props.sale.bank_payment.payer}`],
     ['អតិថិជន', props.sale.customer?.name ?? 'អតិថិជនទូទៅ'],
     ['ចំនួនទំនិញ', props.sale.items.reduce((n, i) => n + i.quantity, 0)],
 ].filter(Boolean));

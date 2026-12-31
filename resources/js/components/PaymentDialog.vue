@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
-import { changeFor, KHQR_SETTINGS, khr, PAYMENTS, riel, startRiel, usd } from '../format';
+import { changeFor, dateTime, KHQR_SETTINGS, khr, PAYMENTS, riel, startRiel, usd } from '../format';
 import { cart, customerDiscount, discount, discountOk, extraDiscount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
@@ -48,7 +48,28 @@ watch(() => [form.name, form.phone], () => {
 });
 onBeforeUnmount(() => clearTimeout(wait));
 
-async function pay() {
+// ABA writes every payment in the shop's Telegram group. When the money for the code on the screen is there, the sale finishes by itself.
+const bank = reactive({ watching: false, earlier: null });
+const asking = computed(() => (form.mode === 'aba' && code.value ? { amount: total.value, in_riel: form.riel } : null));
+let shownAt;
+let timer;
+async function look(asked) {
+    const found = await api.get('admin/khqr/payment', { ...asked, waited: Math.round((Date.now() - shownAt) / 1000) }).catch(() => null);
+    if (asked !== asking.value || !shownAt) return;
+    if (found) Object.assign(bank, { watching: found.watching, earlier: found.earlier ?? null });
+    if (found && !found.watching) return;
+    if (found?.payment && !busy.value) await pay(found.payment.id);
+    if (asked === asking.value && shownAt) timer = setTimeout(look, 2000, asked);
+}
+watch(asking, (asked) => {
+    clearTimeout(timer);
+    Object.assign(bank, { watching: false, earlier: null });
+    shownAt = Date.now();
+    if (asked) look(asked);
+}, { immediate: true });
+onBeforeUnmount(() => { shownAt = null; clearTimeout(timer); });
+
+async function pay(payment = null) {
     busy.value = true;
     error.value = '';
     // No amount typed means the customer gave the exact money.
@@ -63,11 +84,13 @@ async function pay() {
             payment_method: form.mode === 'debt' ? 'cash' : form.mode,
             status: form.mode === 'debt' ? 'unpaid' : 'paid',
             in_riel: Boolean(code.value) && form.riel,
+            ...(payment ? { bank_payment_id: payment } : {}),
             ...cash,
         });
         emit('paid', sale);
     } catch (e) {
-        error.value = e.message;
+        // Another till was faster with the same amount: keep waiting for ours.
+        if (!e.errors?.bank_payment_id) error.value = e.message;
     } finally {
         busy.value = false;
     }
@@ -77,7 +100,7 @@ async function pay() {
 <template>
     <Modal title="គិតលុយ" :wide="Boolean(code)" @close="emit('close')">
         <div :class="code && 'grid items-start gap-5 md:grid-cols-[1fr_20rem]'">
-        <form class="space-y-4" @submit.prevent="pay">
+        <form class="space-y-4" @submit.prevent="bank.watching || pay()">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
             <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បានបញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
             <p v-if="extraDiscount" class="num flex justify-between font-medium text-good"><span>{{ customerDiscount ? 'បញ្ចុះថែម' : 'បានបញ្ចុះតម្លៃ' }} {{ cart.extra }}%</span><span>−{{ usd(extraDiscount) }}</span></p>
@@ -115,7 +138,15 @@ async function pay() {
             </div>
 
             <p v-if="error" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ error }}</p>
-            <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short || !discountOk">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
+            <template v-if="bank.watching">
+                <p class="flex items-center gap-3 rounded-lg bg-mist px-4 py-3 font-medium" role="status"><span class="size-3 shrink-0 animate-pulse rounded-full bg-good"></span>{{ busy ? 'ប្រាក់ចូលហើយ កំពុងរក្សាទុក…' : 'កំពុងរង់ចាំប្រាក់ចូល ABA… វានឹងបិទខ្លួនឯង' }}</p>
+                <div v-if="bank.earlier" class="num rounded-lg border border-line px-4 py-3 text-[15px]">
+                    <p>មានប្រាក់ <b>{{ bank.earlier.money }}</b> ចូលមុនបើក QR នេះ ({{ dateTime(bank.earlier.paid_at).slice(-5) }}) ពី {{ bank.earlier.payer }}</p>
+                    <button type="button" class="btn btn-line mt-2 w-full" :disabled="busy || !discountOk" @click="pay(bank.earlier.id)">ប្រើប្រាក់នេះ</button>
+                </div>
+                <button type="button" class="btn btn-line w-full" :disabled="busy || !discountOk" @click="pay()">ខ្ញុំបានពិនិត្យខ្លួនឯង — បង់រួច</button>
+            </template>
+            <button v-else class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short || !discountOk">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
         </form>
         <KhqrCode v-if="code" v-model:riel="form.riel" :url="code" :bank="form.mode" :total="total" class="max-md:-order-1" />
         </div>

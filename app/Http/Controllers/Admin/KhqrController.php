@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BankPayment;
+use App\Support\BankGroup;
 use App\Support\Khqr;
 use App\Support\KhqrCard;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -19,6 +22,27 @@ class KhqrController extends Controller
         $data = $request->validate(['amount' => 'required|numeric|between:0.01,9999999'] + self::CHOICE); // in dollars
 
         return self::card(Khqr::forAmount(round((float) $data['amount'], 2), $data['bank'] ?? 'aba', $data['currency'] ?? null));
+    }
+
+    /**
+     * Has the money for the ABA code on the screen arrived? The till asks every two seconds.
+     * waited: for how many seconds the code has been there. Money from before it was shown is only mentioned.
+     */
+    public function payment(Request $request): JsonResponse
+    {
+        $data = $request->validate(['amount' => 'required|numeric|between:0.01,9999999', 'in_riel' => 'sometimes|boolean', 'waited' => 'required|integer|min:0']);
+        if (! BankGroup::ready()) {
+            return response()->json(['watching' => false]);
+        }
+        $shown = now()->subSeconds(min($data['waited'], 3600) + 2);
+        $free = BankPayment::query()->free(round((float) $data['amount'], 2), $request->boolean('in_riel'))
+            ->where('paid_at', '>=', $shown->copy()->subMinutes(BankPayment::MINUTES))->get(['id', 'currency', 'amount', 'payer', 'paid_at']);
+
+        return response()->json([
+            'watching' => true,
+            'payment' => $free->first(fn ($p) => $p->paid_at >= $shown->startOfSecond()),
+            'earlier' => $free->last(fn ($p) => $p->paid_at < $shown->startOfSecond()),
+        ]);
     }
 
     public static function card(?array $khqr): Response

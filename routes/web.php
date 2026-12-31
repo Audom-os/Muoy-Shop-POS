@@ -54,6 +54,7 @@ Route::prefix('api')->group(function () {
             Route::post('sales/{sale}/pay', [SaleController::class, 'pay']);
             Route::apiResource('sales', SaleController::class)->only('index', 'show', 'store');
             Route::get('khqr', KhqrController::class);
+            Route::get('khqr/payment', [KhqrController::class, 'payment']);
             Route::get('orders', [AdminOrderController::class, 'index']);
             Route::get('orders/waiting', [AdminOrderController::class, 'waiting']);
             Route::get('orders/{order}', [AdminOrderController::class, 'show'])->where('order', 'ORD-\d+|\d+');

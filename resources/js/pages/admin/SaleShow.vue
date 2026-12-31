@@ -113,6 +113,7 @@ async function print(narrow) {
             <p class="mt-8 text-center text-[15px]">សូមអរគុណ!</p>
         </article>
         <p v-if="sale.user" class="no-print mt-3 text-center text-[15px] text-soft">អ្នកលក់៖ {{ sale.user.name }}</p>
+        <p v-if="sale.bank_payment" class="no-print num mt-3 text-center text-[15px] text-soft">ប្រាក់ចូល ABA {{ sale.bank_payment.money }} · {{ sale.bank_payment.payer }}<br>Trx. ID {{ sale.bank_payment.trx_id }} · APV {{ sale.bank_payment.apv }}</p>
         <p v-if="may('cost')" class="no-print num mt-3 text-center text-[15px] text-soft">ចំណេញ {{ usd(sale.total - sale.cost_total) }} (មិនបង្ហាញលើក្រដាសបោះពុម្ពទេ)</p>
 
         <Modal v-if="dialog === 'pay'" title="ទទួលប្រាក់" @close="dialog = null">

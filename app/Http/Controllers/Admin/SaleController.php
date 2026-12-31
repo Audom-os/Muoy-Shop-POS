@@ -39,7 +39,7 @@ class SaleController extends Controller
 
     public function show(Sale $sale): JsonResponse
     {
-        return response()->json($sale->load(['items', 'customer', 'user:id,name']));
+        return response()->json($sale->load(['items', 'customer', 'user:id,name', 'bankPayment']));
     }
 
     public function store(Request $request, RecordSale $record): JsonResponse
@@ -59,6 +59,7 @@ class SaleController extends Controller
             'payment_method' => ['required', Rule::in($request->input('status') === 'unpaid' ? [...Sale::PAYMENTS, 'cod'] : Sale::PAYMENTS)],
             'status' => 'required|in:paid,unpaid',
             'in_riel' => 'sometimes|boolean',
+            'bank_payment_id' => 'sometimes|integer', // the money the POS saw arrive at ABA
             'sold_on' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'note' => 'nullable|string|max:255',
             // Cash handed over at the POS; left out for sales typed in by hand.
@@ -70,7 +71,7 @@ class SaleController extends Controller
 
         $sale = $record($data, $request->user()->id);
 
-        return response()->json($sale->load(['items', 'customer']), 201);
+        return response()->json($sale->load(['items', 'customer', 'bankPayment']), 201);
     }
 
     public function pay(Request $request, Sale $sale): JsonResponse

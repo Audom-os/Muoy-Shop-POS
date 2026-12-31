@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\BankPayment;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
@@ -63,6 +64,10 @@ class RecordSale
                 'sold_at' => empty($data['sold_on']) ? now() : Carbon::parse($data['sold_on'])->setTimeFrom(now()),
             ]);
             $sale->items()->createMany($lines);
+            if ($data['payment_method'] === 'aba' && $data['status'] === 'paid') {
+                // An order was paid with its delivery fee, and perhaps hours ago.
+                BankPayment::claim($sale, $data['asked'] ?? $total, $data['bank_payment_id'] ?? null, isset($data['asked']) ? now()->subDay() : now()->subMinutes(BankPayment::MINUTES));
+            }
 
             foreach ($lines as $line) {
                 $products[$line['product_id']]->moveStock(-$line['quantity'], 'sale', $sale->invoice_no, (bool) ($data['below_zero'] ?? false));

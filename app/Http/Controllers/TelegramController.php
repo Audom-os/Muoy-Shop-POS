@@ -6,6 +6,7 @@ use App\Actions\SettleOrder;
 use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BankGroup;
 use App\Support\TelegramBot;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -52,7 +53,7 @@ class TelegramController extends Controller
     }
 
     /** Called by Telegram. Always answers 200 once the secret is right, or Telegram would send the same tap again. */
-    public function webhook(Request $request, SettleOrder $settle): Response
+    public function webhook(Request $request, SettleOrder $settle, BankGroup $bank): Response
     {
         abort_unless($this->bot->enabled() && hash_equals($this->bot->secret(), (string) $request->header('X-Telegram-Bot-Api-Secret-Token')), 404);
 
@@ -63,6 +64,8 @@ class TelegramController extends Controller
                 $this->heard($message);
             } elseif ($connection = $request->input('business_connection')) {
                 $this->connected($connection);
+            } elseif (in_array($request->input('message.chat.type'), ['group', 'supergroup'], true)) {
+                $bank->heard($request->input('message'));
             } elseif ($request->input('message.chat.type') === 'private') {
                 $this->wrote((string) $request->input('message.chat.id'), (string) $request->input('message.text'));
             }

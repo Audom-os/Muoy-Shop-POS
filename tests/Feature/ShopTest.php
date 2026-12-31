@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BankPayment;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Order;
@@ -10,6 +11,7 @@ use App\Models\Promotion;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BankGroup;
 use App\Support\FreePieces;
 use App\Support\Khqr;
 use App\Support\Photo;
@@ -179,7 +181,7 @@ class ShopTest extends TestCase
             ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
             ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['POST', '/api/account/telegram'], ['DELETE', '/api/account/telegram'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
-            ['GET', '/api/admin/khqr'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
+            ['GET', '/api/admin/khqr'], ['GET', '/api/admin/khqr/payment'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
         ];
     }
 
@@ -1220,6 +1222,99 @@ class ShopTest extends TestCase
             $this->postJson('/api/admin/orders/'.Order::max('id').'/accept', $how)->assertOk();
             $this->assertSame($inRiel, Sale::latest('id')->first()->in_riel, "case {$i}");
         }
+    }
+
+    public function test_messages_of_the_bank_are_read_exactly(): void
+    {
+        $end = ' paid by TEST PAYER (*123) on Dec 31, 07:44 PM via ABA KHQR (ACLBKHPPXXX) at TEST SHOP. Trx. ID: 100000000000001, APV: 593266.';
+        foreach (['$2.75' => ['USD', 275], '$1,250.00' => ['USD', 125000], '$3' => ['USD', 300], '៛24,600' => ['KHR', 24600], 'KHR 24,600' => ['KHR', 24600], '24,600 ៛' => ['KHR', 24600]] as $money => [$currency, $amount]) {
+            $this->assertSame(['currency' => $currency, 'amount' => $amount, 'payer' => 'TEST PAYER (*123)', 'trx_id' => '100000000000001', 'apv' => '593266'], BankGroup::read($money.$end), $money);
+        }
+        // No currency, something in front, or no transaction: better not read than read wrong.
+        foreach (['24,600'.$end, 'Refund $5.00'.$end, '$5.00 paid by TEST', '$1.234'.$end, 'hello'] as $text) {
+            $this->assertNull(BankGroup::read($text), $text);
+        }
+    }
+
+    public function test_money_that_arrives_at_the_bank_finishes_the_sale_at_the_till(): void
+    {
+        config(['services.telegram.token' => '123:abc']);
+        Http::preventStrayRequests();
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
+        $said = fn () => Http::recorded()->map(fn ($pair) => $pair[0]->data())->values();
+        $secret = ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramBot::class)->secret()];
+        $bank = ['id' => 500, 'is_bot' => true, 'first_name' => 'PayWay by ABA', 'username' => 'test_bank_bot'];
+        $write = fn (string $text, array $from, int $chat = -100, array $more = []) => $this->postJson('/api/telegram', ['message' => $more + ['date' => time(), 'chat' => ['id' => $chat, 'type' => 'supergroup'], 'from' => $from, 'text' => $text]], $secret)->assertOk();
+        $trx = 0;
+        $money = function (string $amount, ?array $from = null, int $chat = -100, array $more = []) use ($write, $bank, &$trx) {
+            $trx++;
+            $write("{$amount} paid by TEST PAYER (*123) on Dec 31, 07:44 PM via ABA PAY at TEST SHOP. Trx. ID: {$trx}, APV: 593266.", $from ?? $bank, $chat, $more);
+        };
+        $owner = User::factory()->create(['role' => 'owner'])->forceFill(['telegram_chat_id' => '77']);
+        $owner->save();
+        User::factory()->create(['role' => 'staff', 'permissions' => []])->forceFill(['telegram_chat_id' => '88'])->save();
+        $this->actingAs($owner);
+        $ask = fn (float $usd, bool $riel = false, int $waited = 5) => $this->getJson('/api/admin/khqr/payment?'.http_build_query(['amount' => $usd, 'in_riel' => (int) $riel, 'waited' => $waited]))->assertOk();
+
+        // Nothing counts until an owner chooses the group.
+        $money('$20.00');
+        $ask(20)->assertExactJson(['watching' => false]);
+        $write('/aba', ['id' => 88]);
+        $write('/aba', ['id' => 99]);
+        $money('$20.00');
+        $this->assertSame(0, BankPayment::count());
+        $write('/aba@muoyshop_bot', ['id' => 77]);
+        // Only the bank's own bot, in that group.
+        $money('$20.00', ['id' => 99, 'is_bot' => false, 'first_name' => 'PayWay by ABA']);
+        $money('$20.00', ['id' => 600, 'is_bot' => true, 'first_name' => 'Other bot']);
+        $money('$20.00', null, -200);
+        $money('$20.00', null, -100, ['sender_chat' => ['id' => -100]]);
+        $this->assertSame(0, BankPayment::count());
+        $ask(20)->assertJsonPath('watching', true)->assertJsonPath('payment', null);
+        $money('$20.00');
+        $this->assertStringContainsString('$20.00', $said()->last()['text']);
+        $money('$20.00', ['id' => 601, 'is_bot' => true, 'first_name' => 'PayWay copy']);
+        $this->assertSame(1, BankPayment::count());
+
+        // Exactly this amount in this currency, and one payment for one sale.
+        $ask(20.01)->assertJsonPath('payment', null);
+        $ask(20, true)->assertJsonPath('payment', null);
+        $id = $ask(20)->assertJsonPath('payment.money', '$20.00')->json('payment.id');
+        $product = $this->product([], 100);
+        $sale = fn (array $extra) => $this->postJson('/api/admin/sales', $this->salePayload($product, $extra + ['payment_method' => 'aba']));
+        $sale(['bank_payment_id' => $id, 'in_riel' => true])->assertJsonValidationErrors('bank_payment_id');
+        $this->assertSame(0, Sale::count());
+        $sale(['bank_payment_id' => $id])->assertCreated()->assertJsonPath('bank_payment.payer', 'TEST PAYER (*123)');
+        $sale(['bank_payment_id' => $id])->assertJsonValidationErrors('bank_payment_id');
+        $ask(20)->assertJsonPath('payment', null)->assertJsonPath('earlier', null);
+
+        // In riel. Money from before the code was shown is only mentioned.
+        $money('៛82,000', null, -100, ['date' => time() - 60]);
+        $id = $ask(20, true)->assertJsonPath('payment', null)->assertJsonPath('earlier.money', '82,000 ៛')->json('earlier.id');
+        $this->assertSame($id, $ask(20, true, 90)->json('payment.id'));
+        // Finished by hand: the money is used up, whether it came before the sale or just after it.
+        $sale(['in_riel' => true])->assertCreated()->assertJsonPath('bank_payment.id', $id);
+        $sale([])->assertCreated()->assertJsonPath('bank_payment', null);
+        $money('$20.00');
+        $ask(20)->assertJsonPath('payment', null)->assertJsonPath('earlier', null);
+        $this->assertSame(0, BankPayment::whereNull('sale_id')->count());
+
+        // The same message twice is one payment. One that cannot be read is said aloud.
+        $trx--;
+        $money('$20.00');
+        $this->assertSame(3, BankPayment::count());
+        $money('20.00');
+        $this->assertStringContainsString('មិនបាន', $said()->last()['text']);
+
+        // A website order of this amount is suggested to staff, and accepting it uses the money.
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(['price' => 7]), ['subtotal' => 7], 1))->assertCreated();
+        $order = Order::sole();
+        $this->travel(5)->minutes();
+        $money(sprintf('$%.2f', $order->total), null, -100, ['date' => now()->timestamp]);
+        $this->assertSame("aba:{$order->id}", $said()->last()['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+        $this->assertSame('new', $order->refresh()->status);
+        $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba', 'in_riel' => false])->assertOk();
+        $this->assertSame($order->refresh()->sale_id, BankPayment::latest('id')->first()->sale_id);
     }
 
     public function test_an_order_is_saved_when_telegram_is_down(): void
