@@ -1,0 +1,31 @@
+/**
+ * The Android app shows this website. It does what its web view cannot: print, save files and update itself.
+ * It adds «MuoyApp» to the page and its version to the browser's name (lib/shop_page.dart in the app).
+ */
+const app = window.MuoyApp;
+const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more }));
+
+/** The version of the app this page is shown in, or an empty text in a browser. */
+export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)/)?.[1] ?? '' : '';
+export const lookForUpdate = () => tell('update');
+
+if (app) window.print = () => tell('print');
+
+/** Hands a file to the app, or to the browser. */
+export async function saveFile(blob, name) {
+    if (app) {
+        const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
+        tell('save', { name, data });
+        return;
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}

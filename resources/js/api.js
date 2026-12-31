@@ -1,3 +1,5 @@
+import { saveFile } from './phoneApp';
+
 /** Small fetch wrapper: JSON in, JSON out, Laravel CSRF cookie, readable errors. */
 export class ApiError extends Error {
     constructor(status, message, errors = {}) {
@@ -56,7 +58,7 @@ async function request(method, url, data) {
     return json;
 }
 
-/** Fetches a file and hands it to the browser to save. Errors are readable, unlike with a plain link. */
+/** Fetches a file and has it saved. Errors are readable, unlike with a plain link. */
 async function download(url, params) {
     let res;
     try {
@@ -69,11 +71,7 @@ async function download(url, params) {
         if (res.status === 401) onSignedOut();
         throw new ApiError(res.status, messageFor(res.status, json), json?.errors);
     }
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(await res.blob());
-    link.download = res.headers.get('Content-Disposition')?.match(/filename="?([^";]+)/)?.[1] ?? 'report.xlsx';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    await saveFile(await res.blob(), res.headers.get('Content-Disposition')?.match(/filename="?([^";]+)/)?.[1] ?? 'report.xlsx');
 }
 
 export default {
