@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Khqr;
 use App\Support\Photo;
 use App\Support\TelegramBot;
 use Database\Seeders\DemoSeeder;
@@ -604,6 +605,9 @@ class ShopTest extends TestCase
         $this->postJson('/api/admin/uploads', ['image' => UploadedFile::fake()->create('x.php', 5)])->assertUnprocessable();
     }
 
+    /** A made-up KHQR code with a correct checksum. */
+    private const KHQR = '00020101021130490013testkhqr@test01150000000000000010209Test Bank5204581453031165802KH5909TEST SHOP6009Siem Reap63044030';
+
     private function orderPayload(Product $product, array $extra = [], int $qty = 2): array
     {
         return $extra + [
@@ -785,6 +789,8 @@ class ShopTest extends TestCase
         $secret = ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramBot::class)->secret()];
         $hear = fn (string $from, string $text) => $this->postJson('/api/telegram', ['business_message' => ['business_connection_id' => 'conn-1', 'from' => ['id' => (int) $from], 'chat' => ['id' => 555, 'type' => 'private'], 'text' => $text]], $secret)->assertOk();
         User::factory()->create()->forceFill(['telegram_chat_id' => '77'])->save();
+        Setting::create(['key' => 'shop_khqr', 'value' => self::KHQR]);
+        $asked = fn () => Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendPhoto'))->map(fn ($pair) => $pair[0])->values();
         $this->signIn();
         $this->postJson('/api/shop/orders', $this->orderPayload($this->product()))->assertCreated();
         $order = Order::first();
@@ -795,9 +801,16 @@ class ShopTest extends TestCase
         $owner = '88';
         $hear('555', "{$order->order_no} {$order->phone}");
         $this->assertNull($order->refresh()->telegram_chat_id);
+        $this->assertCount(0, $asked());
         $owner = '77';
         $hear('555', "{$order->order_no} {$order->phone}");
         $this->assertSame('555', $order->refresh()->telegram_chat_id);
+        // The answer is one KHQR picture, however often the customer sends the order.
+        $hear('555', "{$order->order_no} {$order->phone}");
+        $this->assertCount(1, $asked());
+        $this->assertTrue($asked()[0]->hasFile('photo'));
+        $this->assertStringContainsString('conn-1', $asked()[0]->body());
+        $this->assertStringContainsString('82,000', $asked()[0]->body());
         $this->assertCount(0, $confirmed());
         $this->getJson("/api/admin/orders/{$order->id}")->assertJsonPath('customer_message', null)->assertJsonMissingPath('telegram_chat_id');
 
@@ -812,6 +825,32 @@ class ShopTest extends TestCase
         $second = Order::latest('id')->first();
         $this->postJson("/api/admin/orders/{$second->id}/accept", ['payment_method' => 'cod'])->assertOk()->assertJsonPath('customer_told_at', null);
         $this->assertCount(1, $confirmed());
+    }
+
+    public function test_the_shops_khqr_code_carries_the_amount_of_an_order(): void
+    {
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(['price' => 6.5]), ['subtotal' => 6.5], 1))->assertCreated();
+        $order = Order::first();
+        $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4100];
+        // Only an owner may say where the money goes, and only with a real code.
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['settings']]));
+        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => self::KHQR])->assertOk()->assertJsonPath('shop_khqr', '');
+        $this->get("/api/admin/orders/{$order->id}/khqr")->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => substr(self::KHQR, 0, -1).'1'])->assertJsonValidationErrors('shop_khqr');
+        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => self::KHQR])->assertOk()->assertJsonPath('shop_khqr', self::KHQR);
+
+        $khqr = Khqr::forOrder($order);
+        $before = Khqr::read(self::KHQR);
+        $fields = Khqr::read($khqr['code']);
+        $this->assertSame(['12', '116', '26700'], [$fields['01'], $fields['53'], $fields['54']]);
+        $this->assertSame([$before['30'], $before['59'], $before['60']], [$fields['30'], $fields['59'], $fields['60']]);
+        $this->assertSame(['TEST SHOP', '000000000000001'], [$khqr['name'], $khqr['merchant']]);
+
+        $picture = $this->get("/api/admin/orders/{$order->id}/khqr")->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+        $this->assertSame([907, 1280], array_slice(getimagesizefromstring($picture), 0, 2));
+        $this->postJson("/api/admin/orders/{$order->id}/cancel")->assertOk();
+        $this->get("/api/admin/orders/{$order->id}/khqr")->assertNotFound();
     }
 
     public function test_an_order_is_saved_when_telegram_is_down(): void

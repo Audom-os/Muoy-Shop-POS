@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Setting;
+use App\Support\Khqr;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ class SettingController extends Controller
             'exchange_rate' => 'required|integer|between:1,100000',
             'delivery_siem_reap' => 'nullable|numeric|between:0,1000',
             'delivery_province' => 'nullable|numeric|between:0,1000',
+            'shop_khqr' => ['nullable', 'string', 'max:500', fn ($field, $text, $fail) => Khqr::read($text) ?: $fail('នេះមិនមែនជាអត្ថបទនៃ KHQR ទេ')],
             'pay_on_website' => 'nullable|in:1',
             'payway_link' => ['nullable', 'regex:#^https://link\.payway\.com\.kh/[A-Za-z0-9]+$#'],
             'payway_methods' => ['nullable', 'regex:/^('.implode('|', Order::PAYWAY).')(,('.implode('|', Order::PAYWAY).'))*$/'],
@@ -33,7 +35,7 @@ class SettingController extends Controller
 
         // The customers' money goes there, so only an owner may change it.
         if (! $request->user()->isOwner()) {
-            unset($data['pay_on_website'], $data['payway_link'], $data['payway_methods']);
+            unset($data['shop_khqr'], $data['pay_on_website'], $data['payway_link'], $data['payway_methods']);
         }
 
         DB::transaction(function () use ($data) {

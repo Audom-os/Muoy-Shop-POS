@@ -73,6 +73,7 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="ថ្លៃដឹកតាមខេត្ត ($)" :error="errors.delivery_province"><input :id="id" v-model="form.delivery_province" type="number" min="0" step="0.01" class="field num"></FormField>
                     <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
                 </div>
+                <FormField v-if="isOwner" v-slot="{ id }" class="mt-4" label="KHQR របស់ហាង" hint="អត្ថបទក្នុង QR របស់ហាង។ ភ្ញៀវដែលផ្ញើការបញ្ជាទិញក្នុង Telegram ទទួល QR នេះដោយមានតម្លៃស្រាប់។ ទុកទទេ ដើម្បីបិទ។" :error="errors.shop_khqr"><textarea :id="id" v-model.trim="form.shop_khqr" rows="3" class="field break-all" spellcheck="false" /></FormField>
                 <label v-if="isOwner" class="mt-4 flex gap-3">
                     <input v-model="form.pay_on_website" type="checkbox" true-value="1" false-value="" class="mt-1.5 size-4 shrink-0 accent-ink">
                     <span>ឱ្យភ្ញៀវជ្រើសវិធីបង់ប្រាក់លើ Website<span class="block text-sm text-soft">បើបិទ ភ្ញៀវផ្ញើការបញ្ជាទិញតាម Telegram ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</span></span>

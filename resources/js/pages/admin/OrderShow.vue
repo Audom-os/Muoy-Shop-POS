@@ -9,13 +9,13 @@ import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
 import { AREAS, dateTime, isPayway, khr, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
 import { checkOrders } from '../../newOrders';
-import { toast, toastError } from '../../store';
+import { shop, toast, toastError } from '../../store';
 import { telegramTo } from '../../telegram';
 
 const route = useRoute();
 const order = ref(null);
 const error = ref('');
-const dialog = ref(null); // 'accept' | 'cancel'
+const dialog = ref(null); // 'accept' | 'cancel' | 'khqr'
 const method = ref('');
 const busy = ref(false);
 const fee = ref(''); // only asked when the website could not tell it
@@ -27,6 +27,7 @@ const due = computed(() => Math.round((order.value.total + Number(fee.value || 0
 
 api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; method.value = expected.value; }).catch((e) => { error.value = e.message; });
 
+const unpaid = computed(() => order.value.status === 'new' || order.value.sale?.status === 'unpaid');
 const short = (item) => order.value.status === 'new' && (!item.product || item.product.stock < item.quantity);
 const anyShort = computed(() => order.value.items.some(short));
 
@@ -61,6 +62,7 @@ async function act(action, data, done) {
         <div class="mb-4 flex flex-wrap gap-2">
             <RouterLink :to="{ name: 'orders' }" class="btn btn-line"><Icon name="back" />ការបញ្ជាទិញ</RouterLink>
             <RouterLink v-if="order.sale" :to="{ name: 'sale', params: { id: order.sale.id } }" class="btn btn-line"><Icon name="receipt" />{{ order.sale.invoice_no }}</RouterLink>
+            <button v-if="unpaid && shop.settings.shop_khqr" type="button" class="btn btn-line" @click="dialog = 'khqr'">QR បង់ប្រាក់</button>
             <template v-if="order.status === 'new'">
                 <button type="button" class="btn btn-dark" @click="dialog = 'accept'"><Icon name="check" />ទទួលការបញ្ជាទិញ</button>
                 <button type="button" class="btn btn-bad ml-auto" @click="dialog = 'cancel'">បោះបង់</button>
@@ -139,6 +141,11 @@ async function act(action, data, done) {
                 <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || !method">{{ busy ? 'កំពុងរក្សាទុក…' : !method ? 'ជ្រើសវិធីបង់ប្រាក់សិន' : method === 'cod' ? 'បញ្ជាក់ — មិនទាន់បង់' : `បានទទួល ${usd(due)} ហើយ` }}</button>
                 <p class="text-center text-sm text-soft">វិក្កយបត្រនឹងចេញ ហើយស្តុកនឹងកាត់ភ្លាម</p>
             </form>
+        </Modal>
+        <Modal v-if="dialog === 'khqr'" title="QR បង់ប្រាក់" @close="dialog = null">
+            <img :src="`/api/admin/orders/${order.id}/khqr`" :alt="`KHQR ${usd(order.total)}`" width="907" height="1280" class="mx-auto h-auto w-full max-w-72 border border-line">
+            <a :href="`/api/admin/orders/${order.id}/khqr`" :download="`${order.order_no}.png`" class="btn btn-dark mt-4 flex w-full">ទាញយករូប</a>
+            <p class="mt-2 text-center text-sm text-soft">ចំនួនប្រាក់មានក្នុង QR ស្រាប់។ ប្រើបាន 24 ម៉ោង។</p>
         </Modal>
         <Modal v-if="dialog === 'cancel'" title="បោះបង់ការបញ្ជាទិញនេះ?" @close="dialog = null">
             <p>ស្តុក និងរបាយការណ៍មិនប្រែប្រួលទេ។ មិនអាចត្រឡប់វិញបានឡើយ។</p>

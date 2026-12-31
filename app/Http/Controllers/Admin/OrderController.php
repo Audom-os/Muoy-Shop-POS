@@ -6,9 +6,12 @@ use App\Actions\SettleOrder;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Sale;
+use App\Support\Khqr;
+use App\Support\KhqrCard;
 use App\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 /** Orders from the website, waiting for the shop to accept or cancel them. */
@@ -43,6 +46,15 @@ class OrderController extends Controller
 
         // Ready to send by hand, when the bot could not.
         return response()->json($order->toArray() + ['customer_message' => $accepted ? app(TelegramBot::class)->confirmation($order) : null]);
+    }
+
+    /** The shop's KHQR card with the amount of this order, to send by hand. */
+    public function khqr(Order $order): Response
+    {
+        $khqr = in_array($order->progress(), ['new', 'confirmed'], true) ? Khqr::forOrder($order) : null;
+        abort_if($khqr === null, 404);
+
+        return response(KhqrCard::png($khqr), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'no-store']);
     }
 
     /** Turns the order into a sale: paid now, or cash on delivery still to be received. */

@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Order;
+use App\Models\Setting;
+
+/**
+ * The shop's own KHQR code, the one on its card, with the amount of an order written into it.
+ * Nobody tells us whether it was paid: staff look in the bank app before they accept.
+ * The text is a list of fields (EMV): two digits of name, two digits of length, the value.
+ */
+class Khqr
+{
+    private const VALID_HOURS = 24;
+
+    /** The fields by name, or null when this is not the text of a KHQR code. */
+    public static function read(string $text): ?array
+    {
+        $fields = self::split($text);
+        $sum = array_key_last($fields ?? []) == '63' ? strtoupper(array_pop($fields)) : null;
+        if ($sum === null || $sum !== self::sum(substr($text, 0, -4))) {
+            return null;
+        }
+
+        return ($fields['00'] ?? null) === '01' && (isset($fields['29']) || isset($fields['30'])) && isset($fields['59']) ? $fields : null;
+    }
+
+    /**
+     * What the customer scans for this order: null without a code in the settings.
+     *
+     * @return array{code: string, riel: int, usd: float, name: string, merchant: string}|null
+     */
+    public static function forOrder(Order $order): ?array
+    {
+        $settings = Setting::values();
+        // Rounded to 100 riel, as everywhere on the website.
+        $riel = (int) round($order->total * (int) $settings['exchange_rate'] / 100) * 100;
+        $made = self::withAmount($settings['shop_khqr'], $riel, now()->getTimestampMs() + $order->id % 1000);
+
+        return $made ? $made + ['usd' => $order->total] : null;
+    }
+
+    /** @param  int  $made  in milliseconds: no two codes should share it */
+    public static function withAmount(string $text, int $riel, int $made): ?array
+    {
+        if ($riel < 100 || ! $fields = self::read($text)) {
+            return null;
+        }
+        $account = self::split($fields['30'] ?? $fields['29']) ?? [];
+        // 12: for one payment. 116: riel. 99: when it was made and when it ends.
+        $fields = ['01' => '12', '53' => '116', '54' => (string) $riel,
+            '99' => self::field('00', $made).self::field('01', $made + self::VALID_HOURS * 3600 * 1000)] + $fields;
+        ksort($fields, SORT_NUMERIC);
+        $code = '';
+        foreach ($fields as $name => $value) {
+            $code .= self::field(str_pad($name, 2, '0', STR_PAD_LEFT), $value);
+        }
+        $code .= '6304';
+
+        return ['code' => $code.self::sum($code), 'riel' => $riel, 'name' => $fields['59'], 'merchant' => $account['01'] ?? ''];
+    }
+
+    private static function field(string $name, string|int $value): string
+    {
+        return $name.str_pad((string) strlen((string) $value), 2, '0', STR_PAD_LEFT).$value;
+    }
+
+    /** PHP turns keys like "63" into numbers and keeps "01" as text. Looking them up works either way. */
+    private static function split(string $text): ?array
+    {
+        $fields = [];
+        for ($at = 0; $at < strlen($text); $at += 4 + $length) {
+            $head = substr($text, $at, 4);
+            if (! preg_match('/^\d{4}$/', $head)) {
+                return null;
+            }
+            $length = (int) substr($head, 2);
+            $value = substr($text, $at + 4, $length);
+            if (strlen($value) !== $length) {
+                return null;
+            }
+            $fields[substr($head, 0, 2)] = $value;
+        }
+
+        return $fields;
+    }
+
+    /** CRC-16/CCITT-FALSE */
+    private static function sum(string $text): string
+    {
+        $sum = 0xFFFF;
+        foreach (unpack('C*', $text) as $byte) {
+            $sum ^= $byte << 8;
+            for ($bit = 0; $bit < 8; $bit++) {
+                $sum = ($sum & 0x8000 ? ($sum << 1) ^ 0x1021 : $sum << 1) & 0xFFFF;
+            }
+        }
+
+        return strtoupper(str_pad(dechex($sum), 4, '0', STR_PAD_LEFT));
+    }
+}

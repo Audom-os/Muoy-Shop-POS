@@ -105,7 +105,7 @@ class TelegramController extends Controller
 
     /**
      * A message in the shop's own chats. Everything is ignored except an order that its customer sends:
-     * then the chat is remembered, to confirm the order there. The phone number must match too, so that
+     * then it is answered with a KHQR code, and the chat is remembered to confirm the order there. The phone number must match too, so that
      * nobody gets someone else's order by typing its number.
      */
     private function heard(array $message): void
@@ -121,6 +121,7 @@ class TelegramController extends Controller
         $shop = (string) data_get($connection, 'user.id');
         if ($this->staff($shop) && (string) data_get($message, 'from.id') !== $shop) {
             $order->update(['telegram_chat_id' => (string) data_get($message, 'chat.id'), 'telegram_connection' => $connection['id']]);
+            $this->bot->askToPay($order);
         }
     }
 

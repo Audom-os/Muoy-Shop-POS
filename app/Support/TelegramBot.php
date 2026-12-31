@@ -62,6 +62,31 @@ class TelegramBot
         }
     }
 
+    /** Sends the customer the shop's KHQR card with the amount in it, as the shop's own account. */
+    public function askToPay(Order $order): void
+    {
+        if (! $this->enabled() || $order->payment === 'cod' || ! $khqr = Khqr::forOrder($order)) {
+            return;
+        }
+
+        try {
+            Http::connectTimeout(3)->timeout(10)->attach('photo', KhqrCard::png($khqr), $order->order_no.'.png')->post($this->url('sendPhoto'), [
+                'business_connection_id' => $order->telegram_connection,
+                'chat_id' => $order->telegram_chat_id,
+                'caption' => implode("\n", [
+                    "សូមអរគុណ! នេះជា QR សម្រាប់បង់ប្រាក់ {$order->order_no}",
+                    sprintf('សរុប៖ %s ៛ ($%.2f)', number_format($khqr['riel']), $khqr['usd']),
+                    ...($order->delivery_fee === null ? ['ថ្លៃដឹកមិនទាន់រាប់បញ្ចូល។ ហាងនឹងប្រាប់អ្នក។'] : []),
+                    '',
+                    'ស្កេនដោយ app ធនាគារណាក៏បាន។ ចំនួនប្រាក់មានស្រាប់ មិនបាច់វាយទេ។ QR ប្រើបាន 24 ម៉ោង។',
+                    'បង់រួច សូមផ្ញើរូបបញ្ជាក់មកទីនេះ។',
+                ]),
+            ])->throw();
+        } catch (RequestException|ConnectionException) {
+            logger()->warning('Telegram did not send the KHQR code of '.$order->order_no);
+        }
+    }
+
     /**
      * Confirms an accepted order in the chat where the customer sent it, written as the shop's own account.
      * Only possible when that account has connected the bot, and within a day of the customer's last message.
