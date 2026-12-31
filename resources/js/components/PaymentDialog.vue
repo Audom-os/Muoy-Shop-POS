@@ -49,21 +49,21 @@ watch(() => [form.name, form.phone], () => {
 onBeforeUnmount(() => clearTimeout(wait));
 
 // ABA writes every payment in the shop's Telegram group. When the money for the code on the screen is there, the sale finishes by itself.
-const bank = reactive({ watching: false, earlier: null });
+const bank = reactive({ watching: false, earlier: null, website: false });
 const asking = computed(() => (form.mode === 'aba' && code.value ? { amount: total.value, in_riel: form.riel } : null));
 let shownAt;
 let timer;
 async function look(asked) {
     const found = await api.get('admin/khqr/payment', { ...asked, waited: Math.round((Date.now() - shownAt) / 1000) }).catch(() => null);
     if (asked !== asking.value || !shownAt) return;
-    if (found) Object.assign(bank, { watching: found.watching, earlier: found.earlier ?? null });
+    if (found) Object.assign(bank, { watching: found.watching, earlier: found.earlier ?? null, website: found.website ?? false });
     if (found && !found.watching) return;
     if (found?.payment && !busy.value) await pay(found.payment.id);
     if (asked === asking.value && shownAt) timer = setTimeout(look, 2000, asked);
 }
 watch(asking, (asked) => {
     clearTimeout(timer);
-    Object.assign(bank, { watching: false, earlier: null });
+    Object.assign(bank, { watching: false, earlier: null, website: false });
     shownAt = Date.now();
     if (asked) look(asked);
 }, { immediate: true });
@@ -141,7 +141,8 @@ async function pay(payment = null) {
             <template v-if="bank.watching">
                 <p class="flex items-center gap-3 rounded-lg bg-mist px-4 py-3 font-medium" role="status"><span class="size-3 shrink-0 animate-pulse rounded-full bg-good"></span>{{ busy ? 'ប្រាក់ចូលហើយ កំពុងរក្សាទុក…' : 'កំពុងរង់ចាំប្រាក់ចូល ABA… វានឹងបិទខ្លួនឯង' }}</p>
                 <div v-if="bank.earlier" class="num rounded-lg border border-line px-4 py-3 text-[15px]">
-                    <p>មានប្រាក់ <b>{{ bank.earlier.money }}</b> ចូលមុនបើក QR នេះ ({{ dateTime(bank.earlier.paid_at).slice(-5) }}) ពី {{ bank.earlier.payer }}</p>
+                    <p v-if="bank.website">ប្រាក់ <b>{{ bank.earlier.money }}</b> ចូលហើយ ពី {{ bank.earlier.payer }}។ ប៉ុន្តែមានភ្ញៀវលើ Website កំពុងបង់ចំនួនដូចគ្នា។ តើជាប្រាក់របស់ភ្ញៀវនៅមុខអ្នកមែនទេ?</p>
+                    <p v-else>មានប្រាក់ <b>{{ bank.earlier.money }}</b> ចូលមុនបើក QR នេះ ({{ dateTime(bank.earlier.paid_at).slice(-5) }}) ពី {{ bank.earlier.payer }}</p>
                     <button type="button" class="btn btn-line mt-2 w-full" :disabled="busy || !discountOk" @click="pay(bank.earlier.id)">ប្រើប្រាក់នេះ</button>
                 </div>
                 <button type="button" class="btn btn-line w-full" :disabled="busy || !discountOk" @click="pay()">ខ្ញុំបានពិនិត្យខ្លួនឯង — បង់រួច</button>

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /** An order from the website. It becomes a Sale when staff accept it. */
 class Order extends Model
@@ -14,15 +15,18 @@ class Order extends Model
     /** Who can bring an order to another province. What each one costs is the setting "delivery_<key>". */
     public const COURIERS = ['jt' => 'J&T', 'vireak' => 'វីរៈប៊ុនថាំ'];
 
+    /** For how long the KHQR code on the website can be paid. Then the customer asks for a new one. */
+    public const PAY_MINUTES = 15;
+
     protected $guarded = ['id'];
 
     protected $attributes = ['discount_percent' => 0, 'discount' => 0];
 
-    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id'];
+    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id', 'khqr_shown_at'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'float', 'discount_percent' => 'float', 'discount' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime'];
+        return ['subtotal' => 'float', 'discount_percent' => 'float', 'discount' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime', 'khqr_shown_at' => 'datetime'];
     }
 
     /** Addresses show the order's own number. The database's number still opens links from before. */
@@ -44,6 +48,25 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The code is on the customer's screen, or was a moment ago while they opened their bank's app. */
+    public function isBeingPaid(): bool
+    {
+        return $this->status === 'new' && $this->khqr_shown_at >= now()->subMinutes(self::PAY_MINUTES + 2);
+    }
+
+    /**
+     * New orders whose customer has a code for exactly this much: from the website now, or in Telegram within a day.
+     *
+     * @param  array{currency: string, amount: int}  $money
+     */
+    public static function withCodeFor(array $money): Collection
+    {
+        return self::query()->where('status', 'new')
+            ->where(fn ($q) => $q->where('khqr_shown_at', '>=', now()->subMinutes(self::PAY_MINUTES + 2))
+                ->orWhere(fn ($q) => $q->whereNotNull('khqr_message_id')->where('created_at', '>=', now()->subDay())))
+            ->get()->filter(fn (self $order) => BankPayment::asked($order->total, $money['currency'] === 'KHR') === $money)->values();
     }
 
     /** new, confirmed (still to pay), paid or cancelled: the order and its sale seen as one. */

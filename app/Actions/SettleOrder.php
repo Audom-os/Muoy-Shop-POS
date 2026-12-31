@@ -16,11 +16,12 @@ class SettleOrder
     /**
      * Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received.
      * $inRiel: null when nobody said it (buttons in Telegram); KHQR is then paid in riel, as the code sent to the customer asks.
+     * Without a user it is the money itself, $bankPayment, that settles the order.
      */
-    public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, int $userId, ?bool $inRiel = null): void
+    public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, ?int $userId, ?bool $inRiel = null, ?int $bankPayment = null): void
     {
         $inRiel ??= isset(Khqr::BANKS[$paymentMethod]);
-        DB::transaction(function () use ($order, $paymentMethod, $deliveryFee, $userId, $inRiel) {
+        DB::transaction(function () use ($order, $paymentMethod, $deliveryFee, $userId, $inRiel, $bankPayment) {
             $locked = $this->lockNew($order);
             $items = $locked->items;
             abort_if($items->contains('product_id', null), 422, 'ទំនិញមួយក្នុងការបញ្ជាទិញនេះត្រូវបានលុបចេញពីបញ្ជី។ សូមលក់តាម POS រួចបោះបង់ការបញ្ជាទិញនេះ។');
@@ -44,6 +45,7 @@ class SettleOrder
                 'status' => $paymentMethod === 'cod' ? 'unpaid' : 'paid',
                 'in_riel' => $inRiel,
                 'asked' => $locked->total,
+                'bank_payment_id' => $bankPayment,
                 // The delivery fee goes to the driver, so it is written down but not counted as a sale.
                 'note' => $locked->order_no.($locked->delivery_fee > 0 ? sprintf(' · ថ្លៃដឹក $%.2f (មិនរាប់ក្នុងសរុប)', $locked->delivery_fee) : ''),
                 'below_zero' => true, // staff are warned when the recorded stock is short

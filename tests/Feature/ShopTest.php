@@ -169,6 +169,31 @@ class ShopTest extends TestCase
         $this->getJson('/api/shop/products')->assertJsonPath('data.0.options_count', 1)->assertJsonPath('data.0.price_from', null);
     }
 
+    public function test_colours_of_one_item_are_one_row_in_the_shops_own_list(): void
+    {
+        $plain = $this->product(['name' => 'ខ្សែក']);
+        $gold = $this->product(['name' => 'ក្រវិល 2255 – មាស', 'variant' => 'មាស', 'sku' => 'G-1', 'is_visible' => false, 'cost' => 1], 0);
+        $silver = $this->product(['name' => 'ក្រវិល 2255 – ប្រាក់', 'variant' => 'ប្រាក់', 'sku' => 'S-1'], 4);
+        $silver->joinGroupOf($gold);
+        $silver->save();
+        $this->signIn();
+
+        $this->getJson('/api/admin/products')->assertJsonPath('total', 3);
+        $rows = $this->getJson('/api/admin/products?grouped=1')->assertOk()->assertJsonPath('total', 2)->json('data');
+        $this->assertSame([$silver->id, $plain->id], array_column($rows, 'id'));
+        $this->assertSame('ក្រវិល 2255', $rows[0]['title']);
+        $this->assertSame([[$silver->id, 4, true], [$gold->id, 0, false]], array_map(fn ($c) => [$c['id'], $c['stock'], $c['is_visible']], $rows[0]['colours']));
+        $this->assertSame([], $rows[1]['colours']);
+        // A filter chooses the colour in front; the others still come along.
+        $this->getJson('/api/admin/products?grouped=1&stock=out')->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $gold->id)->assertJsonCount(2, 'data.0.colours');
+        $this->getJson('/api/admin/products?grouped=1&search=G-1')->assertJsonPath('data.0.id', $gold->id);
+        // The website does not count what is hidden.
+        $this->getJson('/api/shop/products')->assertJsonPath('data.0.options_count', 1);
+
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['products']]));
+        $this->getJson('/api/admin/products?grouped=1')->assertOk()->assertDontSee('"cost"', false);
+    }
+
     #[DataProvider('adminUrls')]
     public function test_management_needs_sign_in(string $method, string $url): void
     {
@@ -793,6 +818,85 @@ class ShopTest extends TestCase
 
     /** The same for a person's account, without a merchant number. */
     private const KHQR_ACLEDA = '00020101021129400013testkhqr@aclb01090120000000206ACLEDA390800042CCY5204599953031165802KH5909TEST SHOP6010Phnom Penh63041E7E';
+
+    public function test_an_order_paid_by_the_code_on_the_website_is_accepted_by_itself(): void
+    {
+        config(['services.telegram.token' => '123:abc']);
+        Http::preventStrayRequests();
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
+        $last = fn () => Http::recorded()->map(fn ($pair) => $pair[0]->data())->last();
+        $trx = 0;
+        $money = function (string $amount) use (&$trx) {
+            $trx++;
+            $this->postJson('/api/telegram', ['message' => ['date' => now()->timestamp, 'chat' => ['id' => -100, 'type' => 'supergroup'], 'from' => ['id' => 500, 'is_bot' => true, 'first_name' => 'PayWay by ABA'],
+                'text' => "{$amount} paid by TEST PAYER (*123) on Dec 31, 07:44 PM via ABA PAY at TEST SHOP. Trx. ID: {$trx}, APV: 593266."]], ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramBot::class)->secret()])->assertOk();
+        };
+        User::factory()->create(['role' => 'owner'])->forceFill(['telegram_chat_id' => '77'])->save();
+        $product = $this->product(['price' => 7], 20);
+        $order = function (int $qty = 1) use ($product): Order {
+            $key = $this->postJson('/api/shop/orders', $this->orderPayload($product, ['subtotal' => 7 * $qty], $qty))->assertCreated()->json('request_key');
+
+            return Order::firstWhere('request_key', $key);
+        };
+        $show = fn (Order $order, int $currency = 116) => $this->get("/api/shop/orders/{$order->request_key}/khqr?currency={$currency}");
+
+        // Only with a code and with a group that tells what was paid. Until then the shop is paid in Telegram.
+        Setting::create(['key' => 'shop_khqr', 'value' => self::KHQR]);
+        $this->assertSame('telegram', $order()->payment);
+        $this->getJson('/api/shop')->assertJsonPath('settings.pay_online', false);
+        $show(Order::first())->assertNotFound();
+        Order::query()->delete();
+        Setting::create(['key' => 'bank_group', 'value' => '-100']);
+        $this->getJson('/api/shop')->assertJsonPath('settings.pay_online', true);
+
+        $first = $order();
+        $this->assertSame('khqr', $first->payment);
+        // The code has not been shown yet: this is somebody else's money.
+        $money('$7.00');
+        $this->assertSame('new', $first->refresh()->status);
+        $changed = $first->updated_at;
+        $show($first)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertEquals($changed, $first->refresh()->updated_at);
+        $this->get('/api/shop/orders/'.Str::uuid().'/khqr')->assertNotFound();
+        $money('$7.01');
+        $this->assertSame('new', $first->refresh()->status);
+        $money('៛28,700');
+        $sale = $first->refresh()->sale;
+        $this->assertSame(['done', 'paid', 'aba', true, null, 'TEST PAYER (*123)'], [$first->status, $sale->status, $sale->payment_method, $sale->in_riel, $sale->user_id, $sale->bankPayment->payer]);
+        $this->assertSame(19, $product->refresh()->stock);
+        $this->getJson("/api/shop/orders/{$first->request_key}")->assertJsonPath('progress', 'paid')->assertDontSee('TEST PAYER')->assertDontSee('khqr_shown_at');
+        $this->assertStringContainsString($sale->invoice_no, $last()['text']);
+        $this->assertStringContainsString('TEST PAYER', $last()['text']);
+        $show($first)->assertNotFound();
+        // An hour later nobody has the code open any more, so staff are asked.
+        $late = $order(2);
+        $show($late, 840)->assertOk();
+        $this->travel(1)->hours();
+        $money('$14.00');
+        $this->assertSame('new', $late->refresh()->status);
+        $this->assertSame("aba:{$late->id}", $last()['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+
+        // Two customers with the same amount: staff decide.
+        $two = [$order(3), $order(3)];
+        array_map(fn ($o) => $show($o)->assertOk(), $two);
+        $money('$21.00');
+        $this->assertSame(['new', 'new'], array_map(fn ($o) => $o->refresh()->status, $two));
+        $this->assertCount(2, $last()['reply_markup']['inline_keyboard']);
+
+        // A till that waits for the same amount: neither takes it alone, the cashier is asked.
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]));
+        $till = fn () => $this->getJson('/api/admin/khqr/payment?amount=28&in_riel=0&waited=5')->assertOk();
+        $web = $order(4);
+        $show($web)->assertOk();
+        $till()->assertJsonPath('payment', null)->assertJsonPath('website', false);
+        $money('$28.00');
+        $this->assertSame('new', $web->refresh()->status);
+        $till()->assertJsonPath('payment', null)->assertJsonPath('website', true)->assertJsonPath('earlier.money', '$28.00');
+        // The till has closed its window: the next one is the website's.
+        $this->travel(20)->seconds();
+        $money('$28.00');
+        $this->assertSame('done', $web->refresh()->status);
+    }
 
     private function orderPayload(Product $product, array $extra = [], int $qty = 2): array
     {

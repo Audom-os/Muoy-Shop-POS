@@ -35,7 +35,8 @@ Route::prefix('api')->group(function () {
     Route::get('shop/cart', [OrderController::class, 'cart']);
     Route::post('shop/orders', [OrderController::class, 'store'])->middleware('throttle:5,1,orders');
     Route::post('shop/discount', [OrderController::class, 'discount'])->middleware('throttle:20,1,discount');
-    Route::get('shop/orders/{key}', [OrderController::class, 'show'])->whereUuid('key')->middleware('throttle:60,1,order-status');
+    Route::get('shop/orders/{key}', [OrderController::class, 'show'])->whereUuid('key')->middleware('throttle:240,1,order-status'); // phones of many customers can share one address
+    Route::get('shop/orders/{key}/khqr', [OrderController::class, 'khqr'])->whereUuid('key')->middleware('throttle:60,1,order-khqr');
 
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('me', [AuthController::class, 'me']);

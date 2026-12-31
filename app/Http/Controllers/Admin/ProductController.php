@@ -10,6 +10,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -27,22 +28,34 @@ class ProductController extends Controller
             'stock' => 'nullable|in:low,out',
             'promotion' => 'nullable|integer',
             'first' => 'nullable|in:stocked', // the till: what can be handed over now
+            'grouped' => 'nullable|boolean', // the colours of an item as one row
             'per_page' => 'nullable|integer|between:1,50',
         ]);
 
-        return response()->json(
-            Product::query()->with(['category:id,name,icon', 'promotion'])
-                ->search($data['search'] ?? null)
-                ->when($data['sku'] ?? null, fn ($q, $sku) => $q->whereRaw('LOWER(sku) = ?', [mb_strtolower($sku)]))
-                ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
-                ->when(($data['stock'] ?? null) === 'low', fn ($q) => $q->whereColumn('stock', '<=', 'low_stock'))
-                ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
-                ->when($data['promotion'] ?? null, fn ($q, $id) => $q->where('promotion_id', $id))
-                ->when($data['first'] ?? null, fn ($q) => $q->orderByRaw('CASE WHEN stock > 0 THEN 0 ELSE 1 END'))
-                ->latest('id')
-                ->paginate($data['per_page'] ?? 15)
-                ->through(fn (Product $p) => $p->setAttribute('selling_price', $p->sellingPrice()))
-        );
+        $matching = Product::query()
+            ->search($data['search'] ?? null)
+            ->when($data['sku'] ?? null, fn ($q, $sku) => $q->whereRaw('LOWER(sku) = ?', [mb_strtolower($sku)]))
+            ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
+            ->when(($data['stock'] ?? null) === 'low', fn ($q) => $q->whereColumn('stock', '<=', 'low_stock'))
+            ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
+            ->when($data['promotion'] ?? null, fn ($q, $id) => $q->where('promotion_id', $id));
+        $grouped = $request->boolean('grouped');
+        $page = ($grouped ? Product::onePerGroup($matching, hidden: true)->orderByDesc('newest_id') : $matching
+            ->when($data['first'] ?? null, fn ($q) => $q->orderByRaw('CASE WHEN stock > 0 THEN 0 ELSE 1 END'))->latest('id'))
+            ->with(['category:id,name,icon', 'promotion'])->paginate($data['per_page'] ?? 15)
+            ->through(fn (Product $p) => $p->setAttribute('selling_price', $p->sellingPrice()));
+
+        return response()->json($grouped ? $this->withColours($page) : $page);
+    }
+
+    /** Gives every item on the page its title and all its colours, also those the filters leave out. */
+    private function withColours(LengthAwarePaginator $page): LengthAwarePaginator
+    {
+        $families = Product::query()->with('promotion')->whereIn('group_id', $page->pluck('group_id')->filter()->all())->orderByDesc('id')
+            ->get(['id', 'group_id', 'name', 'variant', 'sku', 'stock', 'low_stock', 'cost', 'price', 'sale_price', 'promotion_id', 'images', 'is_visible'])
+            ->each(fn (Product $p) => $p->setAttribute('selling_price', $p->sellingPrice())->unsetRelation('promotion'))->groupBy('group_id');
+
+        return $page->through(fn (Product $p) => $p->setAttribute('title', $p->title())->setRelation('colours', $families[$p->group_id] ?? collect()));
     }
 
     public function show(Product $product): JsonResponse

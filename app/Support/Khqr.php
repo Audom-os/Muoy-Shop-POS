@@ -7,12 +7,12 @@ use App\Models\Setting;
 
 /**
  * The shop's own KHQR codes, the ones on its cards, with the amount of an order written into them.
- * Nobody tells us whether it was paid: staff look in the bank app before they accept.
+ * ABA says in the shop's Telegram group what was paid (BankGroup). For the other bank staff look in its app.
  * The text is a list of fields (EMV): two digits of name, two digits of length, the value.
  */
 class Khqr
 {
-    private const VALID_HOURS = 24;
+    private const VALID_MINUTES = 24 * 60;
 
     /** Currencies by their number in the code (ISO 4217). */
     public const DOLLAR = '840';
@@ -39,18 +39,18 @@ class Khqr
      *
      * @return array{code: string, currency: string, riel: int, usd: float, bank: string, name: string, note: string}|null
      */
-    public static function forOrder(Order $order, string $bank = 'aba', string $currency = self::RIEL): ?array
+    public static function forOrder(Order $order, string $bank = 'aba', string $currency = self::RIEL, int $minutes = self::VALID_MINUTES): ?array
     {
-        return self::forAmount($order->total, $bank, $currency, $order->id);
+        return self::forAmount($order->total, $bank, $currency, $order->id, $minutes);
     }
 
     /** The same for any amount in dollars. $number: keeps codes made in the same moment apart. */
-    public static function forAmount(float $usd, string $bank = 'aba', string $currency = self::RIEL, int $number = 0): ?array
+    public static function forAmount(float $usd, string $bank = 'aba', string $currency = self::RIEL, int $number = 0, int $minutes = self::VALID_MINUTES): ?array
     {
         $settings = Setting::values();
         $riel = self::riel($usd);
         $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $usd);
-        $made = self::withAmount($settings[self::BANKS[$bank]], $amount, $currency, now()->getTimestampMs() + $number % 1000);
+        $made = self::withAmount($settings[self::BANKS[$bank]], $amount, $currency, now()->getTimestampMs() + $number % 1000, $minutes);
 
         return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $usd, 'bank' => $bank] : null;
     }
@@ -62,7 +62,7 @@ class Khqr
     }
 
     /** @param  int  $made  in milliseconds: no two codes should share it */
-    public static function withAmount(string $text, string $amount, string $currency, int $made): ?array
+    public static function withAmount(string $text, string $amount, string $currency, int $made, int $minutes = self::VALID_MINUTES): ?array
     {
         if ((float) $amount <= 0 || ! $fields = self::read($text)) {
             return null;
@@ -72,7 +72,7 @@ class Khqr
         $note = $merchant !== '' ? "Merchant ID {$merchant}" : (self::split($fields['29'] ?? '')['02'] ?? '');
         // 12: for one payment. 99: when it was made and when it ends.
         $fields = ['01' => '12', '53' => $currency, '54' => $amount,
-            '99' => self::field('00', $made).self::field('01', $made + self::VALID_HOURS * 3600 * 1000)] + $fields;
+            '99' => self::field('00', $made).self::field('01', $made + $minutes * 60 * 1000)] + $fields;
         ksort($fields, SORT_NUMERIC);
         $code = '';
         foreach ($fields as $name => $value) {

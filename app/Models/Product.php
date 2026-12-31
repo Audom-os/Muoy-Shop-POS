@@ -76,8 +76,9 @@ class Product extends Model
      * One row per item: colours of the same item (same group_id) become a single
      * product. The filters already on $matching pick which colour is shown,
      * preferring one that is in stock. Adds newest_id, lowest, highest and options_count.
+     * $hidden: also counts what is not on the website, for the shop's own list.
      */
-    public static function onePerGroup(Builder $matching): Builder
+    public static function onePerGroup(Builder $matching, bool $hidden = false): Builder
     {
         $ranked = $matching->toBase()->selectRaw(
             'id AS pick_id, ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY CASE WHEN stock > 0 THEN 0 ELSE 1 END, id DESC) AS place'
@@ -85,7 +86,7 @@ class Product extends Model
         // The same as sellingPrice().
         $price = 'CASE WHEN promotions.percent_off IS NOT NULL AND (sale_price IS NULL OR price * (100 - promotions.percent_off) / 100 < sale_price)
             THEN ROUND(price * (100 - promotions.percent_off) / 100, 2) ELSE COALESCE(sale_price, price) END';
-        $families = self::query()->toBase()->where('is_visible', true)
+        $families = self::query()->toBase()->when(! $hidden, fn ($q) => $q->where('is_visible', true))
             ->leftJoin('promotions', fn ($join) => $join->on('promotions.id', 'products.promotion_id')->where('promotions.is_active', true))
             ->selectRaw("COALESCE(group_id, products.id) AS family_id, MAX(products.id) AS newest_id, COUNT(*) AS options_count, MIN({$price}) AS lowest, MAX({$price}) AS highest")
             ->groupByRaw('COALESCE(group_id, products.id)');

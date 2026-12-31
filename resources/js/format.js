@@ -77,7 +77,7 @@ export function deliveryText(order) {
     return AREAS[order.area] + (by ? ` · ${by}` : '');
 }
 export const mapUrl = (order) => (order.latitude == null ? null : `https://www.google.com/maps?q=${order.latitude},${order.longitude}`);
-/** Customers pay the shop in Telegram. Some of the first orders were made to be paid by KHQR on the website. */
+/** By the code on the website, or with the shop in Telegram while the website has none. */
 export const orderPayment = (order) => (order.payment === 'telegram' ? 'ជាមួយហាងតាម Telegram' : 'KHQR');
 
 export const MOVEMENTS = { in: 'ទំនិញចូល', adjust: 'កែតម្រូវ', sale: 'លក់ចេញ', cancel: 'បោះបង់ការលក់' };

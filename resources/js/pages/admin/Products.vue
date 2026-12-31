@@ -16,11 +16,36 @@ import { usePage } from '../../usePage';
 
 const route = useRoute();
 const fromLink = () => ({ category: Number(route.query.category) || '', stock: route.query.stock ?? '', promotion: '' });
-const filters = reactive({ search: '', ...fromLink(), per_page: 24 });
+const filters = reactive({ search: '', ...fromLink(), grouped: 1, per_page: 24 });
 // The menu link opens this same page without filters.
 watch(() => route.query, () => { if (route.name === 'products') Object.assign(filters, { search: '' }, fromLink()); });
 const { page, loading, load, reload } = usePage('admin/products', filters);
 const stocking = ref(null);
+
+/** What a card says. It stands for every colour of its item: stock together, and the lowest price. */
+function facts(p) {
+    const all = p.colours?.length > 1 ? p.colours : [p];
+    const many = all.length > 1;
+    const [prices, costs] = ['selling_price', 'cost'].map((key) => all.map((c) => c[key] ?? 0));
+    const range = (values) => [...new Set([Math.min(...values), Math.max(...values)])].map(usd).join(' – ');
+    const out = all.filter((c) => c.stock <= 0).length;
+    const low = all.filter((c) => c.stock <= c.low_stock).length;
+    const stock = many ? all.reduce((sum, c) => sum + Math.max(0, c.stock), 0) : p.stock;
+    const hidden = all.filter((c) => !c.is_visible).length;
+    return {
+        name: many ? p.title : p.name,
+        colours: many ? all.length : 0,
+        image: p.images?.[0] ?? all.find((c) => c.images?.length)?.images[0],
+        price: Math.min(...prices),
+        from: many && Math.min(...prices) < Math.max(...prices),
+        cost: range(costs),
+        hidden: hidden === all.length ? 'លាក់ពី Website' : hidden ? `លាក់ ${hidden} ពណ៌` : '',
+        stock: out === all.length ? `អស់ស្តុក${stock < 0 ? ` (${stock})` : ''}` : `${low && !many ? 'ជិតអស់' : 'ស្តុក'} ${stock}`,
+        some: many && out && out < all.length ? `អស់ ${out} ពណ៌` : '',
+        tone: out === all.length ? 'text-bad' : low === all.length ? 'text-warn' : '',
+    };
+}
+const cards = computed(() => (page.value?.data ?? []).map((p) => ({ p, f: facts(p) })));
 
 const promotions = ref([]);
 if (may('products')) api.get('admin/promotions').then((p) => { promotions.value = p; }).catch(toastError);
@@ -117,18 +142,19 @@ function stockSaved() {
         <p v-if="!page" class="py-16 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
         <p v-else-if="!page.data.length" class="py-16 text-center text-soft">រកមិនឃើញទំនិញទេ</p>
         <div v-else class="card-grid" :class="loading && 'opacity-60'">
-            <article v-for="p in page.data" :key="p.id" class="card flex flex-col overflow-hidden">
+            <article v-for="{ p, f } in cards" :key="p.id" class="card flex flex-col overflow-hidden">
                 <component :is="may('products') ? 'RouterLink' : 'div'" v-bind="may('products') ? { to: { name: 'product-edit', params: { id: p.id } } } : {}" class="flex flex-1 flex-col" :class="may('products') && 'group'">
                     <span class="relative block">
-                        <ProductImage :src="p.images?.[0]" :icon="p.category.icon" class="aspect-4/3! w-full" />
-                        <span v-if="!p.is_visible" class="absolute top-2 left-2 rounded bg-ink px-2 py-0.5 text-sm text-white">លាក់ពី Website</span>
+                        <ProductImage :src="f.image" :icon="p.category.icon" class="aspect-4/3! w-full" />
+                        <span v-if="f.hidden" class="absolute top-2 left-2 rounded bg-ink px-2 py-0.5 text-sm text-white">{{ f.hidden }}</span>
                         <PromoBadge v-if="p.promotion?.is_active" :promo="p.promotion" class="absolute bottom-2 left-2" />
                     </span>
                     <span class="flex flex-1 flex-col px-3 pt-3">
-                        <span class="line-clamp-2 text-[15px] leading-relaxed font-medium group-hover:underline group-hover:underline-offset-4">{{ p.name }}</span>
+                        <span class="line-clamp-2 text-[15px] leading-relaxed font-medium group-hover:underline group-hover:underline-offset-4">{{ f.name }}</span>
                         <span class="num text-sm text-soft">{{ p.sku }} · {{ p.category.name }}</span>
-                        <span class="num mt-auto flex flex-wrap items-baseline gap-x-2 pt-2"><b class="text-lg">{{ usd(p.selling_price) }}</b><s v-if="p.selling_price < p.price" class="text-sm text-soft">{{ usd(p.price) }}</s></span>
-                        <span class="num flex flex-wrap justify-between gap-x-2 text-sm"><span v-if="may('cost')" class="text-soft">ដើម {{ usd(p.cost) }}</span><span class="font-medium" :class="p.stock <= 0 ? 'text-bad' : p.stock <= p.low_stock ? 'text-warn' : ''">{{ p.stock <= 0 ? `អស់ស្តុក${p.stock < 0 ? ` (${p.stock})` : ''}` : p.stock <= p.low_stock ? `ជិតអស់ ${p.stock}` : `ស្តុក ${p.stock}` }}</span></span>
+                        <span v-if="f.colours" class="num text-sm font-medium">{{ f.colours }} ពណ៌ / ម៉ូដ</span>
+                        <span class="num mt-auto flex flex-wrap items-baseline gap-x-2 pt-2"><span v-if="f.from" class="-mr-1 text-sm text-soft">ចាប់ពី</span><b class="text-lg">{{ usd(f.price) }}</b><s v-if="!f.from && p.selling_price < p.price" class="text-sm text-soft">{{ usd(p.price) }}</s></span>
+                        <span class="num flex flex-wrap justify-between gap-x-2 text-sm"><span v-if="may('cost')" class="text-soft">ដើម {{ f.cost }}</span><span class="font-medium" :class="f.tone">{{ f.stock }}<span v-if="f.some" class="text-bad"> · {{ f.some }}</span></span></span>
                     </span>
                 </component>
                 <div class="space-y-2 p-3">
@@ -139,7 +165,7 @@ function stockSaved() {
                     <select v-else-if="promotions.length" class="field text-[15px]" :class="p.promotion_id && 'border-bad! font-medium text-bad'" :value="p.promotion_id ?? ''" :disabled="switching === p.id" :aria-label="`Promotion ${p.name}`" @change="promote(p, Number($event.target.value) || null)">
                         <option value="">គ្មាន Promotion</option><option v-for="o in promotions" :key="o.id" :value="o.id">{{ o.name }}{{ o.is_active ? '' : ' (បានបិទ)' }}</option>
                     </select>
-                    <button v-if="may('stock')" type="button" class="btn btn-line w-full px-2" :aria-label="`កែស្តុក ${p.name}`" @click="stocking = p">កែស្តុក</button></div>
+                    <button v-if="may('stock')" type="button" class="btn btn-line w-full px-2" :aria-label="`កែស្តុក ${f.name}`" @click="stocking = p">កែស្តុក</button></div>
             </article>
         </div>
         <Pager :page="page" @go="load" />

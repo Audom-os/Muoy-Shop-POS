@@ -179,7 +179,7 @@ class TelegramBot
         [$end, $keyboard] = match (true) {
             $order->status === 'cancelled' => ["❌ បានបោះបង់ដោយ {$order->user?->name}", [$admin]],
             $order->status === 'done' => [
-                "✅ ទទួលដោយ {$order->user?->name}\n".(self::METHODS[$order->sale?->payment_method] ?? '')." · {$order->sale?->invoice_no}"
+                ($order->user ? "✅ ទទួលដោយ {$order->user->name}" : '✅ ប្រាក់ចូលហើយ ទទួលដោយស្វ័យប្រវត្តិ')."\n".(self::METHODS[$order->sale?->payment_method] ?? '')." · {$order->sale?->invoice_no}"
                     .($order->customer_told_at ? "\n📨 បានផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ" : ''),
                 [
                     ...($order->sale ? [$open('មើល '.$order->sale->invoice_no, "/admin/sales/{$order->sale->id}")] : []),

@@ -95,7 +95,7 @@ async function order() {
         try { sessionStorage.setItem('muoy-order', JSON.stringify(done)); } catch { /* shown from the history state below */ }
         await router.replace({ name: 'order-done', state: { order: JSON.stringify(done) } });
         cart.items = [];
-        // The order is saved, so coming back shows it. Same tab: phones block new ones after waiting for the server.
+        // Without a code on the website they pay in the chat. The order is saved, so coming back shows it. Same tab: phones block new ones after waiting for the server.
         const chat = done.payment === 'telegram' && telegramOrder(done);
         if (chat) location.href = chat;
     } catch (e) {
@@ -194,8 +194,9 @@ async function order() {
 
                 <p v-if="problem" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ problem }}</p>
                 <p v-else-if="blocked" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad">មានទំនិញអស់ស្តុកក្នុងកន្ត្រក។ សូមដកវាចេញសិន។</p>
-                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked || quote?.tooFar"><Icon name="send" />{{ busy ? 'កំពុងផ្ញើ…' : 'បញ្ជាទិញតាម Telegram' }}</button>
-                <p class="text-[15px]">Telegram នឹងបើក ដោយមានការបញ្ជាទិញសរសេរឱ្យស្រាប់។ ចុច <b>Send</b> ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</p>
+                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked || quote?.tooFar"><Icon v-if="!shop.settings.pay_online" name="send" />{{ busy ? 'កំពុងផ្ញើ…' : shop.settings.pay_online ? 'បញ្ជាទិញ និងបង់ប្រាក់' : 'បញ្ជាទិញតាម Telegram' }}</button>
+                <p v-if="shop.settings.pay_online" class="text-[15px]">បន្ទាប់មក QR នឹងបង្ហាញ ដោយមានចំនួនប្រាក់ស្រាប់។</p>
+                <p v-else class="text-[15px]">Telegram នឹងបើក ដោយមានការបញ្ជាទិញសរសេរឱ្យស្រាប់។ ចុច <b>Send</b> ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</p>
                 <p class="text-sm text-soft">ពេលបញ្ជាទិញ អ្នកយល់ព្រមតាម <RouterLink :to="{ name: 'returns' }" class="link">គោលការណ៍ប្ដូរ និងសងប្រាក់</RouterLink> និង <RouterLink :to="{ name: 'privacy' }" class="link">ឯកជនភាព</RouterLink>។</p>
             </form>
         </div>

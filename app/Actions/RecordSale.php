@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 /** Writes one sale: totals, customer, invoice number and stock, all or nothing. $data has been validated. */
 class RecordSale
 {
-    public function __invoke(array $data, int $userId): Sale
+    public function __invoke(array $data, ?int $userId): Sale
     {
         return DB::transaction(function () use ($data, $userId) {
             // Lock in id order so two sales at once cannot deadlock or lose count.

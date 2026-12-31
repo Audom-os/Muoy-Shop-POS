@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Actions\SettleOrder;
 use App\Models\BankPayment;
 use App\Models\Order;
 use App\Models\Sale;
@@ -10,6 +11,9 @@ use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * The Telegram group where ABA's bot (PayWay by ABA) writes every payment.
@@ -27,11 +31,26 @@ class BankGroup
     /** "$2.75 paid by NAME (*123) on Dec 31, 07:44 PM via ABA PAY at SHOP. Trx. ID: 123, APV: 456." */
     private const MESSAGE = '/^\s*(\$|USD|៛|KHR)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(\$|USD|៛|KHR)?\s+paid by\s+(.+?)\s+on\s.+?Trx\.?\s*ID:?\s*(\w+)(?:,?\s*APV:?\s*(\w+))?/su';
 
-    public function __construct(private TelegramBot $bot) {}
+    public function __construct(private TelegramBot $bot, private SettleOrder $settle) {}
 
     public static function ready(): bool
     {
         return self::setting(self::GROUP) !== null;
+    }
+
+    /**
+     * A till shows a code for this much now, and says so again every two seconds.
+     *
+     * @param  array{currency: string, amount: int}  $money
+     */
+    public static function tillWaits(array $money): void
+    {
+        Cache::put(self::till($money), true, 8);
+    }
+
+    private static function till(array $money): string
+    {
+        return "till-waits:{$money['currency']}:{$money['amount']}";
     }
 
     /** @return array{currency: string, amount: int, payer: string, trx_id: string, apv: ?string}|null */
@@ -100,7 +119,7 @@ class BankGroup
         if (! $known) {
             $this->keep(self::SENDER, $from);
         }
-        if ($payment->wasRecentlyCreated && ! $this->belongsToSale($payment)) {
+        if ($payment->wasRecentlyCreated && ! $this->belongsToSale($payment) && ! $this->paysOrder($payment)) {
             $this->suggestOrder($payment);
         }
     }
@@ -147,6 +166,36 @@ class BankGroup
             ->first(fn (Sale $sale) => BankPayment::asked($sale->total, $sale->in_riel) === $payment->only(['currency', 'amount']));
 
         return $sale !== null && $payment->update(['sale_id' => $sale->id]);
+    }
+
+    /**
+     * The customer paid the code on the website: the order becomes a sale by itself. Only when nobody else can have paid this,
+     * because the message says how much and not for what. Otherwise staff decide.
+     */
+    private function paysOrder(BankPayment $payment): bool
+    {
+        $money = $payment->only(['currency', 'amount']);
+        $orders = Order::withCodeFor($money);
+        if ($orders->count() !== 1 || ! $orders[0]->isBeingPaid() || Cache::has(self::till($money))) {
+            return false;
+        }
+
+        try {
+            $this->settle->accept($orders[0], 'aba', null, null, $payment->currency === 'KHR', $payment->id);
+        } catch (HttpException|ValidationException) {
+            return false; // staff were faster, or an item is no longer in the list
+        }
+
+        $order = $orders[0]->fresh('sale');
+        $text = "💰 ABA៖ ប្រាក់ចូល {$payment->money} ពី {$payment->payer}\n✅ {$order->order_no} · {$order->name} បង់រួចលើ Website។ ចេញ {$order->sale->invoice_no} ដោយស្វ័យប្រវត្តិ។"
+            .($order->delivery_fee === null ? "\n⚠️ ថ្លៃដឹកមិនទាន់រាប់បញ្ចូល។ សូមប្រាប់ភ្ញៀវ។" : '')
+            ."\n\nសូមមើលថាឈ្មោះអ្នកបង់សមនឹងភ្ញៀវនេះ មុនផ្ញើទំនិញ។";
+        $open = [[['text' => "បើក {$order->order_no}", 'url' => url("/admin/orders/{$order->order_no}")]]];
+        foreach (User::query()->where('is_active', true)->whereNotNull('telegram_chat_id')->pluck('telegram_chat_id') as $chat) {
+            $this->say($chat, $text, ['reply_markup' => ['inline_keyboard' => $open]]);
+        }
+
+        return true;
     }
 
     /** Tells staff which website orders cost exactly this. They decide: a customer at the till can pay the same amount. */

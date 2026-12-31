@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BankGroup;
 use App\Support\Khqr;
 use Illuminate\Database\Eloquent\Model;
 
@@ -52,6 +53,12 @@ class Setting extends Model
         return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
     }
 
+    /** Whether customers can pay an order on the website: there is a code, and ABA's messages say what was paid. */
+    public static function payOnline(): bool
+    {
+        return static::values()[Khqr::BANKS['aba']] !== '' && BankGroup::ready();
+    }
+
     /** What a browser gets: the account numbers in the KHQR texts stay here, it only learns whether there is a code. */
     public static function shown(): array
     {
@@ -60,6 +67,6 @@ class Setting extends Model
             $values[$key] = $values[$key] === '' ? '' : '1';
         }
 
-        return $values;
+        return $values + ['pay_online' => self::payOnline()];
     }
 }

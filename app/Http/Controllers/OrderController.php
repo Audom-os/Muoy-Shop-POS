@@ -2,17 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Admin\KhqrController;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Support\FreePieces;
 use App\Support\GrabFee;
+use App\Support\Khqr;
 use App\Support\Numbering;
 use App\Support\TelegramBot;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -85,7 +88,7 @@ class OrderController extends Controller
                 $order = Order::create([
                     'order_no' => Numbering::next('ORD', 'orders', 'order_no'),
                     ...collect($data)->only(['request_key', 'name', 'area', 'note']),
-                    'payment' => 'telegram', // agreed with the shop in the chat
+                    'payment' => Setting::payOnline() ? 'khqr' : 'telegram', // the code on the website, or agreed with the shop in the chat
                     ...$delivery,
                     'address' => $data['address'] ?? 'ទីតាំងលើផែនទី',
                     'phone' => preg_replace('/[ \-]/', '', $data['phone']),
@@ -119,6 +122,20 @@ class OrderController extends Controller
     public function show(string $key): JsonResponse
     {
         return response()->json(Order::query()->with(['items', 'sale'])->where('request_key', $key)->firstOrFail()->toPublicArray());
+    }
+
+    /** The KHQR card with the amount, for the customer who placed the order. ABA's message then settles it (BankGroup). */
+    public function khqr(Request $request, string $key): Response
+    {
+        $data = $request->validate(['currency' => KhqrController::CHOICE['currency']]);
+        $order = Order::query()->where('request_key', $key)->firstOrFail();
+        abort_unless($order->status === 'new' && Setting::payOnline(), 404);
+
+        $card = KhqrController::card(Khqr::forOrder($order, 'aba', $data['currency'] ?? Khqr::RIEL, Order::PAY_MINUTES));
+        // Not a change of the order: the lists of the shop need not look again.
+        Order::query()->whereKey($order->id)->toBase()->update(['khqr_shown_at' => now()]);
+
+        return $card;
     }
 
     /** Where the order goes and what that costs. A fee of null means that the shop tells the customer. */
