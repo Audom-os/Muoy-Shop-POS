@@ -18,7 +18,12 @@ const place = computed({
 });
 const moved = computed(() => String(form.shop_lat) !== String(shop.settings.shop_lat) || String(form.shop_lng) !== String(shop.settings.shop_lng));
 
-loadShop().then(() => { Object.assign(form, shop.settings); ready.value = true; }).catch(toastError);
+loadShop().then(() => {
+    Object.assign(form, shop.settings);
+    // The shop's KHQR code is not shown here, and not sent, so that saving never changes it.
+    delete form.shop_khqr;
+    ready.value = true;
+}).catch(toastError);
 
 const fields = [
     ['shop_name', 'ឈ្មោះហាង'], ['tagline', 'ពាក្យស្លោក'], ['phone', 'លេខទូរស័ព្ទ'], ['hours', 'ម៉ោងបើក', 'ឧ. ច័ន្ទ–អាទិត្យ 8:00–20:00'],
@@ -84,8 +89,7 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="ក្នុង 1 km (៛)" :error="errors.grab_per_km"><input :id="id" v-model="form.grab_per_km" type="number" min="0" step="100" class="field num" required></FormField>
                     <FormField v-slot="{ id }" label="តិចបំផុត (៛)" :error="errors.grab_min"><input :id="id" v-model="form.grab_min" type="number" min="0" step="100" class="field num" required></FormField>
                 </div>
-                <FormField v-if="isOwner" v-slot="{ id }" class="mt-6" label="KHQR របស់ហាង" hint="អត្ថបទក្នុង QR របស់ហាង។ ភ្ញៀវដែលផ្ញើការបញ្ជាទិញក្នុង Telegram ទទួល QR នេះដោយមានតម្លៃស្រាប់។ ទុកទទេ ដើម្បីបិទ។" :error="errors.shop_khqr"><textarea :id="id" v-model.trim="form.shop_khqr" rows="3" class="field break-all" spellcheck="false" /></FormField>
-                <fieldset v-if="isOwner && form.shop_khqr" class="mt-4">
+                <fieldset v-if="isOwner && shop.settings.shop_khqr" class="mt-6">
                     <legend class="label">ចំនួនប្រាក់ក្នុង QR</legend>
                     <div class="grid max-w-sm grid-cols-2 gap-2">
                         <label v-for="[code, text] in [['840', 'ដុល្លារ ($)'], ['116', 'រៀល (៛)']]" :key="code" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.khqr_currency === code ? 'border-ink bg-ink text-white' : 'border-line'">
