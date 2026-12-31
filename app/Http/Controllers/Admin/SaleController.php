@@ -27,7 +27,7 @@ class SaleController extends Controller
         ]);
 
         return response()->json(
-            Sale::query()->with('customer:id,name,phone')->withSum('items as items_count', 'quantity')
+            Sale::query()->with('customer:id,name,phone')->withSum('items as items_count', 'quantity')->withCasts(['items_count' => 'integer'])
                 ->when($data['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
                 ->when($data['customer'] ?? null, fn ($q, $id) => $q->where('customer_id', $id))
                 ->when($data['from'] ?? null, fn ($q, $d) => $q->where('sold_at', '>=', $d.' 00:00:00'))

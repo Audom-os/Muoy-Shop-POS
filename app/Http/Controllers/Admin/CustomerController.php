@@ -20,6 +20,7 @@ class CustomerController extends Controller
                 ->withCount(['sales' => fn ($q) => $q->active()])
                 ->withSum(['sales as spent' => fn ($q) => $q->where('status', 'paid')], 'total')
                 ->withSum(['sales as owed' => fn ($q) => $q->where('status', 'unpaid')], 'total')
+                ->withCasts(['spent' => 'float', 'owed' => 'float']) // MySQL and TiDB return sums as text
                 ->when($search, fn ($q) => $q->where(fn ($q) => $q
                     ->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")))
                 ->latest('id')->paginate(24)

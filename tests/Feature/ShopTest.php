@@ -517,8 +517,9 @@ class ShopTest extends TestCase
         $form = ['category_id' => $category->id, 'name' => 'ចិញ្ចៀន', 'cost' => 2, 'price' => 6, 'sale_price' => null,
             'low_stock' => 3, 'images' => [], 'is_visible' => true, 'is_featured' => false];
 
-        $id = $this->postJson('/api/admin/products', $form + ['stock' => 5])->assertCreated()
-            ->assertJsonPath('sku', 'MS0001')->assertJsonPath('stock', 5)->json('id');
+        $made = $this->postJson('/api/admin/products', $form + ['stock' => 5])->assertCreated()->assertJsonPath('stock', 5);
+        $id = $made->json('id');
+        $made->assertJsonPath('sku', sprintf('MS%04d', $id));
 
         $this->putJson("/api/admin/products/{$id}", ['sale_price' => 9] + $form)->assertJsonValidationErrorFor('sale_price');
         $this->putJson("/api/admin/products/{$id}", ['price' => 7, 'stock' => 999] + $form)->assertOk()->assertJsonPath('stock', 5);

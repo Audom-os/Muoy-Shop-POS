@@ -47,7 +47,7 @@ class ReportController extends Controller
     {
         [$from, $to] = $this->range($request);
         $sales = $this->between(Sale::query()->active(), $from, $to)
-            ->with(['customer:id,name,phone', 'user:id,name'])->withSum('items as items_count', 'quantity')
+            ->with(['customer:id,name,phone', 'user:id,name'])->withSum('items as items_count', 'quantity')->withCasts(['items_count' => 'integer'])
             ->orderBy('sold_at')->orderBy('id')->get();
         $withoutCost = $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->where('sales.status', '!=', 'cancelled')->where('sale_items.unit_cost', 0), $from, $to)
@@ -86,12 +86,13 @@ class ReportController extends Controller
             'totals' => $this->totals($from, $to),
             'daily' => $this->daily($from, $to),
             'channels' => $sales()->selectRaw('channel as name, COUNT(*) as orders, SUM(total) as revenue')
-                ->groupBy('channel')->orderByDesc('revenue')->get(),
+                ->groupBy('channel')->orderByDesc('revenue')->withCasts(['revenue' => 'float'])->get(),
             'payments' => $this->payments($from, $to),
             'products' => $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                 ->where('sales.status', '!=', 'cancelled'), $from, $to)
                 ->selectRaw('sale_items.product_name as name, SUM(sale_items.quantity) as qty, SUM(sale_items.line_total) as revenue, SUM(sale_items.line_total - sale_items.unit_cost * sale_items.quantity) as profit')
-                ->groupBy('sale_items.product_name')->orderByDesc('revenue')->when($products, fn ($q) => $q->limit($products))->get(),
+                ->groupBy('sale_items.product_name')->orderByDesc('revenue')
+                ->withCasts(['qty' => 'integer', 'revenue' => 'float', 'profit' => 'float'])->when($products, fn ($q) => $q->limit($products))->get(),
         ];
     }
 
