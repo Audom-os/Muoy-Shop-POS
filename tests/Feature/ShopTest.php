@@ -587,7 +587,9 @@ class ShopTest extends TestCase
         $this->getJson("/api/admin/reports?from={$day}&to={$day}")->assertOk()
             ->assertJsonPath('totals.orders', 1)->assertJsonPath('daily.0.revenue', 20)
             ->assertJsonPath('products.0.name', 'ខ្សែកប្រាក់');
-        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.orders', 0);
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.orders', 0)->assertJsonPath('yesterday.orders', 0);
+        $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['sold_on' => today()->subDay()->format('Y-m-d')]))->assertCreated();
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.orders', 0)->assertJsonPath('yesterday.revenue', 20);
     }
 
     public function test_product_create_update_and_stock_changes(): void

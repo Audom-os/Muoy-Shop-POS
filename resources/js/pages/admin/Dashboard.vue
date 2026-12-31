@@ -25,13 +25,13 @@ onLive('admin', () => api.get('admin/dashboard').then((d) => { data.value = d; }
                 <p class="num text-[15px] text-soft">{{ khr(data.today.revenue) }} · {{ data.today.orders }} វិក្កយបត្រ</p>
             </div>
             <div class="p-5">
-                <p class="text-soft">ខែនេះ</p>
-                <p class="text-2xl leading-normal font-bold">{{ usd(data.month.revenue) }}</p>
-                <p class="num text-[15px] text-soft">{{ data.month.orders }} វិក្កយបត្រ</p>
+                <p class="text-soft">លក់បានម្សិលមិញ</p>
+                <p class="text-2xl leading-normal font-bold">{{ usd(data.yesterday.revenue) }}</p>
+                <p class="num text-[15px] text-soft">{{ data.yesterday.orders }} វិក្កយបត្រ</p>
             </div>
             <div v-if="may('cost')" class="p-5">
-                <p class="text-soft">ចំណេញខែនេះ</p>
-                <p class="text-2xl leading-normal font-bold">{{ usd(data.month.profit) }}</p>
+                <p class="text-soft">ចំណេញថ្ងៃនេះ</p>
+                <p class="text-2xl leading-normal font-bold">{{ usd(data.today.profit) }}</p>
                 <p class="text-[15px] text-soft">លក់ ដក ថ្លៃដើម</p>
             </div>
             <RouterLink :to="{ name: 'sales', query: { status: 'unpaid' } }" class="block p-5 hover:bg-mist">

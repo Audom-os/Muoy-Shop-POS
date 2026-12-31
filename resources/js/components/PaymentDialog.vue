@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
 import { changeFor, khr, PAYMENTS, riel, usd } from '../format';
-import { cart, customerDiscount, discount, promo, total } from '../posCart';
+import { cart, customerDiscount, discount, discountOk, extraDiscount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
@@ -79,6 +79,8 @@ async function pay() {
         <form class="space-y-4" @submit.prevent="pay">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
             <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បានបញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
+            <p v-if="extraDiscount" class="num flex justify-between font-medium text-good"><span>{{ customerDiscount ? 'បញ្ចុះថែម' : 'បានបញ្ចុះតម្លៃ' }} {{ cart.extra }}%</span><span>−{{ usd(extraDiscount) }}</span></p>
+            <p v-if="!discountOk" class="text-[15px] text-bad" role="alert">បញ្ចុះតម្លៃលើស 100%</p>
 
             <div class="grid grid-cols-3 gap-2">
                 <label v-for="[key, text] in modes" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.mode === key ? 'border-ink bg-ink text-white' : 'border-line'">
@@ -112,7 +114,7 @@ async function pay() {
             </div>
 
             <p v-if="error" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ error }}</p>
-            <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
+            <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short || !discountOk">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
         </form>
         <div v-if="code" class="max-md:-order-1">
             <p v-if="codeFailed" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">បង្ហាញ QR មិនបាន។ សូមប្រើ QR លើតុ ឬសាកម្ដងទៀត។</p>

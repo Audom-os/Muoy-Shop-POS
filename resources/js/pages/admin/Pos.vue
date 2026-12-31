@@ -15,7 +15,7 @@ import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
 import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, changeQuantity, clearCart, count, customerDiscount, drafts, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
+import { addToCart, cart, changeQuantity, clearCart, count, customerDiscount, discountOk, drafts, extraDiscount, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
@@ -94,7 +94,7 @@ function keys(event) {
     } else if (event.key === 'F8' && cart.items.length) {
         event.preventDefault();
         hold();
-    } else if (event.key === 'F9' && cart.items.length && total.value >= 0) {
+    } else if (event.key === 'F9' && cart.items.length && discountOk.value) {
         event.preventDefault();
         paying.value = true;
     }
@@ -179,18 +179,18 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                         <p v-if="i.quantity > i.stock" class="num mt-1.5 text-sm text-warn">{{ i.stock > 0 ? `លើសស្តុក (សល់ ${i.stock})` : 'អស់ស្តុក — នៅតែលក់បាន' }}</p>
                     </li>
                 </ul>
-                <div class="shrink-0 space-y-3 border-t border-line p-4">
+                <div class="shrink-0 space-y-2 border-t border-line p-4">
                     <template v-if="cart.customer?.discount > 0 && cart.items.length">
                         <p class="num flex justify-between"><span>តម្លៃទំនិញ</span><span>{{ usd(subtotal) }}</span></p>
                         <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
-                        <p v-if="cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះ {{ cart.customer.discount }}% ទៀតទេ</p>
                     </template>
-                    <label class="flex items-center justify-between gap-3"><span>{{ cart.customer?.discount > 0 ? 'បញ្ចុះថែម ($)' : 'បញ្ចុះតម្លៃ ($)' }}</span><input v-model="cart.discount" type="number" min="0" :max="subtotal" step="0.01" inputmode="decimal" class="field num w-28 text-right" placeholder="0.00"></label>
-                    <p v-if="total < 0" class="text-[15px] text-bad">បញ្ចុះតម្លៃលើសតម្លៃទំនិញ</p>
+                    <p v-if="(cart.customer?.discount > 0 || cart.extra > 0) && cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះ % ទៀតទេ</p>
+                    <label class="flex items-center justify-between gap-3"><span>{{ cart.customer?.discount > 0 ? 'បញ្ចុះថែម (%)' : 'បញ្ចុះតម្លៃ (%)' }}</span><span v-if="extraDiscount && discountOk" class="num ml-auto font-medium text-good">−{{ usd(extraDiscount) }}</span><span class="relative"><input v-model="cart.extra" type="number" min="0" max="100" step="0.5" inputmode="decimal" class="field num w-28 pr-9! text-right" placeholder="0"><span class="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-soft" aria-hidden="true">%</span></span></label>
+                    <p v-if="!discountOk" class="text-[15px] text-bad">បញ្ចុះតម្លៃសរុបត្រូវនៅចន្លោះ 0 ដល់ 100%</p>
                     <p class="num flex items-baseline justify-between"><span class="text-lg font-bold">សរុប</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
                     <div class="grid grid-cols-[auto_1fr] gap-2">
                     <button type="button" class="btn btn-line min-h-14 px-4 text-base" :disabled="!cart.items.length" @click="hold"><Icon name="pause" />Draft<span class="text-sm font-normal text-soft max-lg:hidden">F8</span></button>
-                    <button type="button" class="btn btn-dark min-h-14 text-lg" :disabled="!cart.items.length || total < 0" @click="paying = true">គិតលុយ<span class="text-sm font-normal opacity-70 max-lg:hidden">F9</span></button>
+                    <button type="button" class="btn btn-dark min-h-14 text-lg" :disabled="!cart.items.length || !discountOk" @click="paying = true">គិតលុយ<span class="text-sm font-normal opacity-70 max-lg:hidden">F9</span></button>
                     </div>
                 </div>
             </aside>

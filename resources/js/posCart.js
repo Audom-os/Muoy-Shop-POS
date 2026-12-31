@@ -3,7 +3,7 @@ import { freePieces } from './promo';
 
 /** Lives outside the page and in the tab's own storage, so the cart survives other admin pages and a reload. */
 const CART = 'muoy-pos-cart';
-const EMPTY = { items: [], discount: '', customer: null };
+const EMPTY = { items: [], extra: '', customer: null }; // extra: % off, typed in at the till
 function open() {
     try {
         const saved = JSON.parse(sessionStorage.getItem(CART));
@@ -24,11 +24,12 @@ export const promo = computed(() => freePieces(cart.items));
 export const lineTotal = (item, free = promo.value.free) => (cents(item.price) * (item.quantity - (free.get(item.id) ?? 0))) / 100;
 export const count = computed(() => cart.items.reduce((n, i) => n + i.quantity, 0));
 export const subtotal = computed(() => cart.items.reduce((sum, i) => sum + cents(lineTotal(i)), 0) / 100);
-/** The chosen customer's own discount in %. Items on a promotion are not discounted a second time. */
-const percentOff = (items, customer, free) => Math.round(items.filter((i) => !i.promo).reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) * (customer?.discount ?? 0) / 100) / 100;
-export const customerDiscount = computed(() => percentOff(cart.items, cart.customer, promo.value.free));
-/** Together with what was typed in at the till. */
-export const discount = computed(() => (cents(customerDiscount.value) + cents(cart.discount)) / 100);
+/** A percentage off the goods. Items on a promotion are not discounted a second time. */
+const percentOff = (items, percent, free) => Math.round(items.filter((i) => !i.promo).reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) * (Number(percent) || 0) / 100) / 100;
+export const customerDiscount = computed(() => percentOff(cart.items, cart.customer?.discount, promo.value.free));
+export const extraDiscount = computed(() => percentOff(cart.items, cart.extra, promo.value.free));
+export const discountOk = computed(() => Number(cart.extra) >= 0 && Number(cart.extra) + (cart.customer?.discount ?? 0) <= 100);
+export const discount = computed(() => (cents(customerDiscount.value) + cents(extraDiscount.value)) / 100);
 export const total = computed(() => (cents(subtotal.value) - cents(discount.value)) / 100);
 
 /** Carts put aside while their customers fetch something more. Kept by this browser, so a refresh does not lose them. */
@@ -51,13 +52,13 @@ function keep(list) {
 
 export function draftTotal(draft) {
     const { free } = freePieces(draft.items);
-    return (draft.items.reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) - cents(percentOff(draft.items, draft.customer, free)) - cents(draft.discount)) / 100;
+    return (draft.items.reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) - cents(percentOff(draft.items, draft.customer?.discount, free)) - cents(percentOff(draft.items, draft.extra, free))) / 100;
 }
 
 export function holdCart() {
     if (!cart.items.length) return;
-    const { items, discount, customer } = JSON.parse(JSON.stringify(cart));
-    keep([{ id: Date.now(), at: new Date().toISOString(), items, discount, customer }, ...drafts.value]);
+    const { items, extra, customer } = JSON.parse(JSON.stringify(cart));
+    keep([{ id: Date.now(), at: new Date().toISOString(), items, extra, customer }, ...drafts.value]);
     clearCart();
 }
 
@@ -67,7 +68,7 @@ export const dropDraft = (draft) => keep(drafts.value.filter((d) => d.id !== dra
 export function openDraft(draft) {
     dropDraft(draft);
     holdCart();
-    Object.assign(cart, { items: draft.items, discount: draft.discount, customer: draft.customer });
+    Object.assign(cart, { items: draft.items, extra: draft.extra ?? '', customer: draft.customer });
 }
 
 export const inCart = (id) => cart.items.find((i) => i.id === id);
@@ -89,6 +90,6 @@ export function changeQuantity(item, by) {
 
 export function clearCart() {
     cart.items = [];
-    cart.discount = '';
+    cart.extra = '';
     cart.customer = null;
 }

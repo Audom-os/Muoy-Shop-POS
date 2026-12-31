@@ -27,7 +27,7 @@ class ReportController extends Controller
 
         return response()->json([
             'today' => $this->totals($today, $today),
-            'month' => $this->totals($today->copy()->startOfMonth(), $today),
+            'yesterday' => $this->totals($today->copy()->subDay(), $today->copy()->subDay()),
             'owed' => (float) Sale::where('status', 'unpaid')->sum('total'),
             'owed_count' => Sale::where('status', 'unpaid')->count(),
             'daily' => $this->daily($today->copy()->subDays(13), $today),
