@@ -6,6 +6,7 @@ use App\Actions\SettleOrder;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Sale;
+use App\Models\User;
 use App\Support\Khqr;
 use App\Support\KhqrCard;
 use App\Support\TelegramBot;
@@ -24,19 +25,24 @@ class OrderController extends Controller
             'status' => 'nullable|in:new,done,cancelled',
         ]);
 
+        // Only orders with an invoice, unless someone asks for the others or searches.
+        $status = $data['status'] ?? (($data['search'] ?? null) ? null : 'done');
+
         return response()->json(
             Order::query()->withSum('items as items_count', 'quantity')->withCasts(['items_count' => 'integer'])
-                ->when($data['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
+                ->when($status, fn ($q, $s) => $q->where('status', $s))
                 ->when($data['search'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q
                     ->where('order_no', 'like', "%{$term}%")->orWhere('name', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%")))
                 ->orderByDesc('id')->paginate(24)
         );
     }
 
-    /** For the number in the menu. */
-    public function waiting(): JsonResponse
+    /** For the number in the menu. When the Telegram bot already tells staff about new orders, there is none. */
+    public function waiting(TelegramBot $bot): JsonResponse
     {
-        return response()->json(['count' => Order::query()->where('status', 'new')->count()]);
+        $told = $bot->enabled() && User::query()->where('is_active', true)->whereNotNull('telegram_chat_id')->exists();
+
+        return response()->json(['count' => $told ? 0 : Order::query()->where('status', 'new')->count()]);
     }
 
     public function show(Order $order): JsonResponse

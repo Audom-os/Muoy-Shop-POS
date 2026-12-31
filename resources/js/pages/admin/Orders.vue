@@ -1,13 +1,19 @@
 <script setup>
 import { reactive, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import Icon from '../../components/Icon.vue';
 import Pager from '../../components/Pager.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { AREAS, dateTime, ORDER_STATUSES, usd } from '../../format';
+import { AREAS, dateTime, usd } from '../../format';
 import { waiting } from '../../newOrders';
 import { usePage } from '../../usePage';
 
-const filters = reactive({ search: '', status: '' });
+const route = useRoute();
+const STATUSES = { '': 'ចេញវិក្កយបត្រហើយ', new: 'មិនទាន់ចេញវិក្កយបត្រ', cancelled: 'បោះបង់' };
+const asked = () => (route.query.status === 'new' ? 'new' : '');
+const filters = reactive({ search: '', status: asked() });
+watch(() => route.query.status, () => { filters.status = asked(); });
 const { page, loading, load, reload } = usePage('admin/orders', filters);
 // A new order appears without a refresh.
 watch(waiting, reload);
@@ -18,13 +24,14 @@ watch(waiting, reload);
         <div class="panel grid gap-3 p-4 sm:grid-cols-[1fr_auto]">
             <SearchBox v-model="filters.search" placeholder="លេខបញ្ជាទិញ ឈ្មោះ ឬលេខទូរស័ព្ទ" aria-label="ស្វែងរក" />
             <select v-model="filters.status" class="field" aria-label="ស្ថានភាព">
-                <option value="">ស្ថានភាពទាំងអស់</option>
-                <option v-for="(text, key) in ORDER_STATUSES" :key="key" :value="key">{{ text }}</option>
+                <option v-for="(text, key) in STATUSES" :key="key" :value="key">{{ text }}</option>
             </select>
         </div>
 
+        <button v-if="waiting && filters.status !== 'new'" type="button" class="btn btn-line num" @click="filters.status = 'new'"><Icon name="cart" />{{ waiting }} មិនទាន់ចេញវិក្កយបត្រ</button>
+
         <p v-if="!page" class="py-16 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
-        <p v-else-if="!page.data.length" class="py-16 text-center text-soft">{{ filters.search || filters.status ? 'រកមិនឃើញការបញ្ជាទិញទេ' : 'មិនទាន់មានការបញ្ជាទិញពី Website ទេ' }}</p>
+        <p v-else-if="!page.data.length" class="py-16 text-center text-soft">{{ filters.search || filters.status ? 'រកមិនឃើញការបញ្ជាទិញទេ' : 'មិនទាន់មានការបញ្ជាទិញដែលចេញវិក្កយបត្រទេ' }}</p>
         <div v-else class="card-grid" :class="loading && 'opacity-60'">
             <RouterLink v-for="o in page.data" :key="o.id" :to="{ name: 'order', params: { id: o.order_no } }" class="card flex flex-col p-3 hover:border-ink sm:p-4">
                 <span class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><span class="num text-[15px] font-medium">{{ o.order_no }}</span><StatusBadge :status="o.status" /></span>

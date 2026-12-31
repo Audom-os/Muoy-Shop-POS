@@ -675,6 +675,10 @@ class ShopTest extends TestCase
 
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]));
         $this->getJson('/api/admin/orders/waiting')->assertJsonPath('count', 1);
+        // The list holds invoiced orders. The others are found by asking or searching for them.
+        $this->getJson('/api/admin/orders')->assertJsonCount(0, 'data');
+        $this->getJson('/api/admin/orders?status=new')->assertJsonCount(1, 'data');
+        $this->getJson('/api/admin/orders?search=ORD-')->assertJsonCount(1, 'data');
         $order = Order::first();
         $this->getJson("/api/admin/orders/{$order->id}")->assertOk()->assertJsonPath('items.0.product.stock', 10)->assertJsonMissingPath('request_key');
         $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertOk()->assertJsonPath('status', 'done');
@@ -689,6 +693,7 @@ class ShopTest extends TestCase
         $this->postJson("/api/admin/orders/{$order->id}/cancel")->assertUnprocessable();
         $this->assertSame(1, Sale::count());
         $this->getJson('/api/admin/orders/waiting')->assertJsonPath('count', 0);
+        $this->getJson('/api/admin/orders')->assertJsonCount(1, 'data');
     }
 
     public function test_cash_on_delivery_order_is_an_unpaid_sale_and_a_cancelled_order_is_none(): void
@@ -854,6 +859,8 @@ class ShopTest extends TestCase
         $this->assertStringContainsString('$20.00 (82,000 ៛)', $asked()[0]->body());
         $this->assertCount(0, $confirmed());
         $this->assertCount(0, $calls('deleteBusinessMessages'));
+        // The bot told the shop about it, so the menu does not.
+        $this->getJson('/api/admin/orders/waiting')->assertJsonPath('count', 0);
         // Opened by its own number, or by the database's number as in older links.
         $this->getJson("/api/admin/orders/{$order->order_no}")->assertOk()->assertJsonPath('id', $order->id);
         $this->getJson('/api/admin/orders/ORD-99999')->assertNotFound();

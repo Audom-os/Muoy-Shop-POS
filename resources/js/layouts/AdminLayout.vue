@@ -66,7 +66,7 @@ async function logout() {
             <button type="button" class="icon-btn -ml-2 text-ink lg:hidden" aria-label="បើកម៉ឺនុយ" @click="open = true"><Icon name="menu" /></button>
             <h1 class="truncate text-xl">{{ route.meta.title }}</h1>
             <div class="ml-auto flex shrink-0 gap-2">
-                <RouterLink v-if="waiting" :to="{ name: 'orders' }" class="btn btn-line num px-4 lg:hidden" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}</RouterLink>
+                <RouterLink v-if="waiting" :to="{ name: 'orders', query: { status: 'new' } }" class="btn btn-line num px-4 lg:hidden" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}</RouterLink>
                 <RouterLink :to="{ name: 'pos' }" class="btn btn-dark px-4"><Icon name="till" />POS</RouterLink>
             </div>
         </header>
