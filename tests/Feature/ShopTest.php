@@ -1260,6 +1260,7 @@ class ShopTest extends TestCase
         $write('/aba', ['id' => 88]);
         $write('/aba', ['id' => 99]);
         $money('$20.00');
+        $this->assertCount(0, $said());
         $this->assertSame(0, BankPayment::count());
         $write('/aba@muoyshop_bot', ['id' => 77]);
         // Only the bank's own bot, in that group.
@@ -1270,7 +1271,7 @@ class ShopTest extends TestCase
         $this->assertSame(0, BankPayment::count());
         $ask(20)->assertJsonPath('watching', true)->assertJsonPath('payment', null);
         $money('$20.00');
-        $this->assertStringContainsString('$20.00', $said()->last()['text']);
+        $this->assertSame(1, BankPayment::count());
         // Asking again tells how it stands and forgets nothing. What is kept of the message does not say who paid.
         $write('/aba', ['id' => 77]);
         $this->assertStringContainsString('អានសារ ABA បាន', $said()->last()['text']);
@@ -1317,6 +1318,10 @@ class ShopTest extends TestCase
         $this->assertSame('new', $order->refresh()->status);
         $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba', 'in_riel' => false])->assertOk();
         $this->assertSame($order->refresh()->sale_id, BankPayment::latest('id')->first()->sale_id);
+
+        // The bot only reads the group: nothing was ever written there.
+        $this->assertEmpty($said()->filter(fn ($sent) => isset($sent['text']) && ! in_array((string) $sent['chat_id'], ['77', '88'], true)));
+        $this->assertSame(['77'], $said()->filter(fn ($sent) => str_contains($sent['text'] ?? '', 'មិនបាន'))->pluck('chat_id')->map(strval(...))->unique()->values()->all());
     }
 
     public function test_an_order_is_saved_when_telegram_is_down(): void

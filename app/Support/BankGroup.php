@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 /**
  * The Telegram group where ABA's bot (PayWay by ABA) writes every payment.
  * Only the group an owner has chosen with /aba counts, and in it only that one bot: anybody can type "$5 paid by".
+ * Our own bot only reads there. Whatever it has to say goes to the owners' private chats.
  */
 class BankGroup
 {
@@ -84,7 +85,9 @@ class BankGroup
         }
         if (! $read) {
             if (str_contains($text, 'paid by')) {
-                $this->say($chat, '⚠️ ខ្ញុំអានចំនួនប្រាក់ក្នុងសារខាងលើមិនបានទេ។ សូមពិនិត្យដោយខ្លួនឯង ហើយផ្ញើរូបសារនេះទៅអ្នកធ្វើប្រព័ន្ធ។');
+                foreach (User::query()->where(['is_active' => true, 'role' => 'owner'])->whereNotNull('telegram_chat_id')->pluck('telegram_chat_id') as $owner) {
+                    $this->say($owner, '⚠️ មានសារ ABA ថ្មីក្នុង Group ដែលខ្ញុំអានចំនួនប្រាក់មិនបាន។ សូមពិនិត្យដោយខ្លួនឯង ហើយផ្ញើរូបសារនោះទៅអ្នកធ្វើប្រព័ន្ធ។');
+                }
             }
 
             return;
@@ -96,20 +99,17 @@ class BankGroup
         ]);
         if (! $known) {
             $this->keep(self::SENDER, $from);
-            $this->say($chat, "✅ ខ្ញុំអានសារ ABA បានហើយ៖ {$payment->money}។ ចាប់ពីពេលនេះ POS នឹងដឹងពេលប្រាក់ចូល។");
         }
         if ($payment->wasRecentlyCreated && ! $this->belongsToSale($payment)) {
             $this->suggestOrder($payment);
         }
     }
 
-    /** Only an owner, by the Telegram account linked in Settings, says which group it is. */
+    /** Only an owner, by the Telegram account linked in Settings, says which group it is. Nobody else gets an answer. */
     private function choose(string $chat, string $from): void
     {
         $user = $from === '' ? null : User::query()->where('is_active', true)->firstWhere('telegram_chat_id', $from);
         if (! $user?->isOwner()) {
-            $this->say($chat, 'សូមឱ្យម្ចាស់ហាងវាយ /aba ពីគណនី Telegram ដែលបានភ្ជាប់ក្នុង Admin → ការកំណត់ → «ភ្ជាប់ Telegram»។');
-
             return;
         }
         if (self::setting(self::GROUP) !== $chat) {
@@ -117,8 +117,8 @@ class BankGroup
             Setting::query()->whereKey([self::SENDER, self::HEARD])->delete();
         }
         $heard = json_decode(self::setting(self::HEARD) ?? '', true);
-        $this->say($chat, implode("\n", [
-            '✅ បានជ្រើស Group នេះសម្រាប់ប្រាក់ចូលពី ABA។',
+        $this->say($from, implode("\n", [
+            '✅ បានជ្រើស Group សម្រាប់ប្រាក់ចូលពី ABA។',
             $this->isAdmin($chat) ? '✅ ខ្ញុំជា Admin' : '❌ ខ្ញុំមិនទាន់ជា Admin ទេ។ សូមដាក់ខ្ញុំជា Admin សិន។',
             match (true) {
                 self::setting(self::SENDER) !== null => "✅ ខ្ញុំអានសារ ABA បាន (សារចុងក្រោយ {$heard['at']})",
