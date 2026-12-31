@@ -17,6 +17,7 @@ const place = computed({
     get: () => (form.shop_lat && form.shop_lng ? { lat: Number(form.shop_lat), lng: Number(form.shop_lng) } : null),
     set: ({ lat, lng }) => { form.shop_lat = lat; form.shop_lng = lng; },
 });
+const moved = computed(() => String(form.shop_lat) !== String(shop.settings.shop_lat) || String(form.shop_lng) !== String(shop.settings.shop_lng));
 // Kept as one text, "abapay_khqr,cards".
 const methods = computed({
     get: () => (form.payway_methods ?? '').split(',').filter(Boolean),
@@ -82,7 +83,8 @@ async function saveAccount() {
                 <p class="mb-3 text-[15px] text-soft">ចុចលើផែនទី ត្រង់ទីតាំងហាង រួចចុចរក្សាទុក។ ថ្លៃដឹកគិតពីទីនេះ ទៅកន្លែងដែលភ្ញៀវជ្រើស។</p>
                 <MapPicker v-model="place" label="ទីតាំងហាង" />
                 <p v-if="!place" class="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">មិនទាន់ដាក់ទីតាំងហាងទេ។ វេបសាយមិនទាន់អាចគណនាថ្លៃ Grab បានឡើយ។</p>
-                <p v-else-if="errors.shop_lat || errors.shop_lng" class="mt-1 text-sm text-bad">ទីតាំងត្រូវនៅក្នុងប្រទេសកម្ពុជា</p>
+                <div v-else-if="moved" class="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ទីតាំងថ្មីមិនទាន់រក្សាទុកទេ<button class="btn btn-dark" :disabled="busy === 'shop'">រក្សាទុកទីតាំង</button></div>
+                <p v-if="errors.shop_lat || errors.shop_lng" class="mt-1 text-sm text-bad">ទីតាំងត្រូវនៅក្នុងប្រទេសកម្ពុជា</p>
                 <div class="mt-4 grid gap-4 sm:grid-cols-3">
                     <FormField v-slot="{ id }" label="ថ្លៃដើម (៛)" :error="errors.grab_base"><input :id="id" v-model="form.grab_base" type="number" min="0" step="100" class="field num" required></FormField>
                     <FormField v-slot="{ id }" label="ក្នុង 1 km (៛)" :error="errors.grab_per_km"><input :id="id" v-model="form.grab_per_km" type="number" min="0" step="100" class="field num" required></FormField>

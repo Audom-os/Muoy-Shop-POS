@@ -12,6 +12,7 @@ const finding = ref(false);
 const SIEM_REAP = [13.3622, 103.8597];
 let map;
 let pin;
+let home;
 
 const six = (n) => Math.round(n * 1e6) / 1e6;
 const put = ({ lat, lng }) => { problem.value = ''; place.value = { lat: six(lat), lng: six(lng) }; };
@@ -31,17 +32,23 @@ function draw() {
     }
 }
 
+function showShop() {
+    home?.remove();
+    home = props.from && L.marker(props.from, { icon: mark(SHOP, [0, 0], [0, 0]), interactive: false, keyboard: false }).addTo(map);
+}
+
 onMounted(() => {
     map = L.map(box.value, { scrollWheelZoom: false }).setView(place.value ?? props.from ?? SIEM_REAP, place.value ? 16 : 14);
     map.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
     }).addTo(map);
-    if (props.from) L.marker(props.from, { icon: mark(SHOP, [0, 0], [0, 0]), interactive: false, keyboard: false }).addTo(map);
+    showShop();
     map.on('click', (e) => put(e.latlng));
     draw();
 });
 watch(place, draw);
+watch(() => [props.from?.lat, props.from?.lng], showShop);
 onBeforeUnmount(() => map?.remove());
 
 function locate() {

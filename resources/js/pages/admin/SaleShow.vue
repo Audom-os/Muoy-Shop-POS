@@ -8,7 +8,7 @@ import Modal from '../../components/Modal.vue';
 import Receipt from '../../components/Receipt.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
 import { CHANNELS, dateTime, khr, PAYMENTS, paymentText, usd } from '../../format';
-import { may, shop, toast, toastError } from '../../store';
+import { addressText, may, shop, toast, toastError } from '../../store';
 
 const route = useRoute();
 const sale = ref(null);
@@ -63,7 +63,7 @@ async function print(narrow) {
                 <div>
                     <img src="/images/logo-full.png" :alt="shop.settings.shop_name" class="w-32">
                     <p class="num mt-2 text-sm">{{ shop.settings.phone }}</p>
-                    <p class="text-sm">{{ shop.settings.address }}</p>
+                    <p class="text-sm">{{ addressText }}</p>
                 </div>
                 <div class="text-right">
                     <h2 class="text-xl">វិក្កយបត្រ</h2>

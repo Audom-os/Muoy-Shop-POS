@@ -6,7 +6,7 @@ import SearchBox from '../components/SearchBox.vue';
 import WeAccept from '../components/WeAccept.vue';
 import { setTitle } from '../router';
 import { count } from '../shopCart';
-import { loadShop, shop } from '../store';
+import { addressText, loadShop, mapLink, shop } from '../store';
 
 const route = useRoute();
 const router = useRouter();
@@ -111,7 +111,8 @@ watch(() => route.fullPath, () => {
                 <div>
                     <h2 class="mb-3 text-lg">ទាក់ទងហាង</h2>
                     <p v-if="shop.settings.phone"><a :href="`tel:${shop.settings.phone.replace(/\s/g, '')}`" class="num text-2xl font-bold hover:underline">{{ shop.settings.phone }}</a></p>
-                    <p v-if="shop.settings.address" class="mt-2 text-neutral-300">{{ shop.settings.address }}</p>
+                    <p v-if="mapLink" class="mt-2"><a :href="mapLink" target="_blank" rel="noopener" class="text-neutral-300 underline underline-offset-4 hover:text-white">មើលទីតាំងហាងលើផែនទី</a></p>
+                    <p v-else-if="addressText" class="mt-2 text-neutral-300">{{ addressText }}</p>
                     <p v-if="shop.settings.hours" class="mt-1 text-neutral-300">{{ shop.settings.hours }}</p>
                 </div>
                 <div v-if="social.length">

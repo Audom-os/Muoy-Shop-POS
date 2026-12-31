@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { changeFor, dateTime, khr, paymentText, riel, usd } from '../format';
-import { shop } from '../store';
+import { addressText, shop } from '../store';
 
 const props = defineProps({ sale: { type: Object, required: true } });
 const at = computed(() => props.sale.exchange_rate ?? undefined);
@@ -11,7 +11,7 @@ const change = computed(() => changeFor(props.sale.total, props.sale.received_us
 <template>
     <div class="receipt num bg-white text-ink">
         <img src="/images/logo-full.png" :alt="shop.settings.shop_name" class="mx-auto w-28">
-        <p class="mt-1 text-center">{{ shop.settings.phone }}<br v-if="shop.settings.address">{{ shop.settings.address }}</p>
+        <p class="mt-1 text-center">{{ shop.settings.phone }}<br v-if="addressText">{{ addressText }}</p>
 
         <div class="mt-2 border-t border-dashed border-ink pt-2">
             <p class="flex justify-between gap-2"><span>{{ sale.invoice_no }}</span><span>{{ dateTime(sale.sold_at) }}</span></p>

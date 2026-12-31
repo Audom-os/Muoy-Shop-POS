@@ -11,6 +11,10 @@ export async function loadShop() {
     shop.ready = true;
 }
 
+/** The address box may hold a Google Maps link: a button on the website, and nothing to print on paper. */
+export const mapLink = computed(() => (/^https:\/\/\S+$/.test(shop.settings.address ?? '') ? shop.settings.address : ''));
+export const addressText = computed(() => (mapLink.value ? '' : shop.settings.address ?? ''));
+
 export const auth = reactive({ user: null, checked: false });
 export const isOwner = computed(() => auth.user?.role === 'owner');
 /** Whether the signed-in account has one of these permissions. The server checks again. */

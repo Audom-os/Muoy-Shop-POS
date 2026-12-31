@@ -25,6 +25,8 @@ const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => 
 let key = newKey();
 
 refresh().catch(toastError);
+// A page left open since before the shop was on the map would not know the fee.
+if (shop.ready && !shopPlace()) loadShop().catch(() => {});
 
 // In town the customer marks the place on a map, and can have Grab bring it for a fee by distance.
 const place = ref(null);
@@ -135,9 +137,10 @@ async function order() {
                         <p class="mb-2 text-sm text-soft">ចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ</p>
                         <MapPicker v-model="place" :from="shopPlace()" label="ទីតាំងទទួលទំនិញ" />
                         <p v-if="quote?.tooFar" class="mt-2 rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">ចម្ងាយ {{ quote.km }} km ឆ្ងាយពេកសម្រាប់ Grab (អតិបរមា {{ MAX_KM }} km)។ សូមជ្រើស «តាមខេត្ត»។</p>
-                        <dl v-else-if="quote" class="num mt-2 flex items-center justify-between gap-4 rounded-lg bg-mist px-4 py-3" aria-live="polite">
+                        <dl v-else-if="quote" class="num mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-mist px-4 py-3" aria-live="polite">
                             <div><dt class="text-sm text-soft">ចម្ងាយពីហាង</dt><dd class="font-medium">≈ {{ quote.km }} km</dd></div>
                             <div class="text-right"><dt class="text-sm text-soft">ថ្លៃ Grab</dt><dd><b class="text-lg">{{ usd(quote.usd) }}</b> <span class="text-soft">· {{ quote.riel.toLocaleString('en-US') }} ៛</span></dd></div>
+                            <div class="flex w-full items-baseline justify-between gap-4 border-t border-line pt-2"><dt>ទំនិញ + ដឹក</dt><dd><b class="text-lg">{{ usd(total) }}</b></dd></div>
                         </dl>
                         <p v-else-if="grab && place" class="mt-2 text-[15px] text-soft">ហាងនឹងប្រាប់ថ្លៃដឹក បន្ទាប់ពីទទួលការបញ្ជាទិញ។</p>
                         <p v-if="errors.latitude && !place" class="mt-1 text-sm text-bad" role="alert">{{ errors.latitude[0] }}</p>
