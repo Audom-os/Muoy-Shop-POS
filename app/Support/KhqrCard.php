@@ -20,8 +20,11 @@ class KhqrCard
         $black = imagecolorallocate($card, 0, 0, 0);
         $grey = imagecolorallocate($card, 90, 90, 90);
 
-        self::write($card, 'KHR '.number_format($khqr['riel']), 'bold', 36, 280, $black);
-        self::write($card, sprintf('$%.2f', $khqr['usd']), 'medium', 19, 315, $grey);
+        // Large: what the code asks for. Small: the same in the other currency.
+        $amounts = ['$'.number_format($khqr['usd'], 2), 'KHR '.number_format($khqr['riel'])];
+        [$large, $small] = $khqr['currency'] === Khqr::RIEL ? array_reverse($amounts) : $amounts;
+        self::write($card, $large, 'bold', 36, 280, $black);
+        self::write($card, $small, 'medium', 19, 315, $grey);
         self::code($card, $khqr['code'], $black);
         self::write($card, $khqr['name'], 'bold', 50, 933, $black);
         if ($khqr['merchant'] !== '') {

@@ -75,7 +75,9 @@ class TelegramBot
                 'chat_id' => $order->telegram_chat_id,
                 'caption' => implode("\n", [
                     "សូមអរគុណ! នេះជា QR សម្រាប់បង់ប្រាក់ {$order->order_no}",
-                    sprintf('សរុប៖ %s ៛ ($%.2f)', number_format($khqr['riel']), $khqr['usd']),
+                    $khqr['currency'] === Khqr::RIEL
+                        ? sprintf('សរុប៖ %s ៛ ($%.2f)', number_format($khqr['riel']), $khqr['usd'])
+                        : sprintf('សរុប៖ $%.2f (%s ៛)', $khqr['usd'], number_format($khqr['riel'])),
                     ...($order->delivery_fee === null ? ['ថ្លៃដឹកមិនទាន់រាប់បញ្ចូល។ ហាងនឹងប្រាប់អ្នក។'] : []),
                     '',
                     'ស្កេនដោយ app ធនាគារណាក៏បាន។ ចំនួនប្រាក់មានស្រាប់ មិនបាច់វាយទេ។ QR ប្រើបាន 24 ម៉ោង។',

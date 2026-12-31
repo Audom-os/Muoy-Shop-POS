@@ -845,7 +845,7 @@ class ShopTest extends TestCase
         $this->assertCount(1, $asked());
         $this->assertTrue($asked()[0]->hasFile('photo'));
         $this->assertStringContainsString('conn-1', $asked()[0]->body());
-        $this->assertStringContainsString('82,000', $asked()[0]->body());
+        $this->assertStringContainsString('$20.00 (82,000 ៛)', $asked()[0]->body());
         $this->assertCount(0, $confirmed());
         $this->getJson("/api/admin/orders/{$order->id}")->assertJsonPath('customer_message', null)->assertJsonMissingPath('telegram_chat_id');
 
@@ -878,7 +878,12 @@ class ShopTest extends TestCase
         $khqr = Khqr::forOrder($order);
         $before = Khqr::read(self::KHQR);
         $fields = Khqr::read($khqr['code']);
-        $this->assertSame(['12', '116', '26700'], [$fields['01'], $fields['53'], $fields['54']]);
+        $this->assertSame(['12', '840', '6.50'], [$fields['01'], $fields['53'], $fields['54']]);
+        // Or in riel, when the owner prefers that.
+        $this->putJson('/api/admin/settings', $form + ['khqr_currency' => '999'])->assertJsonValidationErrors('khqr_currency');
+        $this->putJson('/api/admin/settings', $form + ['khqr_currency' => '116'])->assertOk();
+        $riel = Khqr::read(Khqr::forOrder($order)['code']);
+        $this->assertSame(['116', '26700'], [$riel['53'], $riel['54']]);
         $this->assertSame([$before['30'], $before['59'], $before['60']], [$fields['30'], $fields['59'], $fields['60']]);
         $this->assertSame(['TEST SHOP', '000000000000001'], [$khqr['name'], $khqr['merchant']]);
 

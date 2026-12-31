@@ -14,6 +14,11 @@ class Khqr
 {
     private const VALID_HOURS = 24;
 
+    /** Currencies by their number in the code (ISO 4217). */
+    public const DOLLAR = '840';
+
+    public const RIEL = '116';
+
     /** The fields by name, or null when this is not the text of a KHQR code. */
     public static function read(string $text): ?array
     {
@@ -29,27 +34,29 @@ class Khqr
     /**
      * What the customer scans for this order: null without a code in the settings.
      *
-     * @return array{code: string, riel: int, usd: float, name: string, merchant: string}|null
+     * @return array{code: string, currency: string, riel: int, usd: float, name: string, merchant: string}|null
      */
     public static function forOrder(Order $order): ?array
     {
         $settings = Setting::values();
         // Rounded to 100 riel, as everywhere on the website.
         $riel = (int) round($order->total * (int) $settings['exchange_rate'] / 100) * 100;
-        $made = self::withAmount($settings['shop_khqr'], $riel, now()->getTimestampMs() + $order->id % 1000);
+        $currency = $settings['khqr_currency'];
+        $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $order->total);
+        $made = self::withAmount($settings['shop_khqr'], $amount, $currency, now()->getTimestampMs() + $order->id % 1000);
 
-        return $made ? $made + ['usd' => $order->total] : null;
+        return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $order->total] : null;
     }
 
     /** @param  int  $made  in milliseconds: no two codes should share it */
-    public static function withAmount(string $text, int $riel, int $made): ?array
+    public static function withAmount(string $text, string $amount, string $currency, int $made): ?array
     {
-        if ($riel < 100 || ! $fields = self::read($text)) {
+        if ((float) $amount <= 0 || ! $fields = self::read($text)) {
             return null;
         }
         $account = self::split($fields['30'] ?? $fields['29']) ?? [];
-        // 12: for one payment. 116: riel. 99: when it was made and when it ends.
-        $fields = ['01' => '12', '53' => '116', '54' => (string) $riel,
+        // 12: for one payment. 99: when it was made and when it ends.
+        $fields = ['01' => '12', '53' => $currency, '54' => $amount,
             '99' => self::field('00', $made).self::field('01', $made + self::VALID_HOURS * 3600 * 1000)] + $fields;
         ksort($fields, SORT_NUMERIC);
         $code = '';
@@ -58,7 +65,7 @@ class Khqr
         }
         $code .= '6304';
 
-        return ['code' => $code.self::sum($code), 'riel' => $riel, 'name' => $fields['59'], 'merchant' => $account['01'] ?? ''];
+        return ['code' => $code.self::sum($code), 'name' => $fields['59'], 'merchant' => $account['01'] ?? ''];
     }
 
     private static function field(string $name, string|int $value): string

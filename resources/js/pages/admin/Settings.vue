@@ -91,6 +91,14 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="តិចបំផុត (៛)" :error="errors.grab_min"><input :id="id" v-model="form.grab_min" type="number" min="0" step="100" class="field num" required></FormField>
                 </div>
                 <FormField v-if="isOwner" v-slot="{ id }" class="mt-6" label="KHQR របស់ហាង" hint="អត្ថបទក្នុង QR របស់ហាង។ ភ្ញៀវដែលផ្ញើការបញ្ជាទិញក្នុង Telegram ទទួល QR នេះដោយមានតម្លៃស្រាប់។ ទុកទទេ ដើម្បីបិទ។" :error="errors.shop_khqr"><textarea :id="id" v-model.trim="form.shop_khqr" rows="3" class="field break-all" spellcheck="false" /></FormField>
+                <fieldset v-if="isOwner && form.shop_khqr" class="mt-4">
+                    <legend class="label">ចំនួនប្រាក់ក្នុង QR</legend>
+                    <div class="grid max-w-sm grid-cols-2 gap-2">
+                        <label v-for="[code, text] in [['840', 'ដុល្លារ ($)'], ['116', 'រៀល (៛)']]" :key="code" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.khqr_currency === code ? 'border-ink bg-ink text-white' : 'border-line'">
+                            <input v-model="form.khqr_currency" type="radio" name="khqr_currency" :value="code" class="sr-only">{{ text }}
+                        </label>
+                    </div>
+                </fieldset>
                 <label v-if="isOwner" class="mt-4 flex gap-3">
                     <input v-model="form.pay_on_website" type="checkbox" true-value="1" false-value="" class="mt-1.5 size-4 shrink-0 accent-ink">
                     <span>ឱ្យភ្ញៀវជ្រើសវិធីបង់ប្រាក់លើ Website<span class="block text-sm text-soft">បើបិទ ភ្ញៀវផ្ញើការបញ្ជាទិញតាម Telegram ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</span></span>
