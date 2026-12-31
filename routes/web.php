@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CustomerController;
+use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\KhqrController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
@@ -70,6 +71,9 @@ Route::prefix('api')->group(function () {
             });
             Route::middleware('allow:products')->group(function () {
                 Route::post('uploads', [ProductController::class, 'upload']);
+                Route::get('inventory/export', [InventoryController::class, 'export']);
+                Route::post('inventory/preview', [InventoryController::class, 'preview'])->middleware('throttle:20,1,inventory');
+                Route::post('inventory/import', [InventoryController::class, 'import'])->middleware('throttle:20,1,inventory');
                 Route::apiResource('products', ProductController::class)->except('index');
                 Route::put('products/{product}/promotion', [ProductController::class, 'promote']);
                 Route::put('promotions/{promotion}/products', [PromotionController::class, 'products']);

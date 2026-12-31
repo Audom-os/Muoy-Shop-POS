@@ -21,7 +21,7 @@ import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
 const waiting = useNewOrders();
-const filters = reactive({ search: '', category: '', per_page: 48 });
+const filters = reactive({ search: '', category: '', per_page: 48, first: 'stocked' });
 const { page, loading, load, more } = usePage('admin/products', filters);
 const searchBox = ref(null);
 const list = ref(null);

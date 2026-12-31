@@ -1222,6 +1222,92 @@ class ShopTest extends TestCase
         }
     }
 
+    public function test_inventory_goes_out_to_excel_and_comes_in_again_without_doubles(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $this->actingAs($owner);
+        $gold = $this->product(['name' => 'ខ្សែក 9768 – មាស', 'variant' => 'មាស', 'sku' => '9768', 'cost' => 0], 5);
+        $this->product(['name' => '=1+1', 'sku' => '000504', 'price' => 3, 'sale_price' => 2.5, 'is_visible' => false], 0);
+        $own = $this->product(['name' => 'ទឹកអប់', 'sku' => 'MS0003', 'cost' => 1], 1);
+        $file = function (array $rows, string $name = 'inventory.csv') {
+            $text = implode("\n", array_map(fn ($row) => implode(',', array_map(fn ($cell) => '"'.str_replace('"', '""', (string) $cell).'"', $row)), $rows));
+
+            return UploadedFile::fake()->createWithContent($name, $text);
+        };
+        $send = fn (string $url, UploadedFile $file, array $more = []) => $this->post("/api/admin/inventory/{$url}", ['file' => $file] + $more, ['Accept' => 'application/json']);
+
+        // Our own file says the same as the shop, down to the zeros in front of a code.
+        $path = $this->get('/api/admin/inventory/export')->assertOk()->getFile()->getPathname();
+        $excel = UploadedFile::fake()->createWithContent('a.xlsx', file_get_contents($path));
+        $send('preview', $excel)->assertOk()->assertJson(['rows' => 3, 'new' => 0, 'known' => 3, 'update' => ['products' => 0], 'fill' => ['products' => 0], 'problems_count' => 0]);
+
+        // The way Zobaze writes it: colours share a barcode, names have invisible spaces.
+        $zobaze = [
+            ['CATEGORY', 'ITEM_TYPE', 'ITEM_NAME', 'VARIANT_NAME', 'PRICE', 'COST_PRICE', 'STOCK', 'BARCODE', 'SKU'],
+            ['ខ្សែក', 'Unit', "ខ្សែក\u{200B} 9768 ", ' មាស', 12, 1.5, 7, '9768', ''],
+            ['ខ្សែក', 'Unit', 'ខ្សែក 9768', 'ប្រាក់', 12, 1.5, 2, '9768', ''],
+            ['ខ្សែក', 'Unit', 'ខ្សែក 9768', 'ប្រាក់ ', 12, 1.5, 2, '9768', ''],
+            ['', '', '', '', '', '', '', '', ''],
+            ['ថ្មី', 'Unit', 'ទឹកអប់', '', 9, 4, 3, '8718657761213', ''],
+            ['ថ្មី', 'Unit', 'មួក 1', 'ខ្មៅ', 5, 2, -1, '', ''],
+            ['ថ្មី', 'Unit', 'មួក 1', 'ស', '$1,005.50', '', 4, '', ''],
+            ['ថ្មី', 'Unit', '', 'ស', 5, 2, 4, '', ''],
+            ['ថ្មី', 'Unit', 'មួក 2', '', 'free', 2, 4, '', ''],
+            ['ថ្មី', 'Unit', 'មួក 3', '', 5, 2, 1.5, '', ''],
+        ];
+        $send('preview', $file($zobaze))->assertOk()->assertJson([
+            'rows' => 9, 'new' => 3, 'known' => 3, 'categories' => ['ថ្មី'], 'problems_count' => 3,
+            'fill' => ['products' => 2, 'cost' => 1, 'sku' => 1], 'update' => ['products' => 2, 'price' => 2, 'cost' => 2, 'stock' => 2],
+        ])->assertJsonPath('problems.*.row', [9, 10, 11]);
+        $this->assertSame(3, Product::count());
+
+        $send('import', $file($zobaze), ['mode' => 'new', 'visible' => 0])->assertOk()->assertExactJson(['added' => 3, 'changed' => 0]);
+        $silver = Product::firstWhere('name', 'ខ្សែក 9768 – ប្រាក់');
+        $this->assertSame(['9768-2', 12.0, 1.5, 2, false, $gold->id], [$silver->sku, $silver->price, $silver->cost, $silver->stock, $silver->is_visible, $silver->group_id]);
+        $this->assertSame([$gold->id, 5, 0.0, 10.0], [$gold->refresh()->group_id, $gold->stock, $gold->cost, $gold->price]);
+        $this->assertSame(2, $silver->stockMovements()->sole()->stock_after);
+        [$white, $black] = Product::where('name', 'like', 'មួក 1%')->orderBy('id')->get();
+        $this->assertSame([0, 4, 1005.5, 'ថ្មី'], [$black->stock, $white->stock, $white->price, $white->category->name]);
+        $this->assertNotNull($white->group_id);
+        $this->assertSame($white->group_id, $black->group_id);
+        $send('import', $file($zobaze), ['mode' => 'new', 'visible' => 1])->assertOk()->assertExactJson(['added' => 0, 'changed' => 0]);
+
+        // A code that one row has: another colour when the shop's own is in the file as well, else the same product under a new name.
+        $head = ['Name', 'Colour', 'Price', 'Barcode'];
+        $send('preview', $file([$head, ['ខ្សែក 9768', 'មាស', 10, ''], ['ខ្សែក 9768', 'ខៀវ', 10, '9768']]))->assertJson(['new' => 1, 'known' => 1]);
+        $send('preview', $file([$head, ['ខ្សែក 9768', 'ខៀវ', 10, '9768']]))->assertJson(['new' => 0, 'known' => 1]);
+
+        // The till lists what is in stock first, and the newest first within that.
+        $listed = collect($this->getJson('/api/admin/products?first=stocked')->assertOk()->json('data'))->map(fn ($p) => $p['stock'] > 0);
+        $this->assertSame($listed->sortDesc()->values()->all(), $listed->all());
+        $this->assertContains(false, $listed->all());
+
+        // What is missing, then everything the file says.
+        $send('import', $file($zobaze), ['mode' => 'fill', 'visible' => 0])->assertOk()->assertExactJson(['added' => 0, 'changed' => 2]);
+        $this->assertSame([1.5, 5, '9768'], [$gold->refresh()->cost, $gold->stock, $gold->sku]);
+        $this->assertSame([1.0, '8718657761213'], [$own->refresh()->cost, $own->sku]);
+        $send('import', $file($zobaze), ['mode' => 'update', 'visible' => 0])->assertOk();
+        $this->assertSame([12.0, 7], [$gold->refresh()->price, $gold->stock]);
+        $this->assertSame(['type' => 'adjust', 'quantity' => 2], $gold->stockMovements()->latest('id')->first()->only(['type', 'quantity']));
+
+        // Not a list of products, or not a file we read.
+        $send('preview', $file([['a', 'b'], [1, 2]]))->assertJsonValidationErrors('file');
+        $send('preview', $file($zobaze, 'inventory.pdf'))->assertJsonValidationErrors('file');
+        $send('preview', UploadedFile::fake()->createWithContent('a.xlsx', 'not excel'))->assertJsonValidationErrors('file');
+
+        // Staff bring in what they may set, and see no cost.
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['products']]);
+        $this->actingAs($staff);
+        $send('import', $file([['Name', 'Price', 'Cost', 'Stock'], ['កន្សែង', 2, 1, 6]]), ['mode' => 'update', 'visible' => 1])->assertOk();
+        $towel = Product::firstWhere('name', 'កន្សែង');
+        $this->assertSame([0.0, 0, true, 'ផ្សេងៗ'], [$towel->cost, $towel->stock, $towel->is_visible, $towel->category->name]);
+        $sheet = IOFactory::load($this->get('/api/admin/inventory/export')->assertOk()->getFile()->getPathname())->getActiveSheet();
+        $this->assertNotContains('ថ្លៃដើម ($)', $sheet->toArray()[0]);
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['stock']]));
+        $this->getJson('/api/admin/inventory/export')->assertForbidden();
+        $send('preview', $file($zobaze))->assertForbidden();
+    }
+
     public function test_messages_of_the_bank_are_read_exactly(): void
     {
         $end = ' paid by TEST PAYER (*123) on Dec 31, 07:44 PM via ABA KHQR (ACLBKHPPXXX) at TEST SHOP. Trx. ID: 100000000000001, APV: 593266.';

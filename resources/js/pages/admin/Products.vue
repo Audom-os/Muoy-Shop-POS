@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
 import Icon from '../../components/Icon.vue';
+import InventoryImport from '../../components/InventoryImport.vue';
 import Pager from '../../components/Pager.vue';
 import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
@@ -10,7 +11,7 @@ import PromoBadge from '../../components/PromoBadge.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import StockDialog from '../../components/StockDialog.vue';
 import { usd } from '../../format';
-import { may, shop, toast, toastError } from '../../store';
+import { loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
 const route = useRoute();
@@ -60,6 +61,26 @@ async function promoteAll() {
     }
 }
 
+/** All products as an Excel file, whatever the filters say. */
+const exporting = ref(false);
+async function exportAll() {
+    exporting.value = true;
+    try {
+        await api.download('admin/inventory/export', {});
+    } catch (e) {
+        toastError(e);
+    } finally {
+        exporting.value = false;
+    }
+}
+
+const importing = ref(false);
+function imported() {
+    importing.value = false;
+    loadShop().catch(() => {}); // the file can bring categories
+    load();
+}
+
 function stockSaved() {
     stocking.value = null;
     reload();
@@ -87,6 +108,10 @@ function stockSaved() {
                 <option value="">Promotion ទាំងអស់</option><option v-for="p in promotions" :key="p.id" :value="p.id">មើលតែ {{ p.name }}</option>
             </select>
             <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink max-lg:col-span-2"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
+        </div>
+        <div v-if="may('products') && !choosing" class="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+            <button type="button" class="btn btn-line" :disabled="exporting" @click="exportAll"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'Export Excel' }}</button>
+            <button type="button" class="btn btn-line" @click="importing = true"><Icon name="upload" />Import Excel</button>
         </div>
 
         <p v-if="!page" class="py-16 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
@@ -122,6 +147,7 @@ function stockSaved() {
             <p>{{ asking ? `ទំនិញទាំងអស់ក្នុង${place} នឹងចូល «${choosing.name}»។ ទំនិញដែលមាន Promotion ផ្សេងរួចហើយ នៅដដែល។` : `ទំនិញទាំងអស់ក្នុង${place} នឹងចេញពី «${choosing.name}»។` }}</p>
             <div class="mt-5 flex justify-end gap-2"><button type="button" class="btn btn-line" @click="asking = null">បោះបង់</button><button type="button" class="btn btn-dark" :disabled="changing" @click="promoteAll">{{ asking ? 'ដាក់ចូល' : 'ដកចេញ' }}</button></div>
         </Modal>
+        <InventoryImport v-if="importing" @close="importing = false" @done="imported" />
         <StockDialog v-if="stocking" :product="stocking" @close="stocking = null" @saved="stockSaved" />
     </div>
 </template>

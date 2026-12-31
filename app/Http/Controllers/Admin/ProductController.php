@@ -26,6 +26,7 @@ class ProductController extends Controller
             'category' => 'nullable|integer',
             'stock' => 'nullable|in:low,out',
             'promotion' => 'nullable|integer',
+            'first' => 'nullable|in:stocked', // the till: what can be handed over now
             'per_page' => 'nullable|integer|between:1,50',
         ]);
 
@@ -37,6 +38,7 @@ class ProductController extends Controller
                 ->when(($data['stock'] ?? null) === 'low', fn ($q) => $q->whereColumn('stock', '<=', 'low_stock'))
                 ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
                 ->when($data['promotion'] ?? null, fn ($q, $id) => $q->where('promotion_id', $id))
+                ->when($data['first'] ?? null, fn ($q) => $q->orderByRaw('CASE WHEN stock > 0 THEN 0 ELSE 1 END'))
                 ->latest('id')
                 ->paginate($data['per_page'] ?? 15)
                 ->through(fn (Product $p) => $p->setAttribute('selling_price', $p->sellingPrice()))
