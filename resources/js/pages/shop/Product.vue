@@ -9,7 +9,8 @@ import ProductImage from '../../components/ProductImage.vue';
 import { khr, usd } from '../../format';
 import { vReveal } from '../../reveal';
 import { setTitle } from '../../router';
-import { shop } from '../../store';
+import { add, inCart } from '../../shopCart';
+import { shop, toast } from '../../store';
 import NotFound from './NotFound.vue';
 
 const route = useRoute();
@@ -48,6 +49,11 @@ watch(() => route.params.id, (id) => { if (route.name === 'product') load(id); }
 const pick = (id) => router.replace({ name: 'product', params: { id }, state: { sameItem: true } });
 
 const price = computed(() => product.value.sale_price ?? product.value.price);
+
+function toCart() {
+    // The number on the cart and the button beside this one show that it worked.
+    if (!add(product.value)) toast('កន្ត្រកពេញហើយ', true);
+}
 
 // Opens Telegram with the product name, price and link already typed.
 const telegram = computed(() => {
@@ -92,8 +98,12 @@ const telegram = computed(() => {
                 <ColourPicker v-if="options.length > 1" class="mt-6" :options="options" :selected="product.id" @pick="pick" />
                 <p class="mt-4 font-medium" :class="product.in_stock ? 'text-good' : 'text-bad'">{{ product.in_stock ? 'មានក្នុងស្តុក' : 'អស់ស្តុក — សួរហាងពីថ្ងៃមកថ្មី' }}</p>
 
-                <div class="mt-6 flex flex-wrap gap-3">
-                    <a v-if="telegram" :href="telegram" target="_blank" rel="noopener" class="btn btn-dark min-h-12 flex-1 sm:flex-none sm:px-8"><Icon name="send" />{{ product.in_stock ? 'កុម្ម៉ង់តាម Telegram' : 'សួរតាម Telegram' }}</a>
+                <div v-if="product.in_stock" class="mt-6 flex flex-wrap gap-3">
+                    <button type="button" class="btn btn-dark min-h-12 flex-1 sm:flex-none sm:px-8" @click="toCart"><Icon name="cart" />ដាក់ក្នុងកន្ត្រក</button>
+                    <RouterLink v-if="inCart(product.id)" :to="{ name: 'cart' }" class="btn btn-line num min-h-12 flex-1 sm:flex-none">មើលកន្ត្រក ({{ inCart(product.id).quantity }})</RouterLink>
+                </div>
+                <div class="flex flex-wrap gap-3" :class="product.in_stock ? 'mt-3' : 'mt-6'">
+                    <a v-if="telegram" :href="telegram" target="_blank" rel="noopener" class="btn min-h-12 flex-1 sm:flex-none" :class="product.in_stock ? 'btn-line' : 'btn-dark sm:px-8'"><Icon name="send" />{{ product.in_stock ? 'កុម្ម៉ង់តាម Telegram' : 'សួរតាម Telegram' }}</a>
                     <a v-if="shop.settings.phone" :href="`tel:${shop.settings.phone.replace(/\s/g, '')}`" class="btn btn-line num min-h-12 flex-1 sm:flex-none"><Icon name="phone" />{{ shop.settings.phone }}</a>
                 </div>
 

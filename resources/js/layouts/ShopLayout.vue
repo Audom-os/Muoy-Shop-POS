@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import SearchBox from '../components/SearchBox.vue';
 import { setTitle } from '../router';
+import { count } from '../shopCart';
 import { loadShop, shop } from '../store';
 
 const route = useRoute();
@@ -70,7 +71,11 @@ watch(() => route.fullPath, () => {
                 <form role="search" class="ml-auto hidden w-64 md:block" @submit.prevent="find">
                     <SearchBox v-model="search" placeholder="ស្វែងរកទំនិញ" aria-label="ស្វែងរកទំនិញ" />
                 </form>
-                <button type="button" class="icon-btn ml-auto text-ink md:ml-0 lg:hidden" :aria-expanded="menuOpen" aria-label="ម៉ឺនុយ" @click="menuOpen = !menuOpen">
+                <RouterLink :to="{ name: 'cart' }" class="icon-btn relative ml-auto text-ink md:ml-0" :aria-label="`កន្ត្រក (${count})`">
+                    <Icon name="cart" class="size-6" />
+                    <span v-if="count" class="num absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-ink px-1 text-center text-xs leading-5 font-bold text-white">{{ count }}</span>
+                </RouterLink>
+                <button type="button" class="icon-btn -ml-2 text-ink lg:hidden" :aria-expanded="menuOpen" aria-label="ម៉ឺនុយ" @click="menuOpen = !menuOpen">
                     <Icon :name="menuOpen ? 'close' : 'menu'" />
                 </button>
             </div>
@@ -114,6 +119,10 @@ watch(() => route.fullPath, () => {
                         <li v-for="s in social" :key="s.name"><a :href="s.url" target="_blank" rel="noopener" class="underline decoration-neutral-500 underline-offset-4 hover:decoration-white">{{ s.name }}</a></li>
                     </ul>
                 </div>
+            </div>
+            <div class="mx-auto flex max-w-7xl flex-wrap gap-x-6 gap-y-2 border-t border-white/15 px-4 py-5 text-[15px] text-neutral-300 sm:px-6">
+                <RouterLink :to="{ name: 'returns' }" class="hover:text-white hover:underline">ប្ដូរ សងប្រាក់ និងដឹកជញ្ជូន</RouterLink>
+                <RouterLink :to="{ name: 'privacy' }" class="hover:text-white hover:underline">ឯកជនភាព</RouterLink>
             </div>
         </footer>
     </div>

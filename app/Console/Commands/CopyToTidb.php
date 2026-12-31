@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Storage;
 class CopyToTidb extends Command
 {
     /** Parents before children. Sign-ins, cache and queue stay behind. */
-    private const TABLES = ['users', 'categories', 'products', 'customers', 'sales', 'sale_items', 'stock_movements', 'settings'];
+    private const TABLES = ['users', 'categories', 'products', 'customers', 'sales', 'sale_items', 'stock_movements', 'settings', 'orders', 'order_items'];
 
     public function handle(): int
     {
@@ -32,7 +32,7 @@ class CopyToTidb extends Command
         $online = DB::connection('tidb');
 
         // Once the shop sells online, that is the real data and this copy would wipe it out.
-        foreach (array_diff(self::TABLES, ['sale_items', 'settings']) as $table) {
+        foreach (array_diff(self::TABLES, ['sale_items', 'settings', 'order_items']) as $table) {
             $newest = $online->table($table)->max('updated_at');
             if ($newest > $here->table($table)->max('updated_at') && ! $this->option('force')) {
                 $this->error("TiDB has newer {$table} ({$newest}) than this computer. Nothing was changed.");

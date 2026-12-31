@@ -22,6 +22,9 @@ class SettingController extends Controller
             'facebook' => 'nullable|url:http,https|max:255',
             'tiktok' => 'nullable|url:http,https|max:255',
             'exchange_rate' => 'required|integer|between:1,100000',
+            'delivery_siem_reap' => 'nullable|numeric|between:0,1000',
+            'delivery_province' => 'nullable|numeric|between:0,1000',
+            'return_days' => 'nullable|integer|between:0,365',
         ]);
 
         DB::transaction(function () use ($data) {

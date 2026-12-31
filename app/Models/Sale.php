@@ -12,7 +12,7 @@ class Sale extends Model
 {
     use HidesCostFromStaff;
 
-    public const CHANNELS = ['shop', 'facebook', 'telegram', 'tiktok', 'phone'];
+    public const CHANNELS = ['shop', 'facebook', 'telegram', 'tiktok', 'phone', 'website'];
 
     /** Ways money is received. KHQR is split by the bank account it lands in. */
     public const PAYMENTS = ['cash', 'aba', 'acleda'];

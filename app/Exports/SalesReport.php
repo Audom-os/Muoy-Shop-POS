@@ -39,7 +39,7 @@ class SalesReport
 
     private const METHODS = ['cash' => 'សាច់ប្រាក់', 'aba' => 'KHQR ABA', 'acleda' => 'KHQR AC', 'cod' => 'បង់ពេលទទួលទំនិញ', 'other' => 'ផ្សេងៗ'];
 
-    private const CHANNELS = ['shop' => 'នៅហាង', 'facebook' => 'Facebook', 'telegram' => 'Telegram', 'tiktok' => 'TikTok', 'phone' => 'ទូរស័ព្ទ'];
+    private const CHANNELS = ['shop' => 'នៅហាង', 'facebook' => 'Facebook', 'telegram' => 'Telegram', 'tiktok' => 'TikTok', 'phone' => 'ទូរស័ព្ទ', 'website' => 'Website'];
 
     // Zero is a dash, so the days and columns with money stand out.
     private const FORMATS = [

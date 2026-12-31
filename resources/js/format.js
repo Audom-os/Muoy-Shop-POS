@@ -37,7 +37,7 @@ export const dateTime = (value) => {
 /** "2026-12-29" -> "29/12" */
 export const shortDay = (iso) => iso.split('-').slice(1).reverse().join('/');
 
-export const CHANNELS = { shop: 'នៅហាង', facebook: 'Facebook', telegram: 'Telegram', tiktok: 'TikTok', phone: 'ទូរស័ព្ទ' };
+export const CHANNELS = { shop: 'នៅហាង', facebook: 'Facebook', telegram: 'Telegram', tiktok: 'TikTok', phone: 'ទូរស័ព្ទ', website: 'Website' };
 /** Ways money is received (same list as Sale::PAYMENTS). */
 export const PAYMENTS = { cash: 'សាច់ប្រាក់', aba: 'KHQR ABA', acleda: 'KHQR AC' };
 
@@ -47,6 +47,15 @@ export function paymentText(sale) {
     return PAYMENTS[sale.payment_method] ?? 'KHQR';
 }
 export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទាន់បង់', cancelled: 'បោះបង់' };
+
+/** Orders from the website (same keys as Order::AREAS and Order::PAYMENTS). */
+export const ORDER_STATUSES = { new: 'ថ្មី', done: 'ទទួលហើយ', cancelled: 'បោះបង់' };
+export const AREAS = { siem_reap: 'ក្នុងសៀមរាប', province: 'តាមខេត្ត' };
+export const ORDER_PAYMENTS = {
+    transfer: ['ផ្ទេរតាម KHQR', 'ហាងនឹងផ្ញើ QR ទៅអ្នក បន្ទាប់ពីបញ្ជាក់ការបញ្ជាទិញ'],
+    cod: ['បង់ពេលទទួលទំនិញ', 'បង់ប្រាក់ឱ្យអ្នកដឹកជញ្ជូន'],
+};
+
 export const MOVEMENTS = { in: 'ទំនិញចូល', adjust: 'កែតម្រូវ', sale: 'លក់ចេញ', cancel: 'បោះបង់ការលក់' };
 export const ICONS = { necklace: 'ខ្សែក', bracelet: 'ខ្សែដៃ', ring: 'ចិញ្ចៀន', earrings: 'ក្រវិល', watch: 'នាឡិកា', glasses: 'វ៉ែនតា', bag: 'កាបូប', hat: 'មួក', belt: 'ខ្សែក្រវាត់', clip: 'ដង្កៀប', keychain: 'បន្តោងសោរ', socks: 'ស្រោមជើង', cream: 'គ្រឿងសម្អាង', toy: 'តុក្កតា', other: 'ផ្សេងៗ' };
 

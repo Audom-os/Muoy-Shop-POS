@@ -16,6 +16,10 @@ class Setting extends Model
         'facebook' => 'https://facebook.com/muoyshop',
         'tiktok' => 'https://www.tiktok.com/@muoy_shop',
         'exchange_rate' => '4100',
+        // Left empty, the website says that the shop will tell the customer.
+        'delivery_siem_reap' => '',
+        'delivery_province' => '',
+        'return_days' => '',
     ];
 
     public $timestamps = false;

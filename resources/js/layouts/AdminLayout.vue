@@ -4,14 +4,16 @@ import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import Icon from '../components/Icon.vue';
 import { ROLES } from '../format';
+import { useNewOrders } from '../newOrders';
 import { adminHome, auth, loadShop, mayOpen, shop, toastError } from '../store';
 
 const route = useRoute();
 const router = useRouter();
 const open = ref(false);
+const waiting = useNewOrders();
 
 const menu = [
-    [['dashboard', 'grid', 'ផ្ទាំងគ្រប់គ្រង'], ['pos', 'till', 'POS លក់ទំនិញ'], ['sales', 'receipt', 'ការលក់', ['sale']], ['customers', 'users', 'អតិថិជន'], ['reports', 'chart', 'របាយការណ៍']],
+    [['dashboard', 'grid', 'ផ្ទាំងគ្រប់គ្រង'], ['pos', 'till', 'POS លក់ទំនិញ'], ['sales', 'receipt', 'ការលក់', ['sale']], ['orders', 'cart', 'ការបញ្ជាទិញ', ['order']], ['customers', 'users', 'អតិថិជន'], ['reports', 'chart', 'របាយការណ៍']],
     [['products', 'box', 'ទំនិញ', ['product-new', 'product-edit']], ['categories', 'tag', 'ប្រភេទទំនិញ'], ['stock', 'layers', 'ប្រវត្តិស្តុក']],
     [['users', 'key', 'អ្នកប្រើប្រាស់'], ['settings', 'gear', 'ការកំណត់']],
 ];
@@ -47,6 +49,7 @@ async function logout() {
                     <li v-for="item in group" :key="item[0]">
                         <RouterLink :to="{ name: item[0] }" class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-[15px]" :class="isOn(item) ? 'bg-white font-medium text-ink' : 'text-neutral-300 hover:bg-white/10 hover:text-white'">
                             <Icon :name="item[1]" />{{ item[2] }}
+                            <span v-if="item[0] === 'orders' && waiting" class="num ml-auto min-w-6 rounded-full bg-bad px-1.5 text-center text-sm font-bold text-white" :aria-label="`ថ្មី ${waiting}`">{{ waiting }}</span>
                         </RouterLink>
                     </li>
                 </ul>
@@ -62,6 +65,7 @@ async function logout() {
             <button type="button" class="icon-btn -ml-2 text-ink lg:hidden" aria-label="បើកម៉ឺនុយ" @click="open = true"><Icon name="menu" /></button>
             <h1 class="truncate text-xl">{{ route.meta.title }}</h1>
             <div class="ml-auto flex shrink-0 gap-2">
+                <RouterLink v-if="waiting" :to="{ name: 'orders' }" class="btn btn-line num px-4 lg:hidden" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}</RouterLink>
                 <RouterLink :to="{ name: 'pos' }" class="btn btn-dark px-4"><Icon name="till" />POS</RouterLink>
             </div>
         </header>

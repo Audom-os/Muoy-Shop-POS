@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\Photo;
 use Database\Seeders\DemoSeeder;
@@ -13,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -136,6 +140,7 @@ class ShopTest extends TestCase
             ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
             ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
+            ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
         ];
     }
 
@@ -586,6 +591,84 @@ class ShopTest extends TestCase
         $this->signIn();
 
         $this->postJson('/api/admin/uploads', ['image' => UploadedFile::fake()->create('x.php', 5)])->assertUnprocessable();
+    }
+
+    private function orderPayload(Product $product, array $extra = [], int $qty = 2): array
+    {
+        return $extra + [
+            'request_key' => (string) Str::uuid(), 'name' => 'សុខា', 'phone' => '012 345 678', 'area' => 'siem_reap',
+            'address' => 'ភូមិវត្តបូព៌', 'payment' => 'transfer', 'subtotal' => $qty * $product->sellingPrice(),
+            'items' => [['product_id' => $product->id, 'quantity' => $qty]],
+        ];
+    }
+
+    public function test_an_order_from_the_website_waits_until_staff_accept_it(): void
+    {
+        Setting::create(['key' => 'delivery_siem_reap', 'value' => '1.5']);
+        $product = $this->product(['sale_price' => 8]);
+        $payload = $this->orderPayload($product);
+
+        $answer = $this->postJson('/api/shop/orders', $payload)->assertCreated()
+            ->assertJsonPath('subtotal', 16)->assertJsonPath('delivery_fee', 1.5)->assertJsonPath('total', 17.5)->json();
+        $this->assertStringNotContainsString('cost', json_encode($answer));
+        // The same tap sent twice is one order.
+        $this->postJson('/api/shop/orders', $payload)->assertOk()->assertJsonPath('order_no', $answer['order_no']);
+        $this->assertSame(1, Order::count());
+        // Nothing is sold yet.
+        $this->assertSame(0, Sale::count());
+        $this->assertSame(10, $product->refresh()->stock);
+
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]));
+        $this->getJson('/api/admin/orders/waiting')->assertJsonPath('count', 1);
+        $order = Order::first();
+        $this->getJson("/api/admin/orders/{$order->id}")->assertOk()->assertJsonPath('items.0.product.stock', 10)->assertJsonMissingPath('request_key');
+        $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertOk()->assertJsonPath('status', 'done');
+
+        $sale = Sale::first();
+        $this->assertSame(['website', 'aba', 'paid', 16.0], [$sale->channel, $sale->payment_method, $sale->status, $sale->total]);
+        $this->assertSame(8, $product->refresh()->stock);
+        $this->assertSame('ភូមិវត្តបូព៌', Customer::firstWhere('phone', '012345678')->address);
+        // Accepting or cancelling again changes nothing.
+        $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertUnprocessable();
+        $this->postJson("/api/admin/orders/{$order->id}/cancel")->assertUnprocessable();
+        $this->assertSame(1, Sale::count());
+        $this->getJson('/api/admin/orders/waiting')->assertJsonPath('count', 0);
+    }
+
+    public function test_cash_on_delivery_order_is_an_unpaid_sale_and_a_cancelled_order_is_none(): void
+    {
+        $product = $this->product();
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['payment' => 'cod', 'area' => 'province']))
+            ->assertCreated()->assertJsonPath('delivery_fee', null)->assertJsonPath('total', 20);
+        $this->postJson('/api/shop/orders', $this->orderPayload($product))->assertCreated();
+        [$first, $second] = Order::orderBy('id')->get()->all();
+
+        $this->signIn();
+        $this->postJson("/api/admin/orders/{$first->id}/accept", ['payment_method' => 'cod'])->assertOk()->assertJsonPath('sale.status', 'unpaid');
+        $this->postJson("/api/admin/orders/{$second->id}/cancel")->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->assertSame(1, Sale::count());
+        $this->assertSame(8, $product->refresh()->stock);
+        $this->getJson('/api/admin/orders?status=cancelled&search=012345')->assertJsonCount(1, 'data')->assertJsonPath('data.0.items_count', 2);
+    }
+
+    public function test_the_shop_decides_prices_and_what_can_be_ordered(): void
+    {
+        $product = $this->product();
+        $hidden = $this->product(['name' => 'លាក់', 'is_visible' => false]);
+        $gone = $this->product(['name' => 'អស់'], 0);
+
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['subtotal' => 1]))->assertJsonValidationErrors('items');
+        $this->postJson('/api/shop/orders', $this->orderPayload($hidden))->assertJsonValidationErrors('items');
+        $this->postJson('/api/shop/orders', $this->orderPayload($gone))->assertJsonValidationErrors('items');
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['phone' => 'abc', 'name' => '']))->assertJsonValidationErrors(['phone', 'name']);
+        $tooMany = $this->postJson('/api/shop/orders', $this->orderPayload($product, [], 11))->assertJsonValidationErrors('items');
+        $this->assertStringNotContainsString('10', $tooMany->json('message'));
+        $this->assertSame(0, Order::count());
+        // One visitor cannot flood the shop with orders.
+        $this->postJson('/api/shop/orders', $this->orderPayload($product))->assertTooManyRequests();
+
+        $this->getJson("/api/shop/cart?ids={$product->id},{$hidden->id},{$gone->id}")->assertOk()->assertJsonCount(2)->assertDontSee('"stock"', false)->assertDontSee('"cost"', false);
+        $this->getJson('/api/shop/cart?ids=1;2')->assertUnprocessable();
     }
 
     public function test_settings_reject_unsafe_links(): void

@@ -2,12 +2,14 @@
 
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CustomerController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SpaController;
@@ -18,10 +20,12 @@ use Illuminate\Support\Facades\Route;
  * the same domain and signs in with the normal Laravel session + CSRF cookie.
  */
 Route::prefix('api')->group(function () {
-    // Customer website (public, read-only)
+    // Customer website (public)
     Route::get('shop', [ShopController::class, 'shop']);
     Route::get('shop/products', [ShopController::class, 'products']);
     Route::get('shop/products/{product}', [ShopController::class, 'product'])->whereNumber('product');
+    Route::get('shop/cart', [OrderController::class, 'cart']);
+    Route::post('shop/orders', [OrderController::class, 'store'])->middleware('throttle:5,1,orders');
 
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('me', [AuthController::class, 'me']);
@@ -37,6 +41,11 @@ Route::prefix('api')->group(function () {
             Route::apiResource('customers', CustomerController::class)->only('index', 'store');
             Route::post('sales/{sale}/pay', [SaleController::class, 'pay']);
             Route::apiResource('sales', SaleController::class)->only('index', 'show', 'store');
+            Route::get('orders', [AdminOrderController::class, 'index']);
+            Route::get('orders/waiting', [AdminOrderController::class, 'waiting']);
+            Route::get('orders/{order}', [AdminOrderController::class, 'show'])->whereNumber('order');
+            Route::post('orders/{order}/accept', [AdminOrderController::class, 'accept']);
+            Route::post('orders/{order}/cancel', [AdminOrderController::class, 'cancel']);
 
             // Staff accounts need the permission ticked in «អ្នកប្រើប្រាស់»
             Route::middleware('allow:reports')->group(function () {

@@ -9,10 +9,12 @@ import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
+import { useNewOrders } from '../../newOrders';
 import { addToCart, cart, changeQuantity, clearCart, count, inCart, lineTotal, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
+const waiting = useNewOrders();
 const filters = reactive({ search: '', category: '', per_page: 48 });
 const { page, loading, load, more } = usePage('admin/products', filters);
 const searchBox = ref(null);
@@ -89,6 +91,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             <RouterLink :to="may('reports') ? adminHome() : { name: 'sales' }" class="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[15px] hover:bg-white/10" aria-label="ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង"><Icon name="back" /><span class="max-sm:hidden">គ្រប់គ្រង</span></RouterLink>
             <img src="/images/logo-mark.png" alt="Muoy Shop" class="h-8 w-auto invert max-sm:hidden">
             <h1 class="text-lg">POS</h1>
+            <RouterLink v-if="waiting" :to="{ name: 'orders' }" class="num flex min-h-11 items-center gap-2 rounded-lg bg-bad px-3 text-[15px] font-medium whitespace-nowrap" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}<span class="max-lg:hidden">បញ្ជាទិញថ្មី</span></RouterLink>
             <form role="search" class="ml-auto w-full max-w-md" @submit.prevent="scan">
                 <SearchBox ref="searchBox" v-model="filters.search" placeholder="ស្កេន barcode ឬវាយឈ្មោះ (F2)" aria-label="ស្កេន ឬស្វែងរកទំនិញ" />
             </form>

@@ -59,6 +59,13 @@ async function saveAccount() {
                     <FormField v-for="[key, label, placeholder] in fields" :key="key" v-slot="{ id }" :label="label" :error="errors[key]"><input :id="id" v-model="form[key]" class="field" :placeholder="placeholder"></FormField>
                     <FormField v-slot="{ id }" label="អត្រាប្ដូរប្រាក់ ($1 = ៛)" :error="errors.exchange_rate"><input :id="id" v-model="form.exchange_rate" type="number" min="1" step="1" class="field num" required></FormField>
                 </div>
+                <h3 class="mt-6 text-base">ការបញ្ជាទិញលើ Website</h3>
+                <p class="mb-3 text-[15px] text-soft">ទុកទទេ បើចង់ប្រាប់ភ្ញៀវដោយខ្លួនឯង។ វាយ 0 សម្រាប់ដឹកឥតគិតថ្លៃ។</p>
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <FormField v-slot="{ id }" label="ថ្លៃដឹកក្នុងសៀមរាប ($)" :error="errors.delivery_siem_reap"><input :id="id" v-model="form.delivery_siem_reap" type="number" min="0" step="0.01" class="field num"></FormField>
+                    <FormField v-slot="{ id }" label="ថ្លៃដឹកតាមខេត្ត ($)" :error="errors.delivery_province"><input :id="id" v-model="form.delivery_province" type="number" min="0" step="0.01" class="field num"></FormField>
+                    <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
+                </div>
                 <button class="btn btn-dark mt-5" :disabled="busy === 'shop'">រក្សាទុកព័ត៌មានហាង</button>
             </template>
         </form>

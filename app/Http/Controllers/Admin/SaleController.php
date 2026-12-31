@@ -2,17 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\RecordSale;
 use App\Http\Controllers\Controller;
-use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
-use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class SaleController extends Controller
 {
@@ -45,7 +42,7 @@ class SaleController extends Controller
         return response()->json($sale->load(['items', 'customer', 'user:id,name']));
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, RecordSale $record): JsonResponse
     {
         $data = $request->validate([
             'items' => 'required|array|min:1|max:100',
@@ -69,56 +66,7 @@ class SaleController extends Controller
             'below_zero' => 'nullable|boolean',
         ]);
 
-        $sale = DB::transaction(function () use ($data, $request) {
-            // Lock in id order so two sales at once cannot deadlock or lose count.
-            $products = Product::query()->whereIn('id', array_column($data['items'], 'product_id'))
-                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-
-            $lines = array_map(function (array $item) use ($products) {
-                $product = $products[$item['product_id']];
-                $price = round((float) $item['unit_price'], 2);
-
-                return [
-                    'product_id' => $product->id,
-                    'product_name' => $product->name,
-                    'unit_price' => $price,
-                    'unit_cost' => $product->cost,
-                    'quantity' => (int) $item['quantity'],
-                    'line_total' => round($price * $item['quantity'], 2),
-                ];
-            }, $data['items']);
-
-            $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-            $discount = round((float) ($data['discount'] ?? 0), 2);
-            if ($discount > $subtotal) {
-                throw ValidationException::withMessages(['discount' => 'បញ្ចុះតម្លៃមិនអាចលើសតម្លៃសរុបទេ']);
-            }
-
-            $total = round($subtotal - $discount, 2);
-            $cash = $this->cashReceived($data, $total);
-
-            $sale = Sale::create($cash + [
-                'customer_id' => $this->customer($data)?->id,
-                'user_id' => $request->user()->id,
-                'channel' => $data['channel'],
-                'payment_method' => $data['payment_method'],
-                'status' => $data['status'],
-                'subtotal' => $subtotal,
-                'discount' => $discount,
-                'total' => $total,
-                'cost_total' => round(array_sum(array_map(fn ($l) => $l['unit_cost'] * $l['quantity'], $lines)), 2),
-                'note' => $data['note'] ?? null,
-                'sold_at' => empty($data['sold_on']) ? now() : Carbon::parse($data['sold_on'])->setTimeFrom(now()),
-            ]);
-            $sale->update(['invoice_no' => sprintf('INV-%05d', $sale->id)]);
-            $sale->items()->createMany($lines);
-
-            foreach ($lines as $line) {
-                $products[$line['product_id']]->moveStock(-$line['quantity'], 'sale', $sale->invoice_no, (bool) ($data['below_zero'] ?? false));
-            }
-
-            return $sale;
-        });
+        $sale = $record($data, $request->user()->id);
 
         return response()->json($sale->load(['items', 'customer']), 201);
     }
@@ -170,39 +118,5 @@ class SaleController extends Controller
         });
 
         return $this->show($sale->fresh());
-    }
-
-    /** Check the cash covers the total. Returns the columns to store, or nothing. */
-    private function cashReceived(array $data, float $total): array
-    {
-        $usd = $data['received_usd'] ?? null;
-        $khr = $data['received_khr'] ?? null;
-        if (($usd === null && $khr === null) || $data['status'] !== 'paid' || $data['payment_method'] !== 'cash') {
-            return [];
-        }
-
-        $rate = (int) Setting::values()['exchange_rate'];
-        // Riel is rounded to 100 at the till, so up to 50 riel short is still paid in full.
-        if ((float) $usd * $rate + (int) $khr < $total * $rate - 50.01) {
-            throw ValidationException::withMessages(['received_usd' => 'ប្រាក់ទទួលមិនគ្រប់ចំនួនទេ']);
-        }
-
-        return ['received_usd' => (float) $usd, 'received_khr' => (int) $khr, 'exchange_rate' => $rate];
-    }
-
-    private function customer(array $data): ?Customer
-    {
-        if (! empty($data['customer_id'])) {
-            return Customer::find($data['customer_id']);
-        }
-
-        $name = trim($data['customer_name'] ?? '');
-        $phone = trim($data['customer_phone'] ?? '');
-
-        if ($phone !== '') {
-            return Customer::firstOrCreate(['phone' => $phone], ['name' => $name ?: $phone]);
-        }
-
-        return $name === '' ? null : Customer::create(['name' => $name]);
     }
 }
