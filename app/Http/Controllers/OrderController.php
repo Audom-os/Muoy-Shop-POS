@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
+use App\Support\GrabFee;
 use App\Support\Numbering;
 use App\Support\TelegramBot;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -39,7 +40,12 @@ class OrderController extends Controller
             'name' => 'required|string|max:100',
             'phone' => ['required', 'string', 'regex:/^\+?\d[\d \-]{7,18}$/'],
             'area' => ['required', Rule::in(Order::AREAS)],
-            'address' => 'required|string|max:255',
+            // In town a pin on the map says enough. A courier to another province needs the address in words.
+            'address' => ['nullable', Rule::requiredIf($request->input('area') !== 'siem_reap' || ! $request->filled('latitude')), 'string', 'max:255'],
+            'delivery' => 'nullable|in:grab',
+            'latitude' => 'nullable|required_if:delivery,grab|required_with:longitude|numeric|between:9,15', // Cambodia
+            'longitude' => 'nullable|required_with:latitude|numeric|between:102,108',
+            'delivery_fee' => 'nullable|numeric', // what the customer saw
             'payment' => [Rule::requiredIf($settings['pay_on_website'] === '1'), Rule::in(Order::PAYMENTS)],
             'note' => 'nullable|string|max:255',
             'subtotal' => 'required|numeric', // what the customer saw
@@ -49,7 +55,9 @@ class OrderController extends Controller
         ], [
             'name.required' => 'សូមបំពេញឈ្មោះ',
             'phone.*' => 'សូមបំពេញលេខទូរស័ព្ទឱ្យត្រឹមត្រូវ',
-            'address.required' => 'សូមបំពេញអាសយដ្ឋានដឹកជញ្ជូន',
+            'address.required' => $request->input('area') === 'siem_reap' ? 'សូមចុចទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន' : 'សូមបំពេញអាសយដ្ឋានដឹកជញ្ជូន',
+            'latitude.*' => 'សូមចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ',
+            'longitude.*' => 'សូមចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ',
         ]);
 
         if ($sent = Order::query()->firstWhere('request_key', $data['request_key'])) {
@@ -65,18 +73,18 @@ class OrderController extends Controller
         if ($settings['pay_on_website'] !== '1') {
             $data['payment'] = 'telegram';
         }
-        $fee = $settings["delivery_{$data['area']}"];
-        $fee = $fee === '' ? null : (float) $fee;
+        $delivery = $this->delivery($data, $settings);
 
         try {
-            $order = DB::transaction(function () use ($data, $lines, $subtotal, $fee) {
+            $order = DB::transaction(function () use ($data, $lines, $subtotal, $delivery) {
                 $order = Order::create([
                     'order_no' => Numbering::next('ORD', 'orders', 'order_no'),
-                    ...collect($data)->only(['request_key', 'name', 'area', 'address', 'payment', 'note']),
+                    ...collect($data)->only(['request_key', 'name', 'area', 'payment', 'note']),
+                    ...$delivery,
+                    'address' => $data['address'] ?? 'ទីតាំងលើផែនទី',
                     'phone' => preg_replace('/[ \-]/', '', $data['phone']),
                     'subtotal' => $subtotal,
-                    'delivery_fee' => $fee,
-                    'total' => round($subtotal + (float) $fee, 2),
+                    'total' => round($subtotal + (float) $delivery['delivery_fee'], 2),
                 ]);
                 $order->items()->createMany($lines);
 
@@ -95,6 +103,32 @@ class OrderController extends Controller
     public function show(string $key): JsonResponse
     {
         return response()->json(Order::query()->with(['items', 'sale'])->where('request_key', $key)->firstOrFail()->toPublicArray());
+    }
+
+    /** Where the order goes and what that costs. A fee of null means that the shop tells the customer. */
+    private function delivery(array $data, array $settings): array
+    {
+        $fee = $settings["delivery_{$data['area']}"];
+        $plain = ['delivery_fee' => $fee === '' ? null : (float) $fee];
+        if ($data['area'] !== 'siem_reap' || ! isset($data['latitude'])) {
+            return $plain;
+        }
+
+        $place = ['latitude' => round((float) $data['latitude'], 6), 'longitude' => round((float) $data['longitude'], 6)];
+        if (($data['delivery'] ?? null) !== 'grab') {
+            return $plain + $place;
+        }
+
+        $quote = GrabFee::quote($settings, ...array_values($place));
+        if ($quote && $quote['km'] > GrabFee::MAX_KM) {
+            throw ValidationException::withMessages(['latitude' => 'ទីតាំងនេះឆ្ងាយពេកសម្រាប់ Grab។ សូមជ្រើស «តាមខេត្ត»។']);
+        }
+        // A few cents apart is rounding. More means that the shop changed its price while the customer was ordering.
+        if ($quote && abs($quote['usd'] - (float) ($data['delivery_fee'] ?? 0)) > 0.05) {
+            throw ValidationException::withMessages(['delivery_fee' => 'ថ្លៃដឹកទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
+        }
+
+        return ['delivery' => 'grab', 'delivery_fee' => $quote['usd'] ?? null, 'distance_km' => $quote['km'] ?? null] + $place;
     }
 
     /** Priced from the shop list. Refuses what cannot be bought, without telling how many are left. */

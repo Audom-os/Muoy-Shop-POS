@@ -51,6 +51,9 @@ export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទា�
 /** Orders from the website (same keys as Order::AREAS and Order::PAYMENTS). */
 export const ORDER_STATUSES = { new: 'ថ្មី', done: 'ទទួលហើយ', cancelled: 'បោះបង់' };
 export const AREAS = { siem_reap: 'ក្នុងសៀមរាប', province: 'តាមខេត្ត' };
+/** "ក្នុងសៀមរាប · Grab 3.2 km" */
+export const deliveryText = (order) => AREAS[order.area] + (order.delivery === 'grab' ? ` · Grab${order.distance_km == null ? '' : ` ${order.distance_km} km`}` : '');
+export const mapUrl = (order) => (order.latitude == null ? null : `https://www.google.com/maps?q=${order.latitude},${order.longitude}`);
 export const ORDER_PAYMENTS = {
     abapay_khqr: ['ABA KHQR'],
     cards: ['Credit/Debit Card'],

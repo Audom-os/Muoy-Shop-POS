@@ -1,17 +1,22 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, defineAsyncComponent, reactive, ref } from 'vue';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import TelegramLink from '../../components/TelegramLink.vue';
 import { PAYWAY } from '../../payway';
 import { auth, isOwner, loadShop, may, shop, toast, toastError } from '../../store';
 
+const MapPicker = defineAsyncComponent(() => import('../../components/MapPicker.vue'));
 const form = reactive({});
 const errors = ref({});
 const account = reactive({ name: auth.user.name, email: auth.user.email, current_password: '', password: '', password_confirmation: '' });
 const accountErrors = ref({});
 const busy = ref('');
 const ready = ref(false);
+const place = computed({
+    get: () => (form.shop_lat && form.shop_lng ? { lat: Number(form.shop_lat), lng: Number(form.shop_lng) } : null),
+    set: ({ lat, lng }) => { form.shop_lat = lat; form.shop_lng = lng; },
+});
 // Kept as one text, "abapay_khqr,cards".
 const methods = computed({
     get: () => (form.payway_methods ?? '').split(',').filter(Boolean),
@@ -73,7 +78,17 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="ថ្លៃដឹកតាមខេត្ត ($)" :error="errors.delivery_province"><input :id="id" v-model="form.delivery_province" type="number" min="0" step="0.01" class="field num"></FormField>
                     <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
                 </div>
-                <FormField v-if="isOwner" v-slot="{ id }" class="mt-4" label="KHQR របស់ហាង" hint="អត្ថបទក្នុង QR របស់ហាង។ ភ្ញៀវដែលផ្ញើការបញ្ជាទិញក្នុង Telegram ទទួល QR នេះដោយមានតម្លៃស្រាប់។ ទុកទទេ ដើម្បីបិទ។" :error="errors.shop_khqr"><textarea :id="id" v-model.trim="form.shop_khqr" rows="3" class="field break-all" spellcheck="false" /></FormField>
+                <h3 class="mt-6 text-base">Delivery by Grab</h3>
+                <p class="mb-3 text-[15px] text-soft">ចុចលើផែនទី ត្រង់ទីតាំងហាង រួចចុចរក្សាទុក។ ថ្លៃដឹកគិតពីទីនេះ ទៅកន្លែងដែលភ្ញៀវជ្រើស។</p>
+                <MapPicker v-model="place" label="ទីតាំងហាង" />
+                <p v-if="!place" class="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">មិនទាន់ដាក់ទីតាំងហាងទេ។ វេបសាយមិនទាន់អាចគណនាថ្លៃ Grab បានឡើយ។</p>
+                <p v-else-if="errors.shop_lat || errors.shop_lng" class="mt-1 text-sm text-bad">ទីតាំងត្រូវនៅក្នុងប្រទេសកម្ពុជា</p>
+                <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                    <FormField v-slot="{ id }" label="ថ្លៃដើម (៛)" :error="errors.grab_base"><input :id="id" v-model="form.grab_base" type="number" min="0" step="100" class="field num" required></FormField>
+                    <FormField v-slot="{ id }" label="ក្នុង 1 km (៛)" :error="errors.grab_per_km"><input :id="id" v-model="form.grab_per_km" type="number" min="0" step="100" class="field num" required></FormField>
+                    <FormField v-slot="{ id }" label="តិចបំផុត (៛)" :error="errors.grab_min"><input :id="id" v-model="form.grab_min" type="number" min="0" step="100" class="field num" required></FormField>
+                </div>
+                <FormField v-if="isOwner" v-slot="{ id }" class="mt-6" label="KHQR របស់ហាង" hint="អត្ថបទក្នុង QR របស់ហាង។ ភ្ញៀវដែលផ្ញើការបញ្ជាទិញក្នុង Telegram ទទួល QR នេះដោយមានតម្លៃស្រាប់។ ទុកទទេ ដើម្បីបិទ។" :error="errors.shop_khqr"><textarea :id="id" v-model.trim="form.shop_khqr" rows="3" class="field break-all" spellcheck="false" /></FormField>
                 <label v-if="isOwner" class="mt-4 flex gap-3">
                     <input v-model="form.pay_on_website" type="checkbox" true-value="1" false-value="" class="mt-1.5 size-4 shrink-0 accent-ink">
                     <span>ឱ្យភ្ញៀវជ្រើសវិធីបង់ប្រាក់លើ Website<span class="block text-sm text-soft">បើបិទ ភ្ញៀវផ្ញើការបញ្ជាទិញតាម Telegram ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</span></span>

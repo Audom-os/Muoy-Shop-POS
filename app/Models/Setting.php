@@ -27,6 +27,12 @@ class Setting extends Model
         'delivery_siem_reap' => '',
         'delivery_province' => '',
         'return_days' => '',
+        // Where the shop is on the map. Grab fees are counted from here, in riel; without it the shop tells the fee.
+        'shop_lat' => '',
+        'shop_lng' => '',
+        'grab_base' => '1500',
+        'grab_per_km' => '1000',
+        'grab_min' => '2500',
     ];
 
     public $timestamps = false;

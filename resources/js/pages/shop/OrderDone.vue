@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import api from '../../api';
 import Icon from '../../components/Icon.vue';
-import { AREAS, isPayway, ORDER_PAYMENTS, usd } from '../../format';
+import { deliveryText, isPayway, mapUrl, ORDER_PAYMENTS, usd } from '../../format';
 import { PAYWAY } from '../../payway';
 import { shop, toast } from '../../store';
 import { telegramOrder } from '../../telegram';
@@ -114,7 +114,7 @@ const inChat = computed(() => progress.value === 'new' && order.value.payment ==
                     </dl>
                     <dl class="mt-4 space-y-2 border-t border-line pt-4 text-[15px]">
                         <div><dt class="text-sm text-soft">អ្នកទទួល</dt><dd class="wrap-break-word">{{ order.name }} · <span class="num">{{ order.phone }}</span></dd></div>
-                        <div><dt class="text-sm text-soft">ដឹកទៅ {{ AREAS[order.area] }}</dt><dd class="wrap-break-word">{{ order.address }}</dd></div>
+                        <div><dt class="text-sm text-soft">ដឹកទៅ {{ deliveryText(order) }}</dt><dd class="wrap-break-word">{{ order.address }}</dd><dd v-if="mapUrl(order)"><a :href="mapUrl(order)" target="_blank" rel="noopener" class="link">មើលលើផែនទី</a></dd></div>
                         <div v-if="!payway"><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ ORDER_PAYMENTS[order.payment][0] }}</dd></div>
                     </dl>
                     <a v-if="telegram && !payway && !inChat" :href="telegram" target="_blank" rel="noopener" class="btn mt-5 w-full" :class="progress === 'new' ? 'btn-dark' : 'btn-line'"><Icon name="send" />ទាក់ទងហាងតាម Telegram</a>

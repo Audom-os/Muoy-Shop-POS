@@ -15,6 +15,7 @@ use App\Support\TelegramBot;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -615,6 +616,40 @@ class ShopTest extends TestCase
             'address' => 'ភូមិវត្តបូព៌', 'payment' => 'transfer', 'subtotal' => $qty * $product->sellingPrice(),
             'items' => [['product_id' => $product->id, 'quantity' => $qty]],
         ];
+    }
+
+    public function test_grab_delivery_is_priced_by_the_distance_from_the_shop(): void
+    {
+        $product = $this->product(['sale_price' => 8]);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        // 0.027 degrees north of the shop: 3 km straight, 3.9 km by road.
+        $pin = ['address' => '', 'delivery' => 'grab', 'latitude' => 13.387, 'longitude' => 103.86];
+        $send = fn (array $extra) => $this->postJson('/api/shop/orders', $this->orderPayload($product, $extra));
+
+        // Before the shop is on the map, the shop tells the fee.
+        $send($pin)->assertCreated()->assertJsonPath('delivery', 'grab')->assertJsonPath('delivery_fee', null)->assertJsonPath('total', 16);
+
+        $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4000];
+        $this->signIn();
+        $this->putJson('/api/admin/settings', $form + ['shop_lat' => 13.36])->assertJsonValidationErrors('shop_lng');
+        $this->putJson('/api/admin/settings', $form + ['shop_lat' => 13.36, 'shop_lng' => 103.86])->assertOk()->assertJsonPath('grab_per_km', '1000');
+
+        // 1,500 + 3.9 x 1,000 = 5,400 riel.
+        $order = $send($pin + ['delivery_fee' => 1.35])->assertCreated()->assertJsonPath('distance_km', 3.9)
+            ->assertJsonPath('delivery_fee', 1.35)->assertJsonPath('total', 17.35)->assertJsonPath('address', 'ទីតាំងលើផែនទី')->json();
+        $this->assertStringContainsString('q=13.387,103.86', Order::find($order['id'])->mapUrl());
+        // Next door costs the minimum, 2,500 riel.
+        $send(['latitude' => 13.3601, 'delivery_fee' => 0.63] + $pin)->assertCreated()->assertJsonPath('delivery_fee', 0.63);
+        // Not the price that the customer's browser says, no pin, too far away, outside the country.
+        $send($pin + ['delivery_fee' => 0])->assertJsonValidationErrors('delivery_fee');
+        $send(['latitude' => null, 'longitude' => null] + $pin)->assertJsonValidationErrors('latitude');
+        $send(['latitude' => 11.55, 'longitude' => 104.92] + $pin)->assertJsonValidationErrors('latitude');
+        $send(['latitude' => 48.8, 'longitude' => 2.3] + $pin)->assertJsonValidationErrors('latitude');
+
+        // A pin without Grab keeps the shop's own fee. Another province needs an address, and never Grab.
+        $send(['delivery' => null] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('delivery_fee', null)->assertJsonPath('latitude', 13.387);
+        $send(['area' => 'province'] + $pin)->assertJsonValidationErrors('address');
+        $send(['area' => 'province', 'address' => 'ភ្នំពេញ'] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('latitude', null);
     }
 
     public function test_an_order_from_the_website_waits_until_staff_accept_it(): void

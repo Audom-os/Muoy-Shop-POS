@@ -31,6 +31,11 @@ class SettingController extends Controller
             'payway_link' => ['nullable', 'regex:#^https://link\.payway\.com\.kh/[A-Za-z0-9]+$#'],
             'payway_methods' => ['nullable', 'regex:/^('.implode('|', Order::PAYWAY).')(,('.implode('|', Order::PAYWAY).'))*$/'],
             'return_days' => 'nullable|integer|between:0,365',
+            'shop_lat' => 'nullable|required_with:shop_lng|numeric|between:9,15', // Cambodia
+            'shop_lng' => 'nullable|required_with:shop_lat|numeric|between:102,108',
+            'grab_base' => 'sometimes|required|integer|between:0,100000',
+            'grab_per_km' => 'sometimes|required|integer|between:0,100000',
+            'grab_min' => 'sometimes|required|integer|between:0,100000',
         ], ['payway_link.regex' => 'តំណត្រូវចាប់ផ្ដើមដោយ https://link.payway.com.kh/']);
 
         // The customers' money goes there, so only an owner may change it.

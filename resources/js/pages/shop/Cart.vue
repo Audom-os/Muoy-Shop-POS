@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, defineAsyncComponent, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
@@ -7,11 +7,13 @@ import Icon from '../../components/Icon.vue';
 import PaymentChoice from '../../components/PaymentChoice.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, khr, usd } from '../../format';
+import { grabQuote, MAX_KM, shopPlace } from '../../grab';
 import { payOnWebsite, paywayMethods } from '../../payway';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
-import { shop, toastError } from '../../store';
+import { loadShop, shop, toastError } from '../../store';
 import { telegramOrder } from '../../telegram';
 
+const MapPicker = defineAsyncComponent(() => import('../../components/MapPicker.vue'));
 const router = useRouter();
 const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: paywayMethods.value[0] ?? 'transfer', note: '' });
 const errors = ref({});
@@ -24,9 +26,19 @@ let key = newKey();
 
 refresh().catch(toastError);
 
+// In town the customer marks the place on a map, and can have Grab bring it for a fee by distance.
+const place = ref(null);
+const grab = ref(false);
+const inTown = computed(() => form.area === 'siem_reap');
+const quote = computed(() => (inTown.value && grab.value ? grabQuote(place.value) : null));
 const fee = computed(() => {
+    if (inTown.value && grab.value) return quote.value && !quote.value.tooFar ? quote.value.usd : null;
     const value = shop.settings[`delivery_${form.area}`];
     return value === '' || value == null ? null : Number(value);
+});
+const feeText = computed(() => {
+    if (fee.value !== null) return fee.value ? usd(fee.value) : 'ឥតគិតថ្លៃ';
+    return inTown.value && grab.value && shopPlace() && !place.value ? 'ជ្រើសទីតាំងលើផែនទី' : 'ហាងនឹងប្រាប់';
 });
 const total = computed(() => Math.round((subtotal.value + (fee.value ?? 0)) * 100) / 100);
 const blocked = computed(() => cart.items.some((i) => !i.available));
@@ -36,12 +48,19 @@ function change(item, by) {
 }
 
 async function order() {
+    if (inTown.value && !place.value && (grab.value || !form.address.trim())) {
+        errors.value = { latitude: [grab.value ? 'សូមចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ' : 'សូមចុចទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន'] };
+        document.getElementById('place')?.scrollIntoView({ block: 'center' });
+        return;
+    }
     busy.value = true;
     errors.value = {};
     problem.value = '';
     try {
         const done = await api.post('shop/orders', {
             ...form, payment: payOnWebsite.value ? form.payment : undefined, request_key: key, subtotal: subtotal.value,
+            ...(inTown.value && place.value ? { latitude: place.value.lat, longitude: place.value.lng } : {}),
+            ...(inTown.value && grab.value ? { delivery: 'grab', delivery_fee: fee.value } : {}),
             items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity })),
         });
         key = newKey();
@@ -55,6 +74,7 @@ async function order() {
         errors.value = e.errors ?? {};
         problem.value = e.message;
         if (errors.value.items) refresh().catch(() => {});
+        if (errors.value.delivery_fee) loadShop().catch(() => {});
     } finally {
         busy.value = false;
     }
@@ -103,20 +123,41 @@ async function order() {
                         </label>
                     </div>
                 </fieldset>
-                <FormField v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
+                <template v-if="inTown">
+                    <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border px-4 py-2 has-focus-visible:outline-2" :class="grab ? 'border-ink bg-ink text-white' : 'border-line'">
+                        <input v-model="grab" type="checkbox" class="sr-only">
+                        <Icon :name="grab ? 'check' : 'send'" />
+                        <span class="min-w-0 flex-1"><b class="block font-medium">Delivery by Grab</b><span class="block text-sm" :class="grab ? 'text-white/75' : 'text-soft'">គិតថ្លៃតាមចម្ងាយពីហាង</span></span>
+                        <b v-if="quote && !quote.tooFar" class="num">{{ usd(quote.usd) }}</b>
+                    </label>
+                    <div id="place">
+                        <p class="label">ទីតាំងទទួលទំនិញ</p>
+                        <p class="mb-2 text-sm text-soft">ចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ</p>
+                        <MapPicker v-model="place" :from="shopPlace()" label="ទីតាំងទទួលទំនិញ" />
+                        <p v-if="quote?.tooFar" class="mt-2 rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">ចម្ងាយ {{ quote.km }} km ឆ្ងាយពេកសម្រាប់ Grab (អតិបរមា {{ MAX_KM }} km)។ សូមជ្រើស «តាមខេត្ត»។</p>
+                        <dl v-else-if="quote" class="num mt-2 flex items-center justify-between gap-4 rounded-lg bg-mist px-4 py-3" aria-live="polite">
+                            <div><dt class="text-sm text-soft">ចម្ងាយពីហាង</dt><dd class="font-medium">≈ {{ quote.km }} km</dd></div>
+                            <div class="text-right"><dt class="text-sm text-soft">ថ្លៃ Grab</dt><dd><b class="text-lg">{{ usd(quote.usd) }}</b> <span class="text-soft">· {{ quote.riel.toLocaleString('en-US') }} ៛</span></dd></div>
+                        </dl>
+                        <p v-else-if="grab && place" class="mt-2 text-[15px] text-soft">ហាងនឹងប្រាប់ថ្លៃដឹក បន្ទាប់ពីទទួលការបញ្ជាទិញ។</p>
+                        <p v-if="errors.latitude && !place" class="mt-1 text-sm text-bad" role="alert">{{ errors.latitude[0] }}</p>
+                    </div>
+                    <FormField v-slot="{ id }" label="ផ្ទះលេខ ឬចំណុចសម្គាល់ (មិនចាំបាច់)" :error="errors.address"><input :id="id" v-model="form.address" class="field" maxlength="255" placeholder="ឧ. ទល់មុខវត្ត របងពណ៌ស"></FormField>
+                </template>
+                <FormField v-else v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
                 <PaymentChoice v-if="payOnWebsite" v-model="form.payment" />
                 <FormField v-slot="{ id }" label="កំណត់ចំណាំ (មិនចាំបាច់)" :error="errors.note"><input :id="id" v-model="form.note" class="field" maxlength="255"></FormField>
 
                 <dl class="num space-y-1 border-t border-line pt-4">
                     <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(subtotal) }}</dd></div>
-                    <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ fee === null ? 'ហាងនឹងប្រាប់' : fee ? usd(fee) : 'ឥតគិតថ្លៃ' }}</dd></div>
+                    <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ feeText }}</dd></div>
                     <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(total) }}</dd></div>
                     <div class="text-right text-soft">{{ khr(total) }}</div>
                 </dl>
 
                 <p v-if="problem" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ problem }}</p>
                 <p v-else-if="blocked" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad">មានទំនិញអស់ស្តុកក្នុងកន្ត្រក។ សូមដកវាចេញសិន។</p>
-                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked"><Icon v-if="!payOnWebsite" name="send" />{{ busy ? 'កំពុងផ្ញើ…' : payOnWebsite ? 'បញ្ជាទិញ' : 'បញ្ជាទិញតាម Telegram' }}</button>
+                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked || quote?.tooFar"><Icon v-if="!payOnWebsite" name="send" />{{ busy ? 'កំពុងផ្ញើ…' : payOnWebsite ? 'បញ្ជាទិញ' : 'បញ្ជាទិញតាម Telegram' }}</button>
                 <p v-if="!payOnWebsite" class="text-[15px]">Telegram នឹងបើក ដោយមានការបញ្ជាទិញសរសេរឱ្យស្រាប់។ ចុច <b>Send</b> ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</p>
                 <p class="text-sm text-soft">ពេលបញ្ជាទិញ អ្នកយល់ព្រមតាម <RouterLink :to="{ name: 'returns' }" class="link">គោលការណ៍ប្ដូរ និងសងប្រាក់</RouterLink> និង <RouterLink :to="{ name: 'privacy' }" class="link">ឯកជនភាព</RouterLink>។</p>
             </form>

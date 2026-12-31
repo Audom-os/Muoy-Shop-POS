@@ -1,4 +1,4 @@
-import { AREAS, usd } from './format';
+import { deliveryText, mapUrl, usd } from './format';
 import { shop } from './store';
 
 const MAX_LINES = 12; // a longer text can be too much for a t.me link
@@ -22,7 +22,8 @@ export function telegramOrder(order) {
         `សរុប ${usd(order.total)}`,
         '',
         `${order.name} · ${order.phone}`,
-        `ដឹកទៅ ${AREAS[order.area]}៖ ${order.address}`,
+        `ដឹកទៅ ${deliveryText(order)}៖ ${order.address}`,
+        ...(mapUrl(order) ? [mapUrl(order)] : []),
         ...(order.note ? [`ចំណាំ៖ ${order.note}`] : []),
         ...(order.id ? ['', `សម្រាប់ហាង៖ ${location.origin}/admin/orders/${order.id}`] : []),
     ].join('\n');

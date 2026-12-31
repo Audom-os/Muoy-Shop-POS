@@ -7,7 +7,7 @@ import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { AREAS, dateTime, isPayway, khr, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
+import { dateTime, deliveryText, isPayway, khr, mapUrl, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
 import { checkOrders } from '../../newOrders';
 import { shop, toast, toastError } from '../../store';
 import { telegramTo } from '../../telegram';
@@ -90,7 +90,7 @@ async function act(action, data, done) {
 
             <dl class="mt-5 grid gap-4 rounded-lg bg-mist p-4 sm:grid-cols-2">
                 <div><dt class="text-sm text-soft">អតិថិជន</dt><dd class="font-medium wrap-break-word">{{ order.name }}</dd><dd><a :href="`tel:${order.phone}`" class="link num">{{ order.phone }}</a></dd></div>
-                <div><dt class="text-sm text-soft">ដឹកទៅ {{ AREAS[order.area] }}</dt><dd class="wrap-break-word">{{ order.address }}</dd></div>
+                <div><dt class="text-sm text-soft">ដឹកទៅ {{ deliveryText(order) }}</dt><dd class="wrap-break-word">{{ order.address }}</dd><dd v-if="mapUrl(order)"><a :href="mapUrl(order)" target="_blank" rel="noopener" class="link">បើកផែនទី</a></dd></div>
                 <div><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ ORDER_PAYMENTS[order.payment][0] }}</dd></div>
                 <div v-if="order.note"><dt class="text-sm text-soft">កំណត់ចំណាំ</dt><dd class="wrap-break-word">{{ order.note }}</dd></div>
             </dl>

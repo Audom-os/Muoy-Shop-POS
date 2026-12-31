@@ -27,12 +27,13 @@ const fees = computed(() => [['ក្នុងសៀមរាប', s.value.deliv
                 <li>ប្រាក់ដែលត្រូវសង ហាងនឹងផ្ទេរត្រឡប់ទៅគណនីរបស់អ្នក បន្ទាប់ពីហាងពិនិត្យទំនិញរួច។</li>
             </ul>
             <h2>ការដឹកជញ្ជូន</h2>
-            <dl class="num"><div v-for="[area, fee] in fees" :key="area" class="flex justify-between gap-4 border-b border-line py-2"><dt>{{ area }}</dt><dd class="text-right">{{ fee }}</dd></div></dl>
+            <dl class="num"><div v-for="[area, fee] in fees" :key="area" class="flex justify-between gap-4 border-b border-line py-2"><dt>{{ area }}</dt><dd class="text-right">{{ fee }}</dd></div>
+                <div v-if="s.shop_lat" class="flex justify-between gap-4 border-b border-line py-2"><dt>Delivery by Grab (ក្នុងសៀមរាប)</dt><dd class="text-right">គិតតាមចម្ងាយ ចាប់ពី {{ Number(s.grab_min).toLocaleString('en-US') }} ៛</dd></div></dl>
         </template>
 
         <template v-else>
             <h2>ព័ត៌មានដែលយើងទទួល</h2>
-            <p>ពេលអ្នកបញ្ជាទិញ យើងរក្សាទុកឈ្មោះ លេខទូរស័ព្ទ អាសយដ្ឋាន និងទំនិញដែលអ្នកបានទិញ។ បុគ្គលិកហាងអាចទទួលព័ត៌មាននេះតាម Telegram។</p>
+            <p>ពេលអ្នកបញ្ជាទិញ យើងរក្សាទុកឈ្មោះ លេខទូរស័ព្ទ អាសយដ្ឋាន ទីតាំងដែលអ្នកដាក់លើផែនទី និងទំនិញដែលអ្នកបានទិញ។ បុគ្គលិកហាងអាចទទួលព័ត៌មាននេះតាម Telegram។</p>
             <h2>យើងប្រើវាសម្រាប់អ្វី</h2>
             <ul>
                 <li>បញ្ជាក់ រៀបចំ និងដឹកទំនិញទៅអ្នក។</li>
@@ -40,6 +41,7 @@ const fees = computed(() => [['ក្នុងសៀមរាប', s.value.deliv
             </ul>
             <h2>ការចែករំលែក</h2>
             <p>យើងមិនលក់ព័ត៌មានរបស់អ្នកទេ។ យើងប្រាប់តែឈ្មោះ លេខទូរស័ព្ទ និងអាសយដ្ឋានទៅអ្នកដឹកជញ្ជូន ដើម្បីដឹកទំនិញទៅអ្នក។</p>
+            <p class="mt-2">រូបផែនទីមកពី OpenStreetMap ដូច្នេះ OpenStreetMap ទទួលអាសយដ្ឋាន IP និងតំបន់ផែនទីដែលអ្នកមើល។</p>
             <h2>ក្នុង browser របស់អ្នក</h2>
             <p>វេបសាយនេះប្រើ cookie ចាំបាច់សម្រាប់ដំណើរការ និងរក្សាទុកទំនិញក្នុងកន្ត្រកនៅលើឧបករណ៍របស់អ្នក។</p>
             <h2>សិទ្ធិរបស់អ្នក</h2>
