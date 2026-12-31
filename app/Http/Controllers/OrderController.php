@@ -55,9 +55,9 @@ class OrderController extends Controller
         ], [
             'name.required' => 'សូមបំពេញឈ្មោះ',
             'phone.*' => 'សូមបំពេញលេខទូរស័ព្ទឱ្យត្រឹមត្រូវ',
-            'address.required' => $request->input('area') === 'siem_reap' ? 'សូមចុចទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន' : 'សូមបំពេញអាសយដ្ឋានដឹកជញ្ជូន',
-            'latitude.*' => 'សូមចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ',
-            'longitude.*' => 'សូមចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ',
+            'address.required' => $request->input('area') === 'siem_reap' ? 'សូមជ្រើសទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន' : 'សូមបំពេញអាសយដ្ឋានដឹកជញ្ជូន',
+            'latitude.*' => 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី',
+            'longitude.*' => 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី',
         ]);
 
         if ($sent = Order::query()->firstWhere('request_key', $data['request_key'])) {

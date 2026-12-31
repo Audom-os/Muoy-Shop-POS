@@ -1,19 +1,20 @@
 <script setup>
-import { computed, defineAsyncComponent, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
+import GrabFee from '../../components/GrabFee.vue';
 import Icon from '../../components/Icon.vue';
+import MapField from '../../components/MapField.vue';
 import PaymentChoice from '../../components/PaymentChoice.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, khr, usd } from '../../format';
-import { grabQuote, MAX_KM, shopPlace } from '../../grab';
+import { grabQuote, shopPlace } from '../../grab';
 import { payOnWebsite, paywayMethods } from '../../payway';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
 import { loadShop, shop, toastError } from '../../store';
 import { telegramOrder } from '../../telegram';
 
-const MapPicker = defineAsyncComponent(() => import('../../components/MapPicker.vue'));
 const router = useRouter();
 const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: paywayMethods.value[0] ?? 'transfer', note: '' });
 const errors = ref({});
@@ -51,7 +52,7 @@ function change(item, by) {
 
 async function order() {
     if (inTown.value && !place.value && (grab.value || !form.address.trim())) {
-        errors.value = { latitude: [grab.value ? 'សូមចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ' : 'សូមចុចទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន'] };
+        errors.value = { latitude: [grab.value ? 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី' : 'សូមជ្រើសទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន'] };
         document.getElementById('place')?.scrollIntoView({ block: 'center' });
         return;
     }
@@ -134,14 +135,10 @@ async function order() {
                     </label>
                     <div id="place">
                         <p class="label">ទីតាំងទទួលទំនិញ</p>
-                        <p class="mb-2 text-sm text-soft">ចុចលើផែនទី ត្រង់កន្លែងទទួលទំនិញ</p>
-                        <MapPicker v-model="place" :from="shopPlace()" label="ទីតាំងទទួលទំនិញ" />
-                        <p v-if="quote?.tooFar" class="mt-2 rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">ចម្ងាយ {{ quote.km }} km ឆ្ងាយពេកសម្រាប់ Grab (អតិបរមា {{ MAX_KM }} km)។ សូមជ្រើស «តាមខេត្ត»។</p>
-                        <dl v-else-if="quote" class="num mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-mist px-4 py-3" aria-live="polite">
-                            <div><dt class="text-sm text-soft">ចម្ងាយពីហាង</dt><dd class="font-medium">≈ {{ quote.km }} km</dd></div>
-                            <div class="text-right"><dt class="text-sm text-soft">ថ្លៃ Grab</dt><dd><b class="text-lg">{{ usd(quote.usd) }}</b> <span class="text-soft">· {{ quote.riel.toLocaleString('en-US') }} ៛</span></dd></div>
-                            <div class="flex w-full items-baseline justify-between gap-4 border-t border-line pt-2"><dt>ទំនិញ + ដឹក</dt><dd><b class="text-lg">{{ usd(total) }}</b></dd></div>
-                        </dl>
+                        <MapField v-model="place" :from="shopPlace()" title="ទីតាំងទទួលទំនិញ">
+                            <template #default="{ place: at }"><GrabFee v-if="grab && grabQuote(at)" :quote="grabQuote(at)" /></template>
+                        </MapField>
+                        <GrabFee v-if="quote" :quote="quote" class="mt-2" />
                         <p v-else-if="grab && place" class="mt-2 text-[15px] text-soft">ហាងនឹងប្រាប់ថ្លៃដឹក បន្ទាប់ពីទទួលការបញ្ជាទិញ។</p>
                         <p v-if="errors.latitude && !place" class="mt-1 text-sm text-bad" role="alert">{{ errors.latitude[0] }}</p>
                     </div>

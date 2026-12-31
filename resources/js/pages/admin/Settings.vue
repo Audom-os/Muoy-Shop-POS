@@ -1,12 +1,12 @@
 <script setup>
-import { computed, defineAsyncComponent, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
+import MapField from '../../components/MapField.vue';
 import TelegramLink from '../../components/TelegramLink.vue';
 import { PAYWAY } from '../../payway';
 import { auth, isOwner, loadShop, may, shop, toast, toastError } from '../../store';
 
-const MapPicker = defineAsyncComponent(() => import('../../components/MapPicker.vue'));
 const form = reactive({});
 const errors = ref({});
 const account = reactive({ name: auth.user.name, email: auth.user.email, current_password: '', password: '', password_confirmation: '' });
@@ -80,8 +80,8 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
                 </div>
                 <h3 class="mt-6 text-base">Delivery by Grab</h3>
-                <p class="mb-3 text-[15px] text-soft">ចុចលើផែនទី ត្រង់ទីតាំងហាង រួចចុចរក្សាទុក។ ថ្លៃដឹកគិតពីទីនេះ ទៅកន្លែងដែលភ្ញៀវជ្រើស។</p>
-                <MapPicker v-model="place" label="ទីតាំងហាង" />
+                <p class="mb-3 text-[15px] text-soft">ជ្រើសទីតាំងហាងលើផែនទី រួចចុចរក្សាទុក។ ថ្លៃដឹកគិតពីទីនេះ ទៅកន្លែងដែលភ្ញៀវជ្រើស។</p>
+                <MapField v-model="place" title="ទីតាំងហាង" />
                 <p v-if="!place" class="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">មិនទាន់ដាក់ទីតាំងហាងទេ។ វេបសាយមិនទាន់អាចគណនាថ្លៃ Grab បានឡើយ។</p>
                 <div v-else-if="moved" class="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ទីតាំងថ្មីមិនទាន់រក្សាទុកទេ<button class="btn btn-dark" :disabled="busy === 'shop'">រក្សាទុកទីតាំង</button></div>
                 <p v-if="errors.shop_lat || errors.shop_lng" class="mt-1 text-sm text-bad">ទីតាំងត្រូវនៅក្នុងប្រទេសកម្ពុជា</p>
