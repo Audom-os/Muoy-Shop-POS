@@ -31,6 +31,7 @@ Database ឥឡូវមានទំនិញពិត។ **កុំរត់ `
 ទំនិញ តម្លៃ ស្តុក និងរូបភាព បាននាំចូលពី `muoyshop.zobaze.shop` នៅថ្ងៃ 2026-12-29។
 
 - យកតែទំនិញថ្មីដែលបន្ថែមលើ Zobaze ក្រោយមក៖ `php artisan shop:import-zobaze`
+  ចូលហាង online (Git Bash)៖ `DB_CONNECTION=tidb UPLOADS_DRIVER=database php artisan shop:import-zobaze`។ ទំនិញដែលមានរួច មិនត្រូវបានកែទេ។
 - យកទំនិញថ្មី និងកែតម្លៃ + ស្តុកឱ្យដូច Zobaze៖ `php artisan shop:import-zobaze --update`
   ប្រើវាតែម្ដងគត់ នៅថ្ងៃឈប់ប្រើ Zobaze។ បើបានលក់តាម POS នេះរួចហើយ វានឹងសរសេរជាន់លើស្តុកត្រឹមត្រូវ។
 - រូបភាពទំហំដើមទុកនៅ `storage/app/zobaze/originals`។ Website ប្រើរូបបង្រួមក្នុង `public/uploads/products`។

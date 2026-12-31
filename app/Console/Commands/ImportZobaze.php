@@ -141,6 +141,8 @@ class ImportZobaze extends Command
     /** Fetches missing photos, shrinks them, and gives them to products that have none. */
     private function photos(Collection $items): bool
     {
+        $products = Product::whereNotNull('source_id')->get()->keyBy('source_id');
+        $items = $items->filter(fn ($row) => $products->has($row['id']) && ! $products[$row['id']]->images);
         $urls = $items->flatMap(fn ($row) => $this->photoUrls($row))->unique()->values();
         $missing = $urls->reject(fn ($url) => Storage::disk('uploads')->exists($this->photo($url)));
         $failed = [];
@@ -165,16 +167,12 @@ class ImportZobaze extends Command
         $bar->finish();
         $this->newLine();
 
-        $products = Product::whereNotNull('source_id')->get()->keyBy('source_id');
         foreach ($items as $row) {
-            $product = $products->get($row['id']);
-            if ($product && ! $product->images) {
-                $images = $this->photoUrls($row)->diff($failed)->map(fn ($url) => '/uploads/'.$this->photo($url))->values()->all();
-                $product->update(['images' => $images]);
-            }
+            $images = $this->photoUrls($row)->diff($failed)->map(fn ($url) => '/uploads/'.$this->photo($url))->values()->all();
+            $products[$row['id']]->update(['images' => $images]);
         }
 
-        $this->info("Photos: {$urls->count()} in the catalogue, {$missing->count()} were missing, ".count($failed).' failed.');
+        $this->info("Photos: {$urls->count()} for products without one, {$missing->count()} were missing, ".count($failed).' failed.');
         foreach ($failed as $url) {
             $this->warn("Could not use {$url}");
         }
