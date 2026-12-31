@@ -26,7 +26,12 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['user' => $request->user()?->only('id', 'name', 'email', 'role', 'permissions')]);
+        $user = $request->user();
+
+        return response()->json(['user' => $user ? $user->only('id', 'name', 'email', 'role', 'permissions') + [
+            // null: the shop has no bot
+            'telegram' => config('services.telegram.token') ? $user->telegram_chat_id !== null : null,
+        ] : null]);
     }
 
     public function logout(Request $request): Response

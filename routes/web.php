@@ -13,6 +13,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SpaController;
+use App\Http\Controllers\TelegramController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -35,6 +36,8 @@ Route::prefix('api')->group(function () {
     Route::middleware('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::put('account', [AuthController::class, 'updateAccount']);
+        Route::post('account/telegram', [TelegramController::class, 'link'])->middleware('throttle:10,1,telegram-link');
+        Route::delete('account/telegram', [TelegramController::class, 'unlink']);
 
         Route::prefix('admin')->group(function () {
             // Every account: what is needed to sell
@@ -73,6 +76,9 @@ Route::prefix('api')->group(function () {
             Route::apiResource('users', UserController::class)->except('show')->middleware('owner');
         });
     });
+
+    // Telegram's own server calls this one, with a secret instead of a session.
+    Route::post('telegram', [TelegramController::class, 'webhook'])->withoutMiddleware('web');
 
     Route::any('{any}', fn () => abort(404))->where('any', '.*');
 });

@@ -1,0 +1,24 @@
+import { AREAS, usd } from './format';
+import { shop } from './store';
+
+const MAX_LINES = 12; // a longer text can be too much for a t.me link
+
+/** Opens the shop's Telegram chat with the order already typed. The last line lets staff accept it. */
+export function telegramOrder(order) {
+    const chat = shop.settings.telegram;
+    if (!chat || !order) return null;
+    const more = order.items.length - MAX_LINES;
+    const text = [
+        `សួស្ដី! ខ្ញុំចង់បញ្ជាទិញ ${order.order_no}`,
+        ...order.items.slice(0, MAX_LINES).map((i) => `• ${i.product_name} × ${i.quantity} = ${usd(i.line_total)}`),
+        ...(more > 0 ? [`… និង ${more} មុខទៀត`] : []),
+        ...(order.delivery_fee ? [`ថ្លៃដឹក ${usd(order.delivery_fee)}`] : []),
+        `សរុប ${usd(order.total)}`,
+        '',
+        `${order.name} · ${order.phone}`,
+        `ដឹកទៅ ${AREAS[order.area]}៖ ${order.address}`,
+        ...(order.note ? [`ចំណាំ៖ ${order.note}`] : []),
+        ...(order.id ? ['', `សម្រាប់ហាង៖ ${location.origin}/admin/orders/${order.id}`] : []),
+    ].join('\n');
+    return `${chat}${chat.includes('?') ? '&' : '?'}text=${encodeURIComponent(text)}`;
+}

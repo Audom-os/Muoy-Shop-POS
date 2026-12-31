@@ -16,8 +16,11 @@ export const PAYWAY = {
     wechat: { title: 'WeChat', text: 'Scan to pay with WeChat', icon: 'wechat.png', chips: [['wechat', 'WeChat']] },
 };
 
+/** Whether customers choose how to pay in the cart. Otherwise they pay the shop in Telegram. */
+export const payOnWebsite = computed(() => shop.settings.pay_on_website === '1');
+
 /** Only what ABA has approved for this shop, ticked by the owner in the settings. */
 export const paywayMethods = computed(() => {
     const on = (shop.settings.payway_methods ?? '').split(',');
-    return shop.settings.payway_link ? Object.keys(PAYWAY).filter((k) => on.includes(k)) : [];
+    return payOnWebsite.value && shop.settings.payway_link ? Object.keys(PAYWAY).filter((k) => on.includes(k)) : [];
 });

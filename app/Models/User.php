@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 #[Fillable(['name', 'email', 'password', 'role', 'permissions', 'is_active'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'telegram_chat_id'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */

@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Actions;
+
+use App\Models\Order;
+use Illuminate\Support\Facades\DB;
+
+/** Accepts or cancels a website order, once. The admin pages and the Telegram bot both use this. */
+class SettleOrder
+{
+    public function __construct(private RecordSale $record) {}
+
+    /** Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received. */
+    public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, int $userId): void
+    {
+        DB::transaction(function () use ($order, $paymentMethod, $deliveryFee, $userId) {
+            $locked = $this->lockNew($order);
+            $items = $locked->items;
+            abort_if($items->contains('product_id', null), 422, 'ទំនិញមួយក្នុងការបញ្ជាទិញនេះត្រូវបានលុបចេញពីបញ្ជី។ សូមលក់តាម POS រួចបោះបង់ការបញ្ជាទិញនេះ។');
+
+            // Only when the website could not tell the fee yet.
+            if ($locked->delivery_fee === null && $deliveryFee !== null) {
+                $fee = round($deliveryFee, 2);
+                $locked->fill(['delivery_fee' => $fee, 'total' => round($locked->subtotal + $fee, 2)]);
+            }
+
+            $sale = ($this->record)([
+                'items' => $items->map->only(['product_id', 'quantity', 'unit_price'])->all(),
+                'customer_name' => $locked->name,
+                'customer_phone' => $locked->phone,
+                'customer_address' => $locked->address,
+                'channel' => 'website',
+                'payment_method' => $paymentMethod,
+                'status' => $paymentMethod === 'cod' ? 'unpaid' : 'paid',
+                // The delivery fee goes to the driver, so it is written down but not counted as a sale.
+                'note' => $locked->order_no.($locked->delivery_fee > 0 ? sprintf(' · ថ្លៃដឹក $%.2f (មិនរាប់ក្នុងសរុប)', $locked->delivery_fee) : ''),
+                'below_zero' => true, // staff are warned when the recorded stock is short
+            ], $userId);
+
+            $locked->update(['status' => 'done', 'sale_id' => $sale->id, 'user_id' => $userId]);
+        });
+    }
+
+    public function cancel(Order $order, int $userId): void
+    {
+        DB::transaction(fn () => $this->lockNew($order)->update(['status' => 'cancelled', 'user_id' => $userId]));
+    }
+
+    private function lockNew(Order $order): Order
+    {
+        $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+        abort_if($locked->status !== 'new', 422, 'ការបញ្ជាទិញនេះបានដោះស្រាយរួចហើយ');
+
+        return $locked;
+    }
+}

@@ -14,8 +14,11 @@ class Order extends Model
     /** Ways to pay on ABA PayWay, by PayWay's own names. */
     public const PAYWAY = ['abapay_khqr', 'cards', 'alipay', 'wechat'];
 
-    /** How the customer wants to pay. transfer: the shop sends a QR. payway: orders from before the ways were split. */
-    public const PAYMENTS = [...self::PAYWAY, 'payway', 'transfer', 'cod'];
+    /**
+     * How the customer wants to pay. telegram: agreed with the shop in the chat. transfer: the shop sends a QR.
+     * payway: orders from before the ways were split.
+     */
+    public const PAYMENTS = [...self::PAYWAY, 'payway', 'telegram', 'transfer', 'cod'];
 
     protected $guarded = ['id'];
 
@@ -54,7 +57,7 @@ class Order extends Model
     /** For the customer who placed it. Only their browser knows the request key, which opens it again. */
     public function toPublicArray(): array
     {
-        return $this->only(['request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note'])
+        return $this->only(['id', 'request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note'])
             + ['progress' => $this->progress(), 'items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'line_total'])];
     }
 }

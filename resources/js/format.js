@@ -57,11 +57,12 @@ export const ORDER_PAYMENTS = {
     alipay: ['Alipay'],
     wechat: ['WeChat'],
     payway: ['ABA PayWay'],
+    telegram: ['ជាមួយហាងតាម Telegram'],
     transfer: ['ផ្ទេរតាម KHQR', 'ហាងនឹងផ្ញើ QR ទៅអ្នក បន្ទាប់ពីបញ្ជាក់ការបញ្ជាទិញ'],
     cod: ['បង់ពេលទទួលទំនិញ', 'បង់ប្រាក់ឱ្យអ្នកដឹកជញ្ជូន'],
 };
 /** Paid on ABA PayWay, not to the shop directly. */
-export const isPayway = (payment) => !['transfer', 'cod'].includes(payment);
+export const isPayway = (payment) => !['telegram', 'transfer', 'cod'].includes(payment);
 
 export const MOVEMENTS = { in: 'ទំនិញចូល', adjust: 'កែតម្រូវ', sale: 'លក់ចេញ', cancel: 'បោះបង់ការលក់' };
 export const ICONS = { necklace: 'ខ្សែក', bracelet: 'ខ្សែដៃ', ring: 'ចិញ្ចៀន', earrings: 'ក្រវិល', watch: 'នាឡិកា', glasses: 'វ៉ែនតា', bag: 'កាបូប', hat: 'មួក', belt: 'ខ្សែក្រវាត់', clip: 'ដង្កៀប', keychain: 'បន្តោងសោរ', socks: 'ស្រោមជើង', cream: 'គ្រឿងសម្អាង', toy: 'តុក្កតា', other: 'ផ្សេងៗ' };

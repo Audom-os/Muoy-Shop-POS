@@ -25,6 +25,7 @@ class SettingController extends Controller
             'exchange_rate' => 'required|integer|between:1,100000',
             'delivery_siem_reap' => 'nullable|numeric|between:0,1000',
             'delivery_province' => 'nullable|numeric|between:0,1000',
+            'pay_on_website' => 'nullable|in:1',
             'payway_link' => ['nullable', 'regex:#^https://link\.payway\.com\.kh/[A-Za-z0-9]+$#'],
             'payway_methods' => ['nullable', 'regex:/^('.implode('|', Order::PAYWAY).')(,('.implode('|', Order::PAYWAY).'))*$/'],
             'return_days' => 'nullable|integer|between:0,365',
@@ -32,7 +33,7 @@ class SettingController extends Controller
 
         // The customers' money goes there, so only an owner may change it.
         if (! $request->user()->isOwner()) {
-            unset($data['payway_link'], $data['payway_methods']);
+            unset($data['pay_on_website'], $data['payway_link'], $data['payway_methods']);
         }
 
         DB::transaction(function () use ($data) {

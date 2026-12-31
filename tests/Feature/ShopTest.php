@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\Photo;
+use App\Support\TelegramBot;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -139,7 +140,7 @@ class ShopTest extends TestCase
         return [
             ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
-            ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
+            ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['POST', '/api/account/telegram'], ['DELETE', '/api/account/telegram'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
             ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
         ];
     }
@@ -690,12 +691,14 @@ class ShopTest extends TestCase
 
     public function test_only_an_owner_changes_where_customers_pay(): void
     {
-        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(), ['payment' => 'abapay_khqr']))->assertCreated()->assertJsonPath('payment', 'abapay_khqr');
-
+        $product = $this->product();
         $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4100];
+        // Until an owner switches it on, customers pay the shop in Telegram whatever the browser says.
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['payment' => 'abapay_khqr']))->assertCreated()->assertJsonPath('payment', 'telegram');
+
         $before = Setting::values()['payway_link'];
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['settings']]));
-        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/other', 'payway_methods' => 'cards'])->assertOk()
+        $this->putJson('/api/admin/settings', $form + ['pay_on_website' => '1', 'payway_link' => 'https://link.payway.com.kh/other', 'payway_methods' => 'cards'])->assertOk()->assertJsonPath('pay_on_website', '')
             ->assertJsonPath('payway_link', $before)->assertJsonPath('payway_methods', 'abapay_khqr');
 
         $this->actingAs(User::factory()->create(['role' => 'owner']));
@@ -703,6 +706,78 @@ class ShopTest extends TestCase
         $this->putJson('/api/admin/settings', $form + ['payway_methods' => 'cards,bitcoin'])->assertJsonValidationErrors('payway_methods');
         $this->putJson('/api/admin/settings', $form + ['payway_methods' => 'abapay_khqr,cards'])->assertOk()->assertJsonPath('payway_methods', 'abapay_khqr,cards');
         $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/new1'])->assertOk()->assertJsonPath('payway_link', 'https://link.payway.com.kh/new1');
+        $this->putJson('/api/admin/settings', $form + ['pay_on_website' => '1'])->assertOk()->assertJsonPath('pay_on_website', '1');
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['payment' => 'abapay_khqr']))->assertCreated()->assertJsonPath('payment', 'abapay_khqr');
+        $this->postJson('/api/shop/orders', collect($this->orderPayload($product))->except('payment')->all())->assertJsonValidationErrors('payment');
+    }
+
+    public function test_orders_can_be_accepted_from_telegram_by_linked_accounts_only(): void
+    {
+        config(['services.telegram.token' => '123:abc']);
+        Http::preventStrayRequests();
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['username' => 'muoy_test_bot']])]);
+        $sent = fn (string $method) => Http::recorded(fn ($r) => str_ends_with($r->url(), "/{$method}"))->map(fn ($pair) => $pair[0]->data())->values();
+        $secret = ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramBot::class)->secret()];
+        $write = fn (string $chat, string $text) => $this->postJson('/api/telegram', ['message' => ['chat' => ['id' => $chat, 'type' => 'private'], 'text' => $text]], $secret)->assertOk();
+        $tap = fn (string $from, string $data) => $this->postJson('/api/telegram', ['callback_query' => ['id' => '9', 'from' => ['id' => $from], 'data' => $data, 'message' => ['message_id' => 5, 'chat' => ['id' => $from]]]], $secret)->assertOk();
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => []]);
+
+        // Linking: the code works once, and only over https.
+        $this->actingAs($staff)->postJson('/api/account/telegram')->assertUnprocessable();
+        $url = $this->postJson('https://localhost/api/account/telegram')->assertOk()->json('url');
+        $this->assertStringStartsWith('https://t.me/muoy_test_bot?start=', $url);
+        $this->assertSame('https://localhost/api/telegram', $sent('setWebhook')[0]['url']);
+        $code = Str::after($url, 'start=');
+        $write('77', "/start {$code}");
+        $write('88', "/start {$code}");
+        $this->assertSame('77', $staff->refresh()->telegram_chat_id);
+        $this->assertSame(1, User::whereNotNull('telegram_chat_id')->count());
+        $this->getJson('/api/me')->assertJsonPath('user.telegram', true)->assertJsonMissingPath('user.telegram_chat_id');
+
+        // A new order goes to the linked account, and nothing is sold yet.
+        $product = $this->product();
+        $this->postJson('/api/shop/orders', $this->orderPayload($product))->assertCreated();
+        $order = Order::first();
+        $message = $sent('sendMessage')->last();
+        $this->assertSame('77', $message['chat_id']);
+        $this->assertStringContainsString($order->order_no, $message['text']);
+        $this->assertSame(0, Sale::count());
+
+        // Without the secret, or from an account that is not linked, nothing happens.
+        $this->postJson('/api/telegram', ['callback_query' => ['id' => '9', 'from' => ['id' => '77'], 'data' => "do-aba:{$order->id}"]])->assertNotFound();
+        $tap('88', "do-aba:{$order->id}");
+        // The first tap only asks.
+        $tap('77', "aba:{$order->id}");
+        $this->assertSame(0, Sale::count());
+        $this->assertStringContainsString("do-aba:{$order->id}", json_encode($sent('editMessageText')->last()));
+
+        $tap('77', "do-aba:{$order->id}");
+        $tap('77', "do-aba:{$order->id}");
+        $sale = Sale::sole();
+        $this->assertSame(['aba', 'paid', $staff->id], [$sale->payment_method, $sale->status, $sale->user_id]);
+        $this->assertStringContainsString($sale->invoice_no, $sent('editMessageText')->last()['text']);
+        $this->assertSame(8, $product->refresh()->stock);
+
+        // Cancelling sells nothing. A switched-off account can no longer do it.
+        $this->postJson('/api/shop/orders', $this->orderPayload($product))->assertCreated();
+        $second = Order::latest('id')->first();
+        $staff->update(['is_active' => false]);
+        $tap('77', "do-cancel:{$second->id}");
+        $this->assertSame('new', $second->refresh()->status);
+        $staff->update(['is_active' => true]);
+        $tap('77', "do-cancel:{$second->id}");
+        $this->assertSame('cancelled', $second->refresh()->status);
+        $this->assertSame(1, Sale::count());
+    }
+
+    public function test_an_order_is_saved_when_telegram_is_down(): void
+    {
+        config(['services.telegram.token' => '123:abc']);
+        Http::fake(['api.telegram.org/*' => Http::response('', 502)]);
+        User::factory()->create()->forceFill(['telegram_chat_id' => '77'])->save();
+
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product()))->assertCreated();
+        $this->assertSame(1, Order::count());
     }
 
     public function test_settings_reject_unsafe_links(): void

@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Support\Numbering;
+use App\Support\TelegramBot;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,15 +31,16 @@ class OrderController extends Controller
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, TelegramBot $bot): JsonResponse
     {
+        $settings = Setting::values();
         $data = $request->validate([
             'request_key' => 'required|uuid',
             'name' => 'required|string|max:100',
             'phone' => ['required', 'string', 'regex:/^\+?\d[\d \-]{7,18}$/'],
             'area' => ['required', Rule::in(Order::AREAS)],
             'address' => 'required|string|max:255',
-            'payment' => ['required', Rule::in(Order::PAYMENTS)],
+            'payment' => [Rule::requiredIf($settings['pay_on_website'] === '1'), Rule::in(Order::PAYMENTS)],
             'note' => 'nullable|string|max:255',
             'subtotal' => 'required|numeric', // what the customer saw
             'items' => 'required|array|min:1|max:'.self::MAX_LINES,
@@ -60,7 +62,10 @@ class OrderController extends Controller
             throw ValidationException::withMessages(['items' => 'តម្លៃទំនិញទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
         }
 
-        $fee = Setting::values()["delivery_{$data['area']}"];
+        if ($settings['pay_on_website'] !== '1') {
+            $data['payment'] = 'telegram';
+        }
+        $fee = $settings["delivery_{$data['area']}"];
         $fee = $fee === '' ? null : (float) $fee;
 
         try {
@@ -79,8 +84,9 @@ class OrderController extends Controller
             });
         } catch (UniqueConstraintViolationException) {
             // Two taps at the same moment: both get the one order.
-            $order = Order::query()->where('request_key', $data['request_key'])->firstOrFail();
+            return response()->json(Order::query()->where('request_key', $data['request_key'])->firstOrFail()->toPublicArray());
         }
+        $bot->announce($order);
 
         return response()->json($order->toPublicArray(), 201);
     }

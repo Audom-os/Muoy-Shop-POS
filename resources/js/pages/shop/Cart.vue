@@ -7,9 +7,10 @@ import Icon from '../../components/Icon.vue';
 import PaymentChoice from '../../components/PaymentChoice.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, khr, usd } from '../../format';
-import { paywayMethods } from '../../payway';
+import { payOnWebsite, paywayMethods } from '../../payway';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
 import { shop, toastError } from '../../store';
+import { telegramOrder } from '../../telegram';
 
 const router = useRouter();
 const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: paywayMethods.value[0] ?? 'transfer', note: '' });
@@ -40,13 +41,16 @@ async function order() {
     problem.value = '';
     try {
         const done = await api.post('shop/orders', {
-            ...form, request_key: key, subtotal: subtotal.value,
+            ...form, payment: payOnWebsite.value ? form.payment : undefined, request_key: key, subtotal: subtotal.value,
             items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity })),
         });
         key = newKey();
         try { sessionStorage.setItem('muoy-order', JSON.stringify(done)); } catch { /* shown from the history state below */ }
         await router.replace({ name: 'order-done', state: { order: JSON.stringify(done) } });
         cart.items = [];
+        // The order is saved, so coming back shows it. Same tab: phones block new ones after waiting for the server.
+        const chat = done.payment === 'telegram' && telegramOrder(done);
+        if (chat) location.href = chat;
     } catch (e) {
         errors.value = e.errors ?? {};
         problem.value = e.message;
@@ -100,7 +104,7 @@ async function order() {
                     </div>
                 </fieldset>
                 <FormField v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
-                <PaymentChoice v-model="form.payment" />
+                <PaymentChoice v-if="payOnWebsite" v-model="form.payment" />
                 <FormField v-slot="{ id }" label="កំណត់ចំណាំ (មិនចាំបាច់)" :error="errors.note"><input :id="id" v-model="form.note" class="field" maxlength="255"></FormField>
 
                 <dl class="num space-y-1 border-t border-line pt-4">
@@ -112,7 +116,8 @@ async function order() {
 
                 <p v-if="problem" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ problem }}</p>
                 <p v-else-if="blocked" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad">មានទំនិញអស់ស្តុកក្នុងកន្ត្រក។ សូមដកវាចេញសិន។</p>
-                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked">{{ busy ? 'កំពុងផ្ញើ…' : 'បញ្ជាទិញ' }}</button>
+                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked"><Icon v-if="!payOnWebsite" name="send" />{{ busy ? 'កំពុងផ្ញើ…' : payOnWebsite ? 'បញ្ជាទិញ' : 'បញ្ជាទិញតាម Telegram' }}</button>
+                <p v-if="!payOnWebsite" class="text-[15px]">Telegram នឹងបើក ដោយមានការបញ្ជាទិញសរសេរឱ្យស្រាប់។ ចុច <b>Send</b> ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</p>
                 <p class="text-sm text-soft">ពេលបញ្ជាទិញ អ្នកយល់ព្រមតាម <RouterLink :to="{ name: 'returns' }" class="link">គោលការណ៍ប្ដូរ និងសងប្រាក់</RouterLink> និង <RouterLink :to="{ name: 'privacy' }" class="link">ឯកជនភាព</RouterLink>។</p>
             </form>
         </div>

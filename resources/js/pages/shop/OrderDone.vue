@@ -5,6 +5,7 @@ import Icon from '../../components/Icon.vue';
 import { AREAS, isPayway, ORDER_PAYMENTS, usd } from '../../format';
 import { PAYWAY } from '../../payway';
 import { shop, toast } from '../../store';
+import { telegramOrder } from '../../telegram';
 
 function last() {
     try {
@@ -53,19 +54,8 @@ async function copyAmount() {
     }
 }
 
-// Opens Telegram with the order already typed, so the shop can answer there.
-const telegram = computed(() => {
-    const url = shop.settings.telegram;
-    if (!url || !order.value) return null;
-    const o = order.value;
-    const text = [
-        `សួស្ដី! ខ្ញុំបានបញ្ជាទិញ ${o.order_no}`,
-        ...o.items.map((i) => `• ${i.product_name} × ${i.quantity} = ${usd(i.line_total)}`),
-        `សរុប ${usd(o.total)} · ${ORDER_PAYMENTS[o.payment][0]}`,
-        `${o.name} · ${o.phone}`,
-    ].join('\n');
-    return `${url}${url.includes('?') ? '&' : '?'}text=${encodeURIComponent(text)}`;
-});
+const telegram = computed(() => telegramOrder(order.value));
+const inChat = computed(() => progress.value === 'new' && order.value.payment === 'telegram');
 </script>
 
 <template>
@@ -78,16 +68,22 @@ const telegram = computed(() => {
             <header class="flex items-center gap-4" aria-live="polite">
                 <span class="flex size-12 shrink-0 items-center justify-center rounded-full" :class="looks[progress][1]"><Icon :name="looks[progress][0]" class="size-7" /></span>
                 <div class="min-w-0">
-                    <h1 class="text-2xl">{{ looks[progress][2] }}</h1>
+                    <h1 class="text-2xl">{{ inChat && telegram ? 'នៅសល់មួយជំហានទៀត' : looks[progress][2] }}</h1>
                     <p class="text-[15px] text-soft"><b class="num text-ink">{{ order.order_no }}</b> ·
                         <template v-if="progress === 'cancelled'">សូមទាក់ទងហាង បើអ្នកមានសំណួរ ឬបានបង់ប្រាក់រួច។</template>
                         <template v-else-if="progress === 'paid'">ហាងកំពុងរៀបចំទំនិញជូនអ្នក។</template>
                         <template v-else-if="progress === 'confirmed'">បង់ប្រាក់ពេលទទួលទំនិញ។</template>
                         <template v-else-if="payway">នៅសល់តែបង់ប្រាក់។</template>
+                        <template v-else-if="inChat && telegram">សូមផ្ញើសារក្នុង Telegram ដើម្បីបង់ប្រាក់ជាមួយហាង។</template>
                         <template v-else>ហាងនឹងទាក់ទងទៅលេខ <span class="num">{{ order.phone }}</span>{{ order.payment === 'transfer' ? ' និងផ្ញើ QR បង់ប្រាក់' : '' }}។</template>
                     </p>
                 </div>
             </header>
+
+            <section v-if="inChat && telegram" class="panel mt-6 p-5 sm:p-6">
+                <a :href="telegram" class="btn btn-dark flex min-h-13 w-full text-lg"><Icon name="send" />ផ្ញើតាម Telegram</a>
+                <p class="mt-3 text-[15px] text-soft">បានផ្ញើរួចហើយ? មិនបាច់ចុចម្ដងទៀតទេ។ ទំព័រនេះនឹងប្រាប់អ្នក ពេលហាងទទួលការបញ្ជាទិញ។</p>
+            </section>
 
             <div class="mt-6 grid items-start gap-5" :class="payway && 'lg:grid-cols-[1.15fr_1fr] lg:gap-8'">
                 <section v-if="payway" class="panel p-5 sm:p-6">
@@ -121,7 +117,7 @@ const telegram = computed(() => {
                         <div><dt class="text-sm text-soft">ដឹកទៅ {{ AREAS[order.area] }}</dt><dd class="wrap-break-word">{{ order.address }}</dd></div>
                         <div v-if="!payway"><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ ORDER_PAYMENTS[order.payment][0] }}</dd></div>
                     </dl>
-                    <a v-if="telegram && !payway" :href="telegram" target="_blank" rel="noopener" class="btn mt-5 w-full" :class="progress === 'new' ? 'btn-dark' : 'btn-line'"><Icon name="send" />ទាក់ទងហាងតាម Telegram</a>
+                    <a v-if="telegram && !payway && !inChat" :href="telegram" target="_blank" rel="noopener" class="btn mt-5 w-full" :class="progress === 'new' ? 'btn-dark' : 'btn-line'"><Icon name="send" />ទាក់ទងហាងតាម Telegram</a>
                 </section>
             </div>
             <p class="mt-6 text-center"><RouterLink :to="{ name: 'shop' }" class="link">ទិញបន្តទៀត</RouterLink></p>

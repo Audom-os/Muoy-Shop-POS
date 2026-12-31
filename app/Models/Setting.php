@@ -16,6 +16,8 @@ class Setting extends Model
         'facebook' => 'https://facebook.com/muoyshop',
         'tiktok' => 'https://www.tiktok.com/@muoy_shop',
         'exchange_rate' => '4100',
+        // Empty: customers order, then pay the shop in Telegram. 1: they choose how to pay in the cart.
+        'pay_on_website' => '',
         // Where website customers pay. They type the amount themselves; empty turns it off.
         'payway_link' => 'https://link.payway.com.kh/2l614445b',
         'payway_methods' => 'abapay_khqr', // only what ABA approved: these logos are shown to customers
