@@ -11,15 +11,6 @@ class Order extends Model
 {
     public const AREAS = ['siem_reap', 'province'];
 
-    /** Ways to pay on ABA PayWay, by PayWay's own names. */
-    public const PAYWAY = ['abapay_khqr', 'cards', 'alipay', 'wechat'];
-
-    /**
-     * How the customer wants to pay. telegram: agreed with the shop in the chat. transfer: the shop sends a QR.
-     * payway: orders from before the ways were split.
-     */
-    public const PAYMENTS = [...self::PAYWAY, 'payway', 'telegram', 'transfer', 'cod'];
-
     protected $guarded = ['id'];
 
     protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id'];

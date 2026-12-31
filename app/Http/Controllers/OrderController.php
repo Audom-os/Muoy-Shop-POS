@@ -46,7 +46,6 @@ class OrderController extends Controller
             'latitude' => 'nullable|required_if:delivery,grab|required_with:longitude|numeric|between:9,15', // Cambodia
             'longitude' => 'nullable|required_with:latitude|numeric|between:102,108',
             'delivery_fee' => 'nullable|numeric', // what the customer saw
-            'payment' => [Rule::requiredIf($settings['pay_on_website'] === '1'), Rule::in(Order::PAYMENTS)],
             'note' => 'nullable|string|max:255',
             'subtotal' => 'required|numeric', // what the customer saw
             'items' => 'required|array|min:1|max:'.self::MAX_LINES,
@@ -70,16 +69,14 @@ class OrderController extends Controller
             throw ValidationException::withMessages(['items' => 'តម្លៃទំនិញទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
         }
 
-        if ($settings['pay_on_website'] !== '1') {
-            $data['payment'] = 'telegram';
-        }
         $delivery = $this->delivery($data, $settings);
 
         try {
             $order = DB::transaction(function () use ($data, $lines, $subtotal, $delivery) {
                 $order = Order::create([
                     'order_no' => Numbering::next('ORD', 'orders', 'order_no'),
-                    ...collect($data)->only(['request_key', 'name', 'area', 'payment', 'note']),
+                    ...collect($data)->only(['request_key', 'name', 'area', 'note']),
+                    'payment' => 'telegram', // agreed with the shop in the chat
                     ...$delivery,
                     'address' => $data['address'] ?? 'ទីតាំងលើផែនទី',
                     'phone' => preg_replace('/[ \-]/', '', $data['phone']),

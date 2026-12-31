@@ -6,18 +6,16 @@ import FormField from '../../components/FormField.vue';
 import GrabFee from '../../components/GrabFee.vue';
 import Icon from '../../components/Icon.vue';
 import MapField from '../../components/MapField.vue';
-import PaymentChoice from '../../components/PaymentChoice.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, khr, usd } from '../../format';
 import { grabQuote, shopPlace } from '../../grab';
 import { onLive } from '../../live';
-import { payOnWebsite, paywayMethods } from '../../payway';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
 import { loadShop, shop, toastError } from '../../store';
 import { telegramOrder } from '../../telegram';
 
 const router = useRouter();
-const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: paywayMethods.value[0] ?? 'transfer', note: '' });
+const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', note: '' });
 const errors = ref({});
 const problem = ref('');
 const busy = ref(false);
@@ -63,7 +61,7 @@ async function order() {
     problem.value = '';
     try {
         const done = await api.post('shop/orders', {
-            ...form, payment: payOnWebsite.value ? form.payment : undefined, request_key: key, subtotal: subtotal.value,
+            ...form, request_key: key, subtotal: subtotal.value,
             ...(inTown.value && place.value ? { latitude: place.value.lat, longitude: place.value.lng } : {}),
             ...(inTown.value && grab.value ? { delivery: 'grab', delivery_fee: fee.value } : {}),
             items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity })),
@@ -147,7 +145,6 @@ async function order() {
                     <FormField v-slot="{ id }" label="ផ្ទះលេខ ឬចំណុចសម្គាល់ (មិនចាំបាច់)" :error="errors.address"><input :id="id" v-model="form.address" class="field" maxlength="255" placeholder="ឧ. ផ្ទះលេខ 25 ជិតផ្សារ"></FormField>
                 </template>
                 <FormField v-else v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
-                <PaymentChoice v-if="payOnWebsite" v-model="form.payment" />
                 <FormField v-slot="{ id }" label="កំណត់ចំណាំ (មិនចាំបាច់)" :error="errors.note"><input :id="id" v-model="form.note" class="field" maxlength="255"></FormField>
 
                 <dl class="num space-y-1 border-t border-line pt-4">
@@ -159,8 +156,8 @@ async function order() {
 
                 <p v-if="problem" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ problem }}</p>
                 <p v-else-if="blocked" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad">មានទំនិញអស់ស្តុកក្នុងកន្ត្រក។ សូមដកវាចេញសិន។</p>
-                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked || quote?.tooFar"><Icon v-if="!payOnWebsite" name="send" />{{ busy ? 'កំពុងផ្ញើ…' : payOnWebsite ? 'បញ្ជាទិញ' : 'បញ្ជាទិញតាម Telegram' }}</button>
-                <p v-if="!payOnWebsite" class="text-[15px]">Telegram នឹងបើក ដោយមានការបញ្ជាទិញសរសេរឱ្យស្រាប់។ ចុច <b>Send</b> ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</p>
+                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || blocked || quote?.tooFar"><Icon name="send" />{{ busy ? 'កំពុងផ្ញើ…' : 'បញ្ជាទិញតាម Telegram' }}</button>
+                <p class="text-[15px]">Telegram នឹងបើក ដោយមានការបញ្ជាទិញសរសេរឱ្យស្រាប់។ ចុច <b>Send</b> ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</p>
                 <p class="text-sm text-soft">ពេលបញ្ជាទិញ អ្នកយល់ព្រមតាម <RouterLink :to="{ name: 'returns' }" class="link">គោលការណ៍ប្ដូរ និងសងប្រាក់</RouterLink> និង <RouterLink :to="{ name: 'privacy' }" class="link">ឯកជនភាព</RouterLink>។</p>
             </form>
         </div>

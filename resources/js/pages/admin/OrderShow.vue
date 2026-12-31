@@ -7,7 +7,7 @@ import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { dateTime, deliveryText, isPayway, khr, mapUrl, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
+import { dateTime, deliveryText, khr, mapUrl, orderPayment, PAYMENTS, usd } from '../../format';
 import { onLive } from '../../live';
 import { checkOrders } from '../../newOrders';
 import { shop, toast, toastError } from '../../store';
@@ -22,11 +22,9 @@ const busy = ref(false);
 const fee = ref(''); // only asked when the website could not tell it
 const methods = { ...PAYMENTS, cod: 'បង់ពេលទទួលទំនិញ' };
 const groups = [['ប្រាក់ចូលហើយតាម', ['aba', 'cash']], ['ឬមិនទាន់បង់', ['cod']]];
-// What the customer's choice means at the till. Without a clear choice, whoever takes the order picks.
-const expected = computed(() => (order.value.payment === 'cod' ? 'cod' : isPayway(order.value.payment) ? 'aba' : ''));
 const due = computed(() => Math.round((order.value.total + Number(fee.value || 0)) * 100) / 100);
 
-api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; method.value = expected.value; }).catch((e) => { error.value = e.message; });
+api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; }).catch((e) => { error.value = e.message; });
 // Somebody else, or the Telegram bot, may settle it meanwhile. An open window is left alone.
 onLive('admin', async () => {
     const now = order.value && await api.get(`admin/orders/${order.value.id}`).catch(() => null);
@@ -97,7 +95,7 @@ async function act(action, data, done) {
             <dl class="mt-5 grid gap-4 rounded-lg bg-mist p-4 sm:grid-cols-2">
                 <div><dt class="text-sm text-soft">អតិថិជន</dt><dd class="font-medium wrap-break-word">{{ order.name }}</dd><dd><a :href="`tel:${order.phone}`" class="link num">{{ order.phone }}</a></dd></div>
                 <div><dt class="text-sm text-soft">ដឹកទៅ {{ deliveryText(order) }}</dt><dd class="wrap-break-word">{{ order.address }}</dd><dd v-if="mapUrl(order)"><a :href="mapUrl(order)" target="_blank" rel="noopener" class="link">បើកផែនទី</a></dd></div>
-                <div><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ ORDER_PAYMENTS[order.payment][0] }}</dd></div>
+                <div><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ orderPayment(order) }}</dd></div>
                 <div v-if="order.note"><dt class="text-sm text-soft">កំណត់ចំណាំ</dt><dd class="wrap-break-word">{{ order.note }}</dd></div>
             </dl>
 
@@ -128,7 +126,7 @@ async function act(action, data, done) {
 
                 <div class="num rounded-lg bg-mist px-4 py-3">
                     <p class="flex items-baseline justify-between gap-3"><span>ត្រូវទទួល</span><b class="text-3xl leading-tight">{{ usd(due) }}</b></p>
-                    <p class="mt-1 text-[15px] text-soft">{{ order.name }} <template v-if="order.payment === 'telegram'">បង់ប្រាក់ជាមួយហាងតាម Telegram</template><template v-else>ជ្រើសបង់តាម <b class="text-ink">{{ ORDER_PAYMENTS[order.payment][0] }}</b></template></p>
+                    <p class="mt-1 text-[15px] text-soft">{{ order.name }}</p>
                 </div>
 
                 <FormField v-if="order.delivery_fee === null" v-slot="{ id }" label="ថ្លៃដឹក ($)" hint="ទុកទទេ បើភ្ញៀវបង់ឱ្យអ្នកដឹកផ្ទាល់"><input :id="id" v-model="fee" type="number" min="0" max="1000" step="0.01" inputmode="decimal" class="field num"></FormField>
@@ -142,8 +140,6 @@ async function act(action, data, done) {
                     </div>
                 </fieldset>
 
-                <p v-if="method && expected && method !== expected" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ភ្ញៀវជ្រើស {{ ORDER_PAYMENTS[order.payment][0] }} តែអ្នកជ្រើស {{ methods[method] }}។ សូមពិនិត្យម្ដងទៀត។</p>
-                <p v-else-if="method === 'aba' && isPayway(order.payment)" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">បើក app ធនាគារ ហើយពិនិត្យថា <b class="num">{{ usd(due) }}</b> ចូលពិតមែន។ ភ្ញៀវវាយចំនួនដោយខ្លួនឯង។</p>
                 <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || !method">{{ busy ? 'កំពុងរក្សាទុក…' : !method ? 'ជ្រើសវិធីបង់ប្រាក់សិន' : method === 'cod' ? 'បញ្ជាក់ — មិនទាន់បង់' : `បានទទួល ${usd(due)} ហើយ` }}</button>
                 <p class="text-center text-sm text-soft">វិក្កយបត្រនឹងចេញ ហើយស្តុកនឹងកាត់ភ្លាម</p>
             </form>

@@ -65,7 +65,7 @@ class TelegramBot
     /** Sends the customer the shop's KHQR card with the amount in it, as the shop's own account. */
     public function askToPay(Order $order): void
     {
-        if (! $this->enabled() || $order->payment === 'cod' || ! $khqr = Khqr::forOrder($order)) {
+        if (! $this->enabled() || ! $khqr = Khqr::forOrder($order)) {
             return;
         }
 

@@ -4,7 +4,6 @@ import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import MapField from '../../components/MapField.vue';
 import TelegramLink from '../../components/TelegramLink.vue';
-import { PAYWAY } from '../../payway';
 import { auth, isOwner, loadShop, may, shop, toast, toastError } from '../../store';
 
 const form = reactive({});
@@ -18,11 +17,6 @@ const place = computed({
     set: ({ lat, lng }) => { form.shop_lat = lat; form.shop_lng = lng; },
 });
 const moved = computed(() => String(form.shop_lat) !== String(shop.settings.shop_lat) || String(form.shop_lng) !== String(shop.settings.shop_lng));
-// Kept as one text, "abapay_khqr,cards".
-const methods = computed({
-    get: () => (form.payway_methods ?? '').split(',').filter(Boolean),
-    set: (list) => { form.payway_methods = list.join(','); },
-});
 
 loadShop().then(() => { Object.assign(form, shop.settings); ready.value = true; }).catch(toastError);
 
@@ -98,18 +92,6 @@ async function saveAccount() {
                             <input v-model="form.khqr_currency" type="radio" name="khqr_currency" :value="code" class="sr-only">{{ text }}
                         </label>
                     </div>
-                </fieldset>
-                <label v-if="isOwner" class="mt-4 flex gap-3">
-                    <input v-model="form.pay_on_website" type="checkbox" true-value="1" false-value="" class="mt-1.5 size-4 shrink-0 accent-ink">
-                    <span>ឱ្យភ្ញៀវជ្រើសវិធីបង់ប្រាក់លើ Website<span class="block text-sm text-soft">បើបិទ ភ្ញៀវផ្ញើការបញ្ជាទិញតាម Telegram ហើយបង់ប្រាក់ជាមួយហាងនៅទីនោះ។</span></span>
-                </label>
-                <FormField v-if="isOwner && form.pay_on_website" v-slot="{ id }" class="mt-4" label="តំណ ABA PayWay" hint="ភ្ញៀវបង់ប្រាក់តាមតំណនេះ។ ទុកទទេ ដើម្បីបិទ។" :error="errors.payway_link"><input :id="id" v-model="form.payway_link" class="field" placeholder="https://link.payway.com.kh/…"></FormField>
-                <fieldset v-if="isOwner && form.pay_on_website && form.payway_link" class="mt-4">
-                    <legend class="label">វិធីបង់ប្រាក់ដែល ABA បានអនុម័តឱ្យហាង</legend>
-                    <div class="grid gap-x-4 sm:grid-cols-2">
-                        <label v-for="(m, key) in PAYWAY" :key="key" class="flex min-h-11 items-center gap-3 text-[15px]"><input v-model="methods" type="checkbox" :value="key" class="size-4 accent-ink">{{ m.title }}</label>
-                    </div>
-                    <p class="text-sm text-soft">Logo ដែលបានជ្រើសនឹងបង្ហាញក្នុងកន្ត្រក និងខាងក្រោម Website។</p>
                 </fieldset>
                 <button class="btn btn-dark mt-5" :disabled="busy === 'shop'">រក្សាទុកព័ត៌មានហាង</button>
             </template>

@@ -640,7 +640,7 @@ class ShopTest extends TestCase
     {
         return $extra + [
             'request_key' => (string) Str::uuid(), 'name' => 'សុខា', 'phone' => '012 345 678', 'area' => 'siem_reap',
-            'address' => 'ភូមិវត្តបូព៌', 'payment' => 'transfer', 'subtotal' => $qty * $product->sellingPrice(),
+            'address' => 'ភូមិវត្តបូព៌', 'subtotal' => $qty * $product->sellingPrice(),
             'items' => [['product_id' => $product->id, 'quantity' => $qty]],
         ];
     }
@@ -726,7 +726,7 @@ class ShopTest extends TestCase
     public function test_cash_on_delivery_order_is_an_unpaid_sale_and_a_cancelled_order_is_none(): void
     {
         $product = $this->product();
-        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['payment' => 'cod', 'area' => 'province']))
+        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['area' => 'province']))
             ->assertCreated()->assertJsonPath('delivery_fee', null)->assertJsonPath('total', 20);
         $this->postJson('/api/shop/orders', $this->orderPayload($product))->assertCreated();
         [$first, $second] = Order::orderBy('id')->get()->all();
@@ -760,26 +760,12 @@ class ShopTest extends TestCase
         $this->getJson('/api/shop/cart?ids=1;2')->assertUnprocessable();
     }
 
-    public function test_only_an_owner_changes_where_customers_pay(): void
+    public function test_customers_pay_the_shop_in_telegram_only(): void
     {
-        $product = $this->product();
-        $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4100];
-        // Until an owner switches it on, customers pay the shop in Telegram whatever the browser says.
-        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['payment' => 'abapay_khqr']))->assertCreated()->assertJsonPath('payment', 'telegram');
-
-        $before = Setting::values()['payway_link'];
-        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['settings']]));
-        $this->putJson('/api/admin/settings', $form + ['pay_on_website' => '1', 'payway_link' => 'https://link.payway.com.kh/other', 'payway_methods' => 'cards'])->assertOk()->assertJsonPath('pay_on_website', '')
-            ->assertJsonPath('payway_link', $before)->assertJsonPath('payway_methods', 'abapay_khqr');
-
-        $this->actingAs(User::factory()->create(['role' => 'owner']));
-        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://example.com/pay'])->assertJsonValidationErrors('payway_link');
-        $this->putJson('/api/admin/settings', $form + ['payway_methods' => 'cards,bitcoin'])->assertJsonValidationErrors('payway_methods');
-        $this->putJson('/api/admin/settings', $form + ['payway_methods' => 'abapay_khqr,cards'])->assertOk()->assertJsonPath('payway_methods', 'abapay_khqr,cards');
-        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/new1'])->assertOk()->assertJsonPath('payway_link', 'https://link.payway.com.kh/new1');
-        $this->putJson('/api/admin/settings', $form + ['pay_on_website' => '1'])->assertOk()->assertJsonPath('pay_on_website', '1');
-        $this->postJson('/api/shop/orders', $this->orderPayload($product, ['payment' => 'abapay_khqr']))->assertCreated()->assertJsonPath('payment', 'abapay_khqr');
-        $this->postJson('/api/shop/orders', collect($this->orderPayload($product))->except('payment')->all())->assertJsonValidationErrors('payment');
+        // A page left open since before the choice was taken away still sends one.
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(), ['payment' => 'cards']))->assertCreated()->assertJsonPath('payment', 'telegram');
+        Setting::create(['key' => 'payway_link', 'value' => 'https://example.com/pay']);
+        $this->getJson('/api/shop')->assertOk()->assertDontSee('payway')->assertDontSee('pay_on_website');
     }
 
     public function test_orders_can_be_accepted_from_telegram_by_linked_accounts_only(): void
