@@ -1,8 +1,8 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
 import { changeFor, khr, PAYMENTS, riel, usd } from '../format';
-import { cart, promo, total } from '../posCart';
+import { cart, customerDiscount, discount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
@@ -35,6 +35,19 @@ function choose(customer) {
     choosing.value = false;
 }
 
+// A name and phone number typed here that are both a customer's with a discount choose that customer.
+let wait;
+watch(() => [form.name, form.phone], () => {
+    clearTimeout(wait);
+    const [name, phone] = [form.name.trim(), form.phone.trim()];
+    if (!name || phone.replace(/\D/g, '').length < 8) return;
+    wait = setTimeout(async () => {
+        const found = await api.get('admin/customers/match', { name, phone }).catch(() => null);
+        if (found?.customer && !busy.value && !cart.customer && form.name.trim() === name && form.phone.trim() === phone) cart.customer = found.customer;
+    }, 500);
+});
+onBeforeUnmount(() => clearTimeout(wait));
+
 async function pay() {
     busy.value = true;
     error.value = '';
@@ -43,7 +56,7 @@ async function pay() {
     try {
         const sale = await api.post('admin/sales', {
             items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity, free_quantity: promo.value.free.get(i.id) ?? 0, unit_price: i.price })),
-            discount: cart.discount || 0,
+            discount: discount.value,
             ...(cart.customer ? { customer_id: cart.customer.id } : { customer_name: form.name, customer_phone: form.phone }),
             channel: 'shop',
             below_zero: true,
@@ -65,6 +78,7 @@ async function pay() {
         <div :class="code && 'grid items-start gap-5 md:grid-cols-[1fr_20rem]'">
         <form class="space-y-4" @submit.prevent="pay">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
+            <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បានបញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
 
             <div class="grid grid-cols-3 gap-2">
                 <label v-for="[key, text] in modes" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.mode === key ? 'border-ink bg-ink text-white' : 'border-line'">

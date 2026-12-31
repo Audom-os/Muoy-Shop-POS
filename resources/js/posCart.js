@@ -24,7 +24,12 @@ export const promo = computed(() => freePieces(cart.items));
 export const lineTotal = (item, free = promo.value.free) => (cents(item.price) * (item.quantity - (free.get(item.id) ?? 0))) / 100;
 export const count = computed(() => cart.items.reduce((n, i) => n + i.quantity, 0));
 export const subtotal = computed(() => cart.items.reduce((sum, i) => sum + cents(lineTotal(i)), 0) / 100);
-export const total = computed(() => (cents(subtotal.value) - cents(cart.discount)) / 100);
+/** The chosen customer's own discount in %. Items on the promotion are not discounted a second time. */
+const percentOff = (items, customer, free) => Math.round(items.filter((i) => !i.promo).reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) * (customer?.discount ?? 0) / 100) / 100;
+export const customerDiscount = computed(() => percentOff(cart.items, cart.customer, promo.value.free));
+/** Together with what was typed in at the till. */
+export const discount = computed(() => (cents(customerDiscount.value) + cents(cart.discount)) / 100);
+export const total = computed(() => (cents(subtotal.value) - cents(discount.value)) / 100);
 
 /** Carts put aside while their customers fetch something more. Kept by this browser, so a refresh does not lose them. */
 const STORE = 'muoy-pos-drafts';
@@ -46,7 +51,7 @@ function keep(list) {
 
 export function draftTotal(draft) {
     const { free } = freePieces(draft.items);
-    return (draft.items.reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) - cents(draft.discount)) / 100;
+    return (draft.items.reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) - cents(percentOff(draft.items, draft.customer, free)) - cents(draft.discount)) / 100;
 }
 
 export function holdCart() {

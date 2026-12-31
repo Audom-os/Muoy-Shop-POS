@@ -598,6 +598,13 @@ class ShopTest extends TestCase
         $this->assertSame([[], ['/uploads/products/white.jpg'], []], $made->pluck('images')->all());
         $this->getJson('/api/shop/products')->assertJsonCount(1, 'data');
 
+        // A colour may have prices of its own; left empty, they are those of the first colour.
+        $make(['colours' => [['variant' => 'ស', 'sale_price' => 6]], 'sku' => null])->assertJsonValidationErrors('colours.0.sale_price');
+        $priced = $make(['name' => 'ក្រវិលការ៉េ', 'sku' => null, 'sale_price' => 5, 'colours' => [['variant' => 'ស', 'cost' => 3, 'price' => 9], ['variant' => 'ខ្មៅ', 'price' => null, 'sale_price' => 4], ['variant' => 'ខៀវ']]])->assertCreated()->json('id');
+        $this->assertSame([[2.0, 6.0, 5.0], [3.0, 9.0, null], [2.0, 6.0, 4.0], [2.0, 6.0, 5.0]],
+            Product::find($priced)->colours()->get()->map(fn ($p) => [$p->cost, $p->price, $p->sale_price])->all());
+        Product::find($priced)->colours()->get()->each->delete();
+
         // Two more, later.
         $make(['colour_of' => $id, 'variant' => 'ខៀវ', 'sku' => null, 'colours' => [['variant' => 'ក្រហម']]])->assertCreated();
         $this->assertCount(5, Product::find($id)->colours()->get());
@@ -721,6 +728,9 @@ class ShopTest extends TestCase
         // Both must be right.
         $this->assertSame(['percent' => 0], $ask('Chan', '098700100'));
         $this->assertSame(['percent' => 0], $ask('Chan Dara', '098700101'));
+        $this->assertSame(['percent' => 0], $ask('Chan Dara', '+98 700 100')); // another country
+        $match = fn (string $phone) => $this->getJson('/api/admin/customers/match?name=Chan+Dara&phone='.$phone)->assertOk()->json('customer.id');
+        $this->assertSame([$id, null], [$match('098700100'), $match('098700101')]);
 
         // 15% off the goods, not off the delivery.
         $who = ['name' => 'Chan Dara', 'phone' => '098 700 100', 'area' => 'province', 'delivery' => 'jt', 'delivery_fee' => 2];

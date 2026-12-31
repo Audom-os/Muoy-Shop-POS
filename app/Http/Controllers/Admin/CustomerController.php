@@ -27,6 +27,14 @@ class CustomerController extends Controller
         );
     }
 
+    /** The customer with a discount who has exactly this name and phone number, or nothing. */
+    public function match(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:150', 'phone' => 'required|string|max:30']);
+
+        return response()->json(['customer' => Customer::withDiscount($data['name'], $data['phone'])]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         return response()->json(Customer::create($this->validated($request)), 201);

@@ -48,6 +48,7 @@ Route::prefix('api')->group(function () {
         Route::prefix('admin')->group(function () {
             // Every account: what is needed to sell
             Route::get('products', [ProductController::class, 'index']);
+            Route::get('customers/match', [CustomerController::class, 'match']);
             Route::apiResource('customers', CustomerController::class)->only('index', 'store');
             Route::post('sales/{sale}/pay', [SaleController::class, 'pay']);
             Route::apiResource('sales', SaleController::class)->only('index', 'show', 'store');

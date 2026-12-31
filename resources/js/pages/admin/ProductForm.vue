@@ -24,7 +24,7 @@ const colours = ref([]);
 // More colours, saved together with this new product.
 const more = reactive([]);
 let made = 0;
-const addColour = () => more.push({ key: ++made, variant: '', sku: '', stock: 0, images: [] });
+const addColour = () => more.push({ key: ++made, variant: '', sku: '', cost: '', price: '', sale_price: '', stock: 0, images: [] });
 const busy = ref(false);
 const uploading = ref(0);
 const dialog = ref(null); // 'stock' | 'delete'
@@ -51,13 +51,16 @@ const profit = computed(() => {
     return !may('cost') || price === '' || form.cost === '' ? null : Number(price) - Number(form.cost);
 });
 
+const blank = (value) => (value === '' ? null : value);
+const same = (value) => (value === '' || value === null ? '' : String(value)); // shown where a colour has no price of its own
+
 async function save() {
     busy.value = true;
     errors.value = {};
     const data = { ...form, sku: form.sku || null, sale_price: form.sale_price === '' ? null : form.sale_price };
     try {
         if (id) await api.put(`admin/products/${id}`, data);
-        else await api.post('admin/products', { ...data, colour_of: colourOf || null, colours: more.map(({ key, ...colour }) => ({ ...colour, sku: colour.sku || null })) });
+        else await api.post('admin/products', { ...data, colour_of: colourOf || null, colours: more.map(({ key, ...colour }) => ({ ...colour, sku: colour.sku || null, cost: blank(colour.cost), price: blank(colour.price), sale_price: blank(colour.sale_price) })) });
         toast(more.length ? `បានរក្សាទុក ${more.length + 1} ពណ៌` : 'បានរក្សាទុកទំនិញ');
         router.push({ name: 'products' });
         loadShop().catch(() => {});
@@ -126,10 +129,15 @@ function stockSaved(product) {
 
             <section v-if="!id" class="panel p-5">
                 <h2 class="text-lg">ពណ៌ផ្សេងទៀតនៃទំនិញនេះ</h2>
-                <p class="mb-3 text-[15px] text-soft">ទំនិញដដែល តែខុសពណ៌។ ឈ្មោះ ប្រភេទ តម្លៃ និងការពិពណ៌នា យកតាមខាងលើ។ ពណ៌នីមួយៗមានស្តុក និងរូបរៀងខ្លួន។</p>
+                <p class="mb-3 text-[15px] text-soft">ទំនិញដដែល តែខុសពណ៌។ ឈ្មោះ ប្រភេទ និងការពិពណ៌នា យកតាមខាងលើ។ ពណ៌នីមួយៗមានតម្លៃ ស្តុក និងរូបរៀងខ្លួន។ ទុកតម្លៃទទេ បើតម្លៃដូចពណ៌ទី 1។</p>
                 <div v-for="(c, i) in more" :key="c.key" class="mb-4 space-y-4 rounded-lg border border-line p-4">
                     <div class="flex items-center justify-between"><h3 class="text-base">ពណ៌ទី {{ i + 2 }}</h3><button type="button" class="icon-btn hover:text-bad" :disabled="uploading > 0" :aria-label="`ដកពណ៌ទី ${i + 2} ចេញ`" @click="more.splice(i, 1)"><Icon name="trash" /></button></div>
                     <FormField v-slot="{ id: f }" label="ពណ៌ / ម៉ូដ" :error="errors[`colours.${i}.variant`]"><input :id="f" v-model="c.variant" class="field" maxlength="100" placeholder="ឧ. ពណ៌ស" required></FormField>
+                    <div class="grid grid-cols-2 gap-4" :class="may('cost') && 'sm:grid-cols-3'">
+                        <FormField v-if="may('cost')" v-slot="{ id: f }" label="ថ្លៃដើម ($)" :error="errors[`colours.${i}.cost`]"><input :id="f" v-model="c.cost" type="number" min="0" step="0.01" class="field num" :placeholder="same(form.cost)"></FormField>
+                        <FormField v-slot="{ id: f }" label="តម្លៃលក់ ($)" :error="errors[`colours.${i}.price`]"><input :id="f" v-model="c.price" type="number" min="0" step="0.01" class="field num" :placeholder="same(form.price)"></FormField>
+                        <FormField v-slot="{ id: f }" label="តម្លៃបញ្ចុះ ($)" :error="errors[`colours.${i}.sale_price`]"><input :id="f" v-model="c.sale_price" type="number" min="0" step="0.01" class="field num" :placeholder="c.price === '' ? same(form.sale_price) : ''"></FormField>
+                    </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <FormField v-if="may('stock')" v-slot="{ id: f }" label="ចំនួនដំបូង" :error="errors[`colours.${i}.stock`]"><input :id="f" v-model="c.stock" type="number" min="0" step="1" class="field num"></FormField>
                         <FormField v-slot="{ id: f }" label="កូដទំនិញ / Barcode" :error="errors[`colours.${i}.sku`]"><input :id="f" v-model="c.sku" class="field" maxlength="50" placeholder="ទុកទទេក៏បាន" @keydown.enter.prevent></FormField>

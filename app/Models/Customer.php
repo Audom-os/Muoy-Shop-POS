@@ -39,12 +39,14 @@ class Customer extends Model
         return mb_strtolower(preg_replace('/[\s\x{200B}-\x{200D}]+/u', '', $name));
     }
 
-    /** 012 345 678, +855 12 345 678 and 12345678 are one number. */
+    /** 012 345 678, +855 12 345 678 and 12345678 are one number. A number with another country's code is only itself. */
     private static function plainPhone(string $phone): string
     {
         $digits = preg_replace('/\D/', '', $phone);
         if (str_starts_with($digits, '855') && strlen($digits) >= 11) {
             $digits = substr($digits, 3);
+        } elseif (preg_match('/^\s*\+\s*[1-9]/', $phone)) {
+            return '+'.$digits;
         }
 
         return ltrim($digits, '0');

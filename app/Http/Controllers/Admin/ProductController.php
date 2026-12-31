@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Support\Photo;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -60,6 +61,14 @@ class ProductController extends Controller
             'colours.*.variant' => ['required', 'string', 'max:100', 'distinct:ignore_case', Rule::notIn([$data['variant']])],
             'colours.*.sku' => ['nullable', 'string', 'max:50', 'distinct:ignore_case', Rule::notIn(array_filter([$data['sku'] ?? null])), Rule::unique('products', 'sku')],
             'colours.*.stock' => 'nullable|integer|between:0,1000000',
+            // Left empty, a colour costs the same as the first one.
+            'colours.*.cost' => $request->user()->allows('cost') ? 'nullable|numeric|between:0,9999999' : 'exclude',
+            'colours.*.price' => 'nullable|numeric|between:0,9999999',
+            'colours.*.sale_price' => ['nullable', 'numeric', 'min:0', function (string $field, mixed $value, Closure $fail) use ($request, $data) {
+                if ((float) $value >= (float) ($request->input(substr($field, 0, -strlen('sale_price')).'price') ?? $data['price'])) {
+                    $fail('តម្លៃបញ្ចុះត្រូវតិចជាងតម្លៃលក់');
+                }
+            }],
             ...$this->imageRules('colours.*.images'),
         ], [
             'colours.*.variant.required' => 'សូមបំពេញពណ៌',
@@ -77,13 +86,17 @@ class ProductController extends Controller
                 'sku' => $colour['sku'] ?? null,
                 'images' => $colour['images'] ?? [],
                 'stock' => $colour['stock'] ?? 0,
+                'cost' => $colour['cost'] ?? null,
+                'price' => $colour['price'] ?? $data['price'],
+                // The first colour's sale price belongs to the first colour's price.
+                'sale_price' => $colour['sale_price'] ?? (isset($colour['price']) ? null : $data['sale_price'] ?? null),
             ], array_reverse($extra['colours'] ?? []));
 
             foreach ([...$colours, ['stock' => $extra['stock'] ?? 0]] as $row) {
                 $product = new Product($row + $data);
+                $product->cost = $row['cost'] ?? $cost ?? 0;
                 if ($family) {
                     $product->joinGroupOf($family);
-                    $product->cost = $cost;
                 }
                 $product->save();
                 if ($product->sku === null) {

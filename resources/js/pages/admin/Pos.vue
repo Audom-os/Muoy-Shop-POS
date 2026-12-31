@@ -15,8 +15,9 @@ import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
 import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, changeQuantity, clearCart, count, drafts, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
+import { addToCart, cart, changeQuantity, clearCart, count, customerDiscount, drafts, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
+import { PROMO } from '../../promo';
 import { usePage } from '../../usePage';
 
 const waiting = useNewOrders();
@@ -153,6 +154,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                     <button type="button" class="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left hover:bg-mist" :aria-label="`អតិថិជន៖ ${cart.customer?.name ?? 'អតិថិជនទូទៅ'}។ ចុចដើម្បីប្ដូរ`" @click="choosing = true">
                         <Icon name="users" />
                         <span class="min-w-0 flex-1"><span class="block truncate text-[15px]" :class="cart.customer && 'font-medium'">{{ cart.customer?.name ?? 'អតិថិជនទូទៅ' }}</span><span v-if="cart.customer?.phone" class="num block text-sm text-soft">{{ cart.customer.phone }}</span></span>
+                        <span v-if="cart.customer?.discount > 0" class="num shrink-0 rounded bg-good-bg px-2 py-0.5 text-sm font-medium text-good">បញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span>
                         <span v-if="!cart.customer" class="shrink-0 text-[15px] font-medium underline underline-offset-4">ជ្រើសរើស</span>
                     </button>
                     <button v-if="cart.customer" type="button" class="icon-btn mr-2" aria-label="ដកអតិថិជនចេញ" @click="cart.customer = null"><Icon name="close" /></button>
@@ -179,7 +181,12 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                     </li>
                 </ul>
                 <div class="shrink-0 space-y-3 border-t border-line p-4">
-                    <label class="flex items-center justify-between gap-3"><span>បញ្ចុះតម្លៃ ($)</span><input v-model="cart.discount" type="number" min="0" :max="subtotal" step="0.01" inputmode="decimal" class="field num w-28 text-right" placeholder="0.00"></label>
+                    <template v-if="cart.customer?.discount > 0 && cart.items.length">
+                        <p class="num flex justify-between"><span>តម្លៃទំនិញ</span><span>{{ usd(subtotal) }}</span></p>
+                        <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
+                        <p v-if="cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ «{{ PROMO }}» មិនបញ្ចុះ {{ cart.customer.discount }}% ទៀតទេ</p>
+                    </template>
+                    <label class="flex items-center justify-between gap-3"><span>{{ cart.customer?.discount > 0 ? 'បញ្ចុះថែម ($)' : 'បញ្ចុះតម្លៃ ($)' }}</span><input v-model="cart.discount" type="number" min="0" :max="subtotal" step="0.01" inputmode="decimal" class="field num w-28 text-right" placeholder="0.00"></label>
                     <p v-if="total < 0" class="text-[15px] text-bad">បញ្ចុះតម្លៃលើសតម្លៃទំនិញ</p>
                     <p class="num flex items-baseline justify-between"><span class="text-lg font-bold">សរុប</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
                     <div class="grid grid-cols-[auto_1fr] gap-2">

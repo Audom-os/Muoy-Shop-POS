@@ -70,7 +70,7 @@ async function save() {
                 <template v-else>
                     <button v-for="c in page.data" :key="c.id" type="button" class="flex min-h-13 w-full items-center justify-between gap-3 border-b border-line px-4 py-2 text-left hover:bg-mist" @click="emit('pick', c)">
                         <span class="min-w-0"><span class="block font-medium wrap-break-word">{{ c.name }}</span><span v-if="c.phone" class="num block text-sm text-soft">{{ c.phone }}</span></span>
-                        <span class="flex shrink-0 items-center gap-2"><span v-if="c.owed > 0" class="num text-sm font-medium text-warn">ជំពាក់ {{ usd(c.owed) }}</span><Icon v-if="selected?.id === c.id" name="check" /></span>
+                        <span class="flex shrink-0 items-center gap-2"><span v-if="c.discount > 0" class="num rounded bg-good-bg px-2 py-0.5 text-sm font-medium text-good">បញ្ចុះតម្លៃ {{ c.discount }}%</span><span v-if="c.owed > 0" class="num text-sm font-medium text-warn">ជំពាក់ {{ usd(c.owed) }}</span><Icon v-if="selected?.id === c.id" name="check" /></span>
                     </button>
                     <LoadMore :page="page" :loading="loading" @more="more" />
                 </template>
