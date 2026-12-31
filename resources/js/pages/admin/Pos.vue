@@ -17,7 +17,6 @@ import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
 import { addToCart, cart, changeQuantity, clearCart, count, customerDiscount, drafts, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
-import { PROMO } from '../../promo';
 import { usePage } from '../../usePage';
 
 const waiting = useNewOrders();
@@ -184,7 +183,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                     <template v-if="cart.customer?.discount > 0 && cart.items.length">
                         <p class="num flex justify-between"><span>តម្លៃទំនិញ</span><span>{{ usd(subtotal) }}</span></p>
                         <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
-                        <p v-if="cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ «{{ PROMO }}» មិនបញ្ចុះ {{ cart.customer.discount }}% ទៀតទេ</p>
+                        <p v-if="cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះ {{ cart.customer.discount }}% ទៀតទេ</p>
                     </template>
                     <label class="flex items-center justify-between gap-3"><span>{{ cart.customer?.discount > 0 ? 'បញ្ចុះថែម ($)' : 'បញ្ចុះតម្លៃ ($)' }}</span><input v-model="cart.discount" type="number" min="0" :max="subtotal" step="0.01" inputmode="decimal" class="field num w-28 text-right" placeholder="0.00"></label>
                     <p v-if="total < 0" class="text-[15px] text-bad">បញ្ចុះតម្លៃលើសតម្លៃទំនិញ</p>

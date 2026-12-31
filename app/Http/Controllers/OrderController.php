@@ -6,7 +6,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
-use App\Support\BuyTwoGetOne;
+use App\Support\FreePieces;
 use App\Support\GrabFee;
 use App\Support\Numbering;
 use App\Support\TelegramBot;
@@ -30,7 +30,7 @@ class OrderController extends Controller
         $data = $request->validate(['ids' => ['required', 'regex:/^\d{1,10}(,\d{1,10}){0,'.(self::MAX_LINES - 1).'}$/']]);
 
         return response()->json(
-            Product::query()->with('category')->where('is_visible', true)->findMany(explode(',', $data['ids']))->map->toPublicArray()
+            Product::query()->with(['category', 'promotion'])->where('is_visible', true)->findMany(explode(',', $data['ids']))->map->toPublicArray()
         );
     }
 
@@ -166,16 +166,17 @@ class OrderController extends Controller
     /**
      * Priced from the shop list. Refuses what cannot be bought, without telling how many are left.
      *
-     * @return array{array<int, array>, array<int, bool>} the lines, and by product id whether it is on the promotion
+     * @return array{array<int, array>, array<int, bool>} the lines, and by product id whether it is on a promotion
      */
     private function lines(array $items): array
     {
-        $products = Product::query()->where('is_visible', true)->findMany(array_column($items, 'product_id'))->keyBy('id');
+        $products = Product::query()->with('promotion')->where('is_visible', true)->findMany(array_column($items, 'product_id'))->keyBy('id');
 
-        $promoted = $products->map->buy2get1->all();
-        $counted = array_filter(array_column($items, 'quantity', 'product_id'), fn ($id) => $promoted[$id] ?? false, ARRAY_FILTER_USE_KEY);
-        $free = BuyTwoGetOne::free(collect($counted)->map(fn ($quantity, $id) => [
+        $promoted = $products->map(fn (Product $product) => $product->promo() !== null)->all();
+        $counted = collect($items)->pluck('quantity', 'product_id')->filter(fn ($quantity, $id) => $products->get($id)?->promo()?->free);
+        $free = FreePieces::count($counted->map(fn ($quantity, $id) => [
             'family' => $products[$id]->group_id ?? $id, 'price' => $products[$id]->sellingPrice(), 'quantity' => (int) $quantity,
+            'buy' => $products[$id]->promo()->buy, 'free' => $products[$id]->promo()->free,
         ])->all());
 
         $lines = array_map(function (array $item) use ($products, $free) {

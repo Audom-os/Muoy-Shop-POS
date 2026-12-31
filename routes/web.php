@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\KhqrController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\PromotionController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SettingController;
@@ -69,7 +70,9 @@ Route::prefix('api')->group(function () {
             Route::middleware('allow:products')->group(function () {
                 Route::post('uploads', [ProductController::class, 'upload']);
                 Route::apiResource('products', ProductController::class)->except('index');
-                Route::put('products/{product}/promo', [ProductController::class, 'promo']);
+                Route::put('products/{product}/promotion', [ProductController::class, 'promote']);
+                Route::put('promotions/{promotion}/products', [PromotionController::class, 'products']);
+                Route::apiResource('promotions', PromotionController::class)->except('show');
                 Route::apiResource('categories', CategoryController::class)->except('show');
             });
             Route::middleware('allow:stock')->group(function () {

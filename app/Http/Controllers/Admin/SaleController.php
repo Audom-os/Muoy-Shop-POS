@@ -48,7 +48,7 @@ class SaleController extends Controller
             'items' => 'required|array|min:1|max:100',
             'items.*.product_id' => 'required|integer|distinct|exists:products,id',
             'items.*.quantity' => 'required|integer|between:1,100000',
-            'items.*.free_quantity' => 'nullable|integer|min:0', // buy 2, get 1 free
+            'items.*.free_quantity' => 'nullable|integer|min:0', // a promotion that gives pieces for free
             'items.*.unit_price' => 'required|numeric|between:0,9999999',
             'discount' => 'nullable|numeric|min:0',
             'customer_id' => 'nullable|integer|exists:customers,id', // chosen from the list

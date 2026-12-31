@@ -25,20 +25,21 @@ class ProductController extends Controller
             'sku' => 'nullable|string|max:50',
             'category' => 'nullable|integer',
             'stock' => 'nullable|in:low,out',
-            'promo' => 'nullable|boolean',
+            'promotion' => 'nullable|integer',
             'per_page' => 'nullable|integer|between:1,50',
         ]);
 
         return response()->json(
-            Product::query()->with('category:id,name,icon')
+            Product::query()->with(['category:id,name,icon', 'promotion'])
                 ->search($data['search'] ?? null)
                 ->when($data['sku'] ?? null, fn ($q, $sku) => $q->whereRaw('LOWER(sku) = ?', [mb_strtolower($sku)]))
                 ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
                 ->when(($data['stock'] ?? null) === 'low', fn ($q) => $q->whereColumn('stock', '<=', 'low_stock'))
                 ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
-                ->when($request->boolean('promo'), fn ($q) => $q->where('buy2get1', true))
+                ->when($data['promotion'] ?? null, fn ($q, $id) => $q->where('promotion_id', $id))
                 ->latest('id')
                 ->paginate($data['per_page'] ?? 15)
+                ->through(fn (Product $p) => $p->setAttribute('selling_price', $p->sellingPrice()))
         );
     }
 
@@ -129,16 +130,16 @@ class ProductController extends Controller
         return response()->json($product);
     }
 
-    /** Buy 2, get 1 free on or off, straight from the list. It counts for all colours of the item. */
-    public function promo(Request $request, Product $product): JsonResponse
+    /** Puts an item on a promotion or takes it off, straight from the list. It counts for all colours of the item. */
+    public function promote(Request $request, Product $product): JsonResponse
     {
-        $data = $request->validate(['buy2get1' => 'required|boolean']);
+        $data = $request->validate(['promotion_id' => 'present|nullable|integer|exists:promotions,id']);
         DB::transaction(function () use ($product, $data) {
             $product->update($data);
             $this->shareTitle($product);
         });
 
-        return response()->json($product);
+        return response()->json($product->load('promotion')->setAttribute('selling_price', $product->sellingPrice()));
     }
 
     public function destroy(Product $product): Response
@@ -210,7 +211,7 @@ class ProductController extends Controller
             ...$this->imageRules('images'),
             'is_visible' => 'required|boolean',
             'is_featured' => 'required|boolean',
-            'buy2get1' => 'sometimes|boolean',
+            'promotion_id' => 'sometimes|nullable|integer|exists:promotions,id',
         ], ['variant.present' => 'ទំព័រនេះចាស់ហើយ សូម Refresh រួចកែម្ដងទៀត']);
         $data['variant'] ??= null;
         $data['name'] = Product::fullName($data['name'], $data['variant']);
@@ -230,7 +231,7 @@ class ProductController extends Controller
     private function shareTitle(Product $product): void
     {
         foreach ($product->colours()->whereKeyNot($product->id)->get() as $colour) {
-            $colour->update(['name' => Product::fullName($product->title(), $colour->variant), 'category_id' => $product->category_id, 'buy2get1' => $product->buy2get1]);
+            $colour->update(['name' => Product::fullName($product->title(), $colour->variant), 'category_id' => $product->category_id, 'promotion_id' => $product->promotion_id]);
         }
     }
 

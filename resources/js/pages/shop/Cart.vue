@@ -11,7 +11,6 @@ import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, COURIERS, khr, usd } from '../../format';
 import { grabQuote, shopPlace } from '../../grab';
 import { onLive } from '../../live';
-import { PROMO } from '../../promo';
 import { cart, discountable, lineTotal, MAX_QUANTITY, promo, refresh, remove, subtotal } from '../../shopCart';
 import { loadShop, shop, toastError } from '../../store';
 import { telegramOrder } from '../../telegram';
@@ -187,7 +186,7 @@ async function order() {
                 <dl class="num space-y-1 border-t border-line pt-4">
                     <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(subtotal) }}</dd></div>
                     <div v-if="discount" class="flex justify-between font-medium text-good"><dt>បញ្ចុះតម្លៃ {{ percent }}%</dt><dd>−{{ usd(discount) }}</dd></div>
-                    <p v-if="percent && discountable < subtotal" class="text-sm text-soft">ទំនិញ «{{ PROMO }}» មិនបញ្ចុះ {{ percent }}% ទៀតទេ</p>
+                    <p v-if="percent && discountable < subtotal" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះ {{ percent }}% ទៀតទេ</p>
                     <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ feeText }}</dd></div>
                     <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(total) }}</dd></div>
                     <div class="text-right text-soft">{{ khr(total) }}</div>

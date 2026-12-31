@@ -17,10 +17,10 @@ class Product extends Model
     // Stock is left out on purpose: it only changes through moveStock().
     protected $fillable = [
         'category_id', 'name', 'variant', 'sku', 'description', 'cost', 'price', 'sale_price',
-        'low_stock', 'images', 'is_visible', 'is_featured', 'buy2get1',
+        'low_stock', 'images', 'is_visible', 'is_featured', 'promotion_id',
     ];
 
-    protected $attributes = ['stock' => 0, 'low_stock' => 3, 'buy2get1' => false];
+    protected $attributes = ['stock' => 0, 'low_stock' => 3];
 
     protected function casts(): array
     {
@@ -33,13 +33,29 @@ class Product extends Model
             'images' => 'array',
             'is_visible' => 'boolean',
             'is_featured' => 'boolean',
-            'buy2get1' => 'boolean', // the same for every colour of an item
+            'promotion_id' => 'integer', // the same for every colour of an item
         ];
     }
 
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function promotion(): BelongsTo
+    {
+        return $this->belongsTo(Promotion::class);
+    }
+
+    /** The promotion this item is on now. */
+    public function promo(): ?Promotion
+    {
+        return $this->promotion?->is_active ? $this->promotion : null;
+    }
+
+    public function scopeOnPromotion(Builder $query): void
+    {
+        $query->whereRelation('promotion', 'is_active', true);
     }
 
     public function stockMovements(): HasMany
@@ -66,10 +82,13 @@ class Product extends Model
         $ranked = $matching->toBase()->selectRaw(
             'id AS pick_id, ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY CASE WHEN stock > 0 THEN 0 ELSE 1 END, id DESC) AS place'
         );
-        $families = self::query()->toBase()->where('is_visible', true)->selectRaw(
-            'COALESCE(group_id, id) AS family_id, MAX(id) AS newest_id, COUNT(*) AS options_count,
-            MIN(COALESCE(sale_price, price)) AS lowest, MAX(COALESCE(sale_price, price)) AS highest'
-        )->groupByRaw('COALESCE(group_id, id)');
+        // The same as sellingPrice().
+        $price = 'CASE WHEN promotions.percent_off IS NOT NULL AND (sale_price IS NULL OR price * (100 - promotions.percent_off) / 100 < sale_price)
+            THEN ROUND(price * (100 - promotions.percent_off) / 100, 2) ELSE COALESCE(sale_price, price) END';
+        $families = self::query()->toBase()->where('is_visible', true)
+            ->leftJoin('promotions', fn ($join) => $join->on('promotions.id', 'products.promotion_id')->where('promotions.is_active', true))
+            ->selectRaw("COALESCE(group_id, products.id) AS family_id, MAX(products.id) AS newest_id, COUNT(*) AS options_count, MIN({$price}) AS lowest, MAX({$price}) AS highest")
+            ->groupByRaw('COALESCE(group_id, products.id)');
 
         return self::query()
             ->select('products.*', 'families.newest_id', 'families.options_count', 'families.lowest', 'families.highest')
@@ -106,9 +125,13 @@ class Product extends Model
         return $variant ? "{$title} – {$variant}" : $title;
     }
 
+    /** A percentage off is taken from the usual price. With a sale price as well, the lower of the two counts. */
     public function sellingPrice(): float
     {
-        return $this->sale_price ?? $this->price;
+        $price = $this->sale_price ?? $this->price;
+        $percent = $this->promo()?->percent_off;
+
+        return $percent === null ? $price : min($price, round($this->price * (100 - $percent) / 100, 2));
     }
 
     /**
@@ -148,10 +171,10 @@ class Product extends Model
             'sku' => $this->sku,
             'description' => $this->description,
             'price' => $this->price,
-            'sale_price' => $this->sale_price,
+            'sale_price' => $this->sellingPrice() < $this->price ? $this->sellingPrice() : null,
             'images' => $this->images ?? [],
             'in_stock' => $this->stock > 0,
-            'buy2get1' => $this->buy2get1,
+            'promo' => $this->promo()?->rule(),
             'family' => $this->group_id ?? $this->id,
             'category' => ['id' => $this->category->id, 'name' => $this->category->name, 'icon' => $this->category->icon],
         ];

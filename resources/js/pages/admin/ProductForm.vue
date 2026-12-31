@@ -9,7 +9,6 @@ import PhotoPicker from '../../components/PhotoPicker.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StockDialog from '../../components/StockDialog.vue';
 import { usd } from '../../format';
-import { PROMO } from '../../promo';
 import { loadShop, may, shop, toast, toastError } from '../../store';
 
 const MAX_IMAGES = 6;
@@ -17,7 +16,7 @@ const route = useRoute();
 const router = useRouter();
 const id = route.params.id;
 const colourOf = id ? null : route.query.colour_of; // the new product is one more colour of this one
-const form = reactive({ name: '', variant: '', category_id: '', sku: '', description: '', cost: '', price: '', sale_price: '', stock: 0, low_stock: 3, images: [], is_visible: true, is_featured: false, buy2get1: false });
+const form = reactive({ name: '', variant: '', category_id: '', sku: '', description: '', cost: '', price: '', sale_price: '', stock: 0, low_stock: 3, images: [], is_visible: true, is_featured: false, promotion_id: null });
 const errors = ref({});
 const ready = ref(!id && !colourOf);
 const colours = ref([]);
@@ -33,21 +32,28 @@ if (id) {
     api.get(`admin/products/${id}`).then((p) => {
         for (const key of Object.keys(form)) form[key] = p[key] ?? (key === 'images' ? [] : '');
         form.name = p.title;
+        form.promotion_id = p.promotion_id;
         colours.value = p.colours;
         ready.value = true;
     }).catch(toastError);
 } else if (colourOf) {
     // Same item, so only the colour, photos, code and stock are left to fill in.
     api.get(`admin/products/${colourOf}`).then((p) => {
-        for (const key of ['category_id', 'description', 'cost', 'price', 'sale_price', 'low_stock', 'buy2get1']) form[key] = p[key] ?? '';
+        for (const key of ['category_id', 'description', 'cost', 'price', 'sale_price', 'low_stock']) form[key] = p[key] ?? '';
+        form.promotion_id = p.promotion_id;
         form.name = p.title;
         colours.value = p.colours;
         ready.value = true;
     }).catch(toastError);
 }
 
+const promotions = ref([]);
+api.get('admin/promotions').then((p) => { promotions.value = p; }).catch(toastError);
+
 const profit = computed(() => {
-    const price = form.sale_price !== '' && form.sale_price !== null ? form.sale_price : form.price;
+    const usual = form.sale_price !== '' && form.sale_price !== null ? form.sale_price : form.price;
+    const promotion = promotions.value.find((p) => p.id === form.promotion_id && p.is_active);
+    const price = promotion?.percent_off && usual !== '' ? Math.min(usual, form.price * (1 - promotion.percent_off / 100)) : usual;
     return !may('cost') || price === '' || form.cost === '' ? null : Number(price) - Number(form.cost);
 });
 
@@ -161,7 +167,8 @@ function stockSaved(product) {
 
             <section class="panel space-y-3 p-5">
                 <h2 class="text-lg">Promotion</h2>
-                <label class="flex gap-3"><input v-model="form.buy2get1" type="checkbox" class="mt-1 size-5 shrink-0 accent-ink"><span><b>{{ PROMO }}</b><span class="block text-sm text-soft">ភ្ញៀវយក 3 បង់តែ 2 ពណ៌ណាក៏បាន។ បញ្ចុះតម្លៃ % របស់អតិថិជន មិនដកលើទំនិញនេះទេ។</span></span></label>
+                <select v-model="form.promotion_id" class="field" aria-label="Promotion"><option :value="null">គ្មាន Promotion</option><option v-for="p in promotions" :key="p.id" :value="p.id">{{ p.name }}{{ p.is_active ? '' : ' (បានបិទ)' }}</option></select>
+                <p class="text-sm text-soft">ប្រើសម្រាប់គ្រប់ពណ៌របស់ទំនិញនេះ។ <RouterLink :to="{ name: 'promotions' }" class="underline underline-offset-4">បង្កើត Promotion ថ្មី</RouterLink></p>
             </section>
 
             <section class="panel space-y-4 p-5">

@@ -19,13 +19,13 @@ class LiveStamp
     /** What customers see: products, categories and settings. */
     public static function shop(): string
     {
-        return self::of(['products', 'categories']);
+        return self::of(['products', 'categories', 'promotions']);
     }
 
     /** What the admin pages list. */
     public static function admin(): string
     {
-        return self::of(['products', 'categories', 'orders', 'sales', 'customers']);
+        return self::of(['products', 'categories', 'orders', 'sales', 'customers', 'promotions']);
     }
 
     private static function of(array $tables): string

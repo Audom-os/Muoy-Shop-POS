@@ -19,12 +19,12 @@ watch(cart, () => {
 
 const cents = (n) => Math.round((Number(n) || 0) * 100);
 
-/** Buy 2, get 1 free: what is free in the cart now. */
+/** What the promotions make free in the cart now. */
 export const promo = computed(() => freePieces(cart.items));
 export const lineTotal = (item, free = promo.value.free) => (cents(item.price) * (item.quantity - (free.get(item.id) ?? 0))) / 100;
 export const count = computed(() => cart.items.reduce((n, i) => n + i.quantity, 0));
 export const subtotal = computed(() => cart.items.reduce((sum, i) => sum + cents(lineTotal(i)), 0) / 100);
-/** The chosen customer's own discount in %. Items on the promotion are not discounted a second time. */
+/** The chosen customer's own discount in %. Items on a promotion are not discounted a second time. */
 const percentOff = (items, customer, free) => Math.round(items.filter((i) => !i.promo).reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) * (customer?.discount ?? 0) / 100) / 100;
 export const customerDiscount = computed(() => percentOff(cart.items, cart.customer, promo.value.free));
 /** Together with what was typed in at the till. */
@@ -78,7 +78,7 @@ export function addToCart(product) {
         item.stock = product.stock;
         item.quantity++;
     } else {
-        cart.items.push({ id: product.id, name: product.name, price: product.sale_price ?? product.price, stock: product.stock, quantity: 1, promo: product.buy2get1, family: product.group_id ?? product.id });
+        cart.items.push({ id: product.id, name: product.name, price: product.selling_price, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family: product.group_id ?? product.id });
     }
 }
 

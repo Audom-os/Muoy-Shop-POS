@@ -37,9 +37,9 @@ class ShopController extends Controller
             ->search($data['search'] ?? null)
             ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->when($request->boolean('featured'), fn ($q) => $q->where('is_featured', true))
-            ->when($request->boolean('sale'), fn ($q) => $q->where(fn ($q) => $q->whereNotNull('sale_price')->orWhere('buy2get1', true)));
+            ->when($request->boolean('sale'), fn ($q) => $q->where(fn ($q) => $q->whereNotNull('sale_price')->orWhere(fn ($q) => $q->onPromotion())));
 
-        $query = Product::onePerGroup($matching)->with('category');
+        $query = Product::onePerGroup($matching)->with(['category', 'promotion']);
         match ($data['sort'] ?? 'new') {
             'price_asc' => $query->orderBy('lowest'),
             'price_desc' => $query->orderByDesc('lowest'),
@@ -55,12 +55,12 @@ class ShopController extends Controller
     {
         abort_unless($product->is_visible, 404);
 
-        $colours = $product->colours()->with('category')->where('is_visible', true)->get();
+        $colours = $product->colours()->with(['category', 'promotion'])->where('is_visible', true)->get();
         $related = Product::onePerGroup(
             Product::query()->where('is_visible', true)
                 ->where('category_id', $product->category_id)
                 ->whereKeyNot($colours->modelKeys())
-        )->with('category')->orderByDesc('newest_id')->limit(4)->get();
+        )->with(['category', 'promotion'])->orderByDesc('newest_id')->limit(4)->get();
 
         return response()->json([
             'product' => $product->load('category')->toPublicArray(),

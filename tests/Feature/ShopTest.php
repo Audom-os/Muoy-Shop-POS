@@ -6,9 +6,11 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Promotion;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\FreePieces;
 use App\Support\Khqr;
 use App\Support\Photo;
 use App\Support\TelegramBot;
@@ -40,6 +42,12 @@ class ShopTest extends TestCase
         }
 
         return $product;
+    }
+
+    /** The one that came with the shop. */
+    private function promotion(): Promotion
+    {
+        return Promotion::query()->firstWhere('name', 'ទិញ 2 ថែម 1');
     }
 
     private function salePayload(Product $product, array $extra = [], int $qty = 2, float $price = 10): array
@@ -600,24 +608,57 @@ class ShopTest extends TestCase
         $this->deleteJson("/api/admin/categories/{$category->id}")->assertUnprocessable();
     }
 
-    public function test_the_promotion_is_switched_from_the_list_for_every_colour(): void
+    public function test_the_shop_makes_its_own_promotions_and_chooses_the_items(): void
     {
         $this->signIn();
         $white = $this->product(['name' => 'មួក – ស', 'variant' => 'ស']);
         $black = $this->product(['name' => 'មួក – ខ្មៅ', 'variant' => 'ខ្មៅ']);
         $black->joinGroupOf($white);
         $black->save();
-        $other = $this->product();
-        $on = fn () => array_map(fn ($p) => $p->fresh()->buy2get1, [$white, $black, $other]);
+        $other = $this->product(['category_id' => Category::create(['name' => 'ផ្សេង', 'icon' => 'other'])->id]);
+        $on = fn () => array_map(fn ($p) => $p->fresh()->promotion_id, [$white, $black, $other]);
+        $first = $this->promotion();
+        $form = ['name' => 'ចូលឆ្នាំ', 'type' => 'percent', 'buy' => 3, 'free' => 1, 'percent_off' => 15, 'is_active' => true];
 
-        $this->putJson("/api/admin/products/{$black->id}/promo", ['buy2get1' => true])->assertOk()->assertJsonPath('buy2get1', true);
-        $this->assertSame([true, true, false], $on());
+        $this->postJson('/api/admin/promotions', ['percent_off' => 100] + $form)->assertJsonValidationErrors('percent_off');
+        $this->postJson('/api/admin/promotions', ['type' => 'free', 'free' => null] + $form)->assertJsonValidationErrors('free');
+        $sale = $this->postJson('/api/admin/promotions', $form)->assertCreated()->assertJsonPath('buy', null)->assertJsonPath('percent_off', 15)->json('id');
+        $this->postJson('/api/admin/promotions', $form)->assertJsonValidationErrors('name');
+
+        $this->putJson("/api/admin/products/{$black->id}/promotion", ['promotion_id' => $sale])->assertOk()->assertJsonPath('promotion.name', 'ចូលឆ្នាំ')->assertJsonPath('selling_price', 8.5);
+        $this->assertSame([$sale, $sale, null], $on());
         $this->assertSame('មួក – ស', $white->fresh()->name);
-        $this->putJson("/api/admin/products/{$white->id}/promo", ['buy2get1' => false])->assertOk();
-        $this->assertSame([false, false, false], $on());
+        // All at once leaves the items of another promotion alone.
+        $this->putJson("/api/admin/promotions/{$first->id}/products", ['on' => true])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame([$sale, $sale, $first->id], $on());
+        $this->putJson("/api/admin/promotions/{$first->id}/products", ['on' => false, 'category_id' => $white->category_id])->assertJsonPath('changed', 0);
+        $this->assertSame([2, 1], $this->getJson('/api/admin/promotions')->json('*.products_count'));
+        $this->getJson("/api/admin/products?promotion={$sale}")->assertJsonCount(2, 'data')->assertJsonPath('data.0.selling_price', 8.5);
 
+        // A lower sale price wins; switched off, the price is as before.
+        $this->getJson('/api/shop/products?sort=price_asc')->assertJsonPath('data.0.price_from', null)->assertJsonPath('data.0.sale_price', 8.5)->assertJsonPath('data.0.promo.name', 'ចូលឆ្នាំ');
+        $white->update(['sale_price' => 7]);
+        $this->getJson('/api/shop/products?sort=price_asc')->assertJsonPath('data.0.price_from', 7);
+        $this->postJson('/api/shop/orders', $this->orderPayload($black, ['subtotal' => 17]))->assertCreated()->assertJsonPath('items.0.unit_price', 8.5);
+        $this->putJson("/api/admin/promotions/{$sale}", ['is_active' => false] + $form)->assertOk();
+        $this->getJson("/api/shop/products/{$black->id}")->assertJsonPath('product.promo', null)->assertJsonPath('product.sale_price', null);
+        $this->getJson('/api/shop/products?sale=1')->assertJsonCount(2, 'data');
+
+        $this->deleteJson("/api/admin/promotions/{$sale}")->assertNoContent();
+        $this->assertSame([null, null, $first->id], $on());
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['stock']]));
-        $this->putJson("/api/admin/products/{$white->id}/promo", ['buy2get1' => true])->assertForbidden();
+        $this->putJson("/api/admin/products/{$white->id}/promotion", ['promotion_id' => $first->id])->assertForbidden();
+        $this->postJson('/api/admin/promotions', $form)->assertForbidden();
+    }
+
+    public function test_any_buy_and_free_numbers_count_the_free_pieces(): void
+    {
+        $free = fn (int $buy, int $get, int ...$pieces) => array_sum(FreePieces::count(array_map(
+            fn ($quantity) => ['family' => 1, 'price' => 5.0, 'quantity' => $quantity, 'buy' => $buy, 'free' => $get], $pieces)));
+        $this->assertSame([0, 1, 1, 2], [$free(1, 1, 1), $free(1, 1, 2), $free(1, 1, 3), $free(1, 1, 2, 2)]);
+        // Three taken of buy 2, get 2: the third is free already.
+        $this->assertSame([0, 1, 2, 2, 2, 3], array_map(fn ($n) => $free(2, 2, $n), [2, 3, 4, 5, 6, 7]));
+        $this->assertSame([0, 1, 1], [$free(5, 1, 5), $free(5, 1, 6), $free(5, 1, 11)]);
     }
 
     public function test_a_product_can_be_made_in_several_colours_at_once(): void
@@ -805,13 +846,13 @@ class ShopTest extends TestCase
     {
         $this->signIn();
         // Two colours of one item, at 10 and 8 dollars, and something else at 10.
-        $gold = $this->product(['name' => 'ក្រវិល – មាស', 'variant' => 'មាស', 'buy2get1' => true]);
+        $gold = $this->product(['name' => 'ក្រវិល – មាស', 'variant' => 'មាស', 'promotion_id' => $this->promotion()->id]);
         $form = ['category_id' => $gold->category_id, 'name' => 'ក្រវិល', 'variant' => 'ស', 'colour_of' => $gold->id, 'cost' => 4, 'price' => 8, 'stock' => 10,
             'low_stock' => 3, 'images' => [], 'is_visible' => true, 'is_featured' => false];
-        $white = Product::find($this->postJson('/api/admin/products', $form + ['buy2get1' => true])->assertCreated()->json('id'));
+        $white = Product::find($this->postJson('/api/admin/products', $form + ['promotion_id' => $gold->promotion_id])->assertCreated()->json('id'));
         $other = $this->product(['name' => 'ផ្សេង']);
-        $this->getJson('/api/admin/products?promo=1')->assertJsonCount(2, 'data');
-        $this->getJson('/api/shop/products?sale=1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.buy2get1', true);
+        $this->getJson('/api/admin/products?promotion='.$gold->promotion_id)->assertJsonCount(2, 'data');
+        $this->getJson('/api/shop/products?sale=1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.promo', ['name' => 'ទិញ 2 ថែម 1', 'buy' => 2, 'free' => 1, 'percent_off' => null]);
         Customer::create(['name' => 'សុខា', 'phone' => '012345678', 'discount' => 10]);
         $send = fn (float $subtotal, array $lines) => $this->postJson('/api/shop/orders', ['subtotal' => $subtotal,
             'items' => collect($lines)->map(fn ($quantity, $id) => ['product_id' => $id, 'quantity' => $quantity])->values()->all()] + $this->orderPayload($other));
@@ -836,8 +877,8 @@ class ShopTest extends TestCase
         $this->postJson('/api/admin/sales', ['items' => [['product_id' => $gold->id, 'quantity' => 3, 'free_quantity' => 1, 'unit_price' => 10]]] + $this->salePayload($gold))
             ->assertCreated()->assertJsonPath('total', 20)->assertJsonPath('items.0.free_quantity', 1);
         // Switched off for one colour is off for the item.
-        $this->putJson("/api/admin/products/{$white->id}", $form + ['buy2get1' => false])->assertOk();
-        $this->assertFalse($gold->refresh()->buy2get1);
+        $this->putJson("/api/admin/products/{$white->id}", $form + ['promotion_id' => null])->assertOk();
+        $this->assertNull($gold->refresh()->promotion_id);
         $send(30, [$gold->id => 3])->assertCreated()->assertJsonPath('discount', 3);
     }
 

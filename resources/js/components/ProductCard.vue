@@ -1,9 +1,9 @@
 <script setup>
 import { computed } from 'vue';
 import { usd } from '../format';
-import { PROMO } from '../promo';
 import { vReveal } from '../reveal';
 import ProductImage from './ProductImage.vue';
+import PromoBadge from './PromoBadge.vue';
 
 const props = defineProps({ product: { type: Object, required: true } });
 // One card stands for every colour, so the colour is left out of the name.
@@ -15,10 +15,10 @@ const name = computed(() => (props.product.options_count > 1 ? props.product.tit
         <div class="relative">
             <ProductImage :src="product.images[0]" :icon="product.category.icon" :alt="name" class="rounded-lg [&>*]:transition-transform [&>*]:duration-500 [&>*]:ease-out group-hover:[&>*]:scale-106" />
             <span v-if="!product.in_stock" class="absolute top-2.5 left-2.5 rounded bg-white px-2 py-0.5 text-sm font-medium">អស់ស្តុក</span>
-            <span v-else-if="product.sale_price != null" class="absolute top-2.5 left-2.5 rounded bg-bad px-2 py-0.5 text-sm font-medium text-white">
+            <span v-else-if="product.sale_price != null && !product.promo?.percent_off" class="absolute top-2.5 left-2.5 rounded bg-ink px-2 py-0.5 text-sm font-medium text-white">
                 -{{ Math.round((1 - product.sale_price / product.price) * 100) }}%
             </span>
-            <span v-if="product.buy2get1" class="absolute bottom-2.5 left-2.5 rounded bg-ink px-2 py-0.5 text-sm font-medium text-white">{{ PROMO }}</span>
+            <PromoBadge v-if="product.promo" :promo="product.promo" class="absolute bottom-2.5 left-2.5" />
         </div>
         <p class="mt-3 line-clamp-2 text-[15px] leading-relaxed group-hover:underline group-hover:underline-offset-4">{{ name }}</p>
         <p v-if="product.options_count > 1" class="num text-sm text-soft">មាន {{ product.options_count }} ពណ៌ / ម៉ូដ</p>

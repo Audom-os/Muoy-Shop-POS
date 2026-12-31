@@ -28,17 +28,17 @@ window.addEventListener('storage', (e) => { if (e.key === KEY) cart.items = save
 
 const cents = (n) => Math.round((Number(n) || 0) * 100);
 
-/** Buy 2, get 1 free: what is free in the cart now. */
+/** What the promotions make free in the cart now. */
 export const promo = computed(() => freePieces(cart.items));
 export const lineTotal = (item) => (cents(item.price) * (item.quantity - (promo.value.free.get(item.id) ?? 0))) / 100;
 export const count = computed(() => cart.items.reduce((n, i) => n + i.quantity, 0));
 const sum = (items) => items.reduce((n, i) => n + cents(lineTotal(i)), 0) / 100;
 export const subtotal = computed(() => sum(cart.items));
-/** What a customer's own discount counts for: not the items on the promotion. */
+/** What a customer's own discount counts for: not the items on a promotion. */
 export const discountable = computed(() => sum(cart.items.filter((i) => !i.promo)));
 export const inCart = (id) => cart.items.find((i) => i.id === id);
 
-const facts = (p) => ({ name: p.name, price: p.sale_price ?? p.price, image: p.images[0] ?? null, icon: p.category.icon, available: p.in_stock, promo: p.buy2get1, family: p.family });
+const facts = (p) => ({ name: p.name, price: p.sale_price ?? p.price, image: p.images[0] ?? null, icon: p.category.icon, available: p.in_stock, promo: p.promo, family: p.family });
 
 /** False when the cart is full. */
 export function add(product) {
