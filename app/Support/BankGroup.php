@@ -19,7 +19,9 @@ class BankGroup
 {
     private const GROUP = 'bank_group';
 
-    private const SENDER = 'bank_sender'; // these two are not in Setting::DEFAULTS, so no browser gets them
+    private const SENDER = 'bank_sender'; // these are not in Setting::DEFAULTS, so no browser gets them
+
+    private const HEARD = 'bank_heard'; // the last message that looked like the bank's, and what became of it
 
     /** "$2.75 paid by NAME (*123) on Dec 31, 07:44 PM via ABA PAY at SHOP. Trx. ID: 123, APV: 456." */
     private const MESSAGE = '/^\s*(\$|USD|៛|KHR)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(\$|USD|៛|KHR)?\s+paid by\s+(.+?)\s+on\s.+?Trx\.?\s*ID:?\s*(\w+)(?:,?\s*APV:?\s*(\w+))?/su';
@@ -67,10 +69,20 @@ class BankGroup
         $known = self::setting(self::SENDER);
         $isBank = data_get($message, 'from.is_bot') === true && ! isset($message['sender_chat']) && ! isset($message['forward_origin'])
             && ($known ? $known === $from : str_contains(strtolower(data_get($message, 'from.first_name').' '.data_get($message, 'from.username')), 'payway'));
+        $read = self::read($text);
+        if (data_get($message, 'from.is_bot') === true || str_contains($text, 'paid by')) {
+            $this->keep(self::HEARD, json_encode([
+                'at' => now()->format('d/m H:i:s'), 'bot' => data_get($message, 'from.is_bot'), 'name' => data_get($message, 'from.first_name'),
+                'known' => $known !== null, 'as_group' => isset($message['sender_chat']), 'forwarded' => isset($message['forward_origin']),
+                'accepted' => $isBank, 'read' => $read !== null,
+                // How it is written, without who paid.
+                'shape' => mb_substr(preg_replace(['/paid by .+? on /su', '/\d/'], ['paid by … on ', '0'], $text), 0, 200),
+            ], JSON_UNESCAPED_UNICODE));
+        }
         if (! $isBank) {
             return;
         }
-        if (! $read = self::read($text)) {
+        if (! $read) {
             if (str_contains($text, 'paid by')) {
                 $this->say($chat, '⚠️ ខ្ញុំអានចំនួនប្រាក់ក្នុងសារខាងលើមិនបានទេ។ សូមពិនិត្យដោយខ្លួនឯង ហើយផ្ញើរូបសារនេះទៅអ្នកធ្វើប្រព័ន្ធ។');
             }
@@ -100,9 +112,31 @@ class BankGroup
 
             return;
         }
-        $this->keep(self::GROUP, $chat);
-        Setting::query()->whereKey(self::SENDER)->delete();
-        $this->say($chat, '✅ បានជ្រើស Group នេះសម្រាប់ប្រាក់ចូលពី ABA។ ពេលមានសារប្រាក់ចូលលើកដំបូង ខ្ញុំនឹងប្រាប់នៅទីនេះថាអានបាន។');
+        if (self::setting(self::GROUP) !== $chat) {
+            $this->keep(self::GROUP, $chat);
+            Setting::query()->whereKey([self::SENDER, self::HEARD])->delete();
+        }
+        $heard = json_decode(self::setting(self::HEARD) ?? '', true);
+        $this->say($chat, implode("\n", [
+            '✅ បានជ្រើស Group នេះសម្រាប់ប្រាក់ចូលពី ABA។',
+            $this->isAdmin($chat) ? '✅ ខ្ញុំជា Admin' : '❌ ខ្ញុំមិនទាន់ជា Admin ទេ។ សូមដាក់ខ្ញុំជា Admin សិន។',
+            match (true) {
+                self::setting(self::SENDER) !== null => "✅ ខ្ញុំអានសារ ABA បាន (សារចុងក្រោយ {$heard['at']})",
+                $heard !== null => "⚠️ ខ្ញុំឃើញសារនៅ {$heard['at']} តែមិនទាន់អានបាន",
+                default => '⏳ ខ្ញុំមិនទាន់ឃើញសារ ABA ទេ',
+            },
+        ]));
+    }
+
+    private function isAdmin(string $chat): bool
+    {
+        try {
+            $me = strtok((string) config('services.telegram.token'), ':'); // a token starts with the bot's own number
+
+            return data_get($this->bot->call('getChatMember', ['chat_id' => $chat, 'user_id' => (int) $me]), 'status') === 'administrator';
+        } catch (RequestException|ConnectionException) {
+            return false;
+        }
     }
 
     /** Staff were faster than the message: the sale is already there, so nobody else may be helped with this money. */

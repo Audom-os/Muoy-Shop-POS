@@ -1271,6 +1271,10 @@ class ShopTest extends TestCase
         $ask(20)->assertJsonPath('watching', true)->assertJsonPath('payment', null);
         $money('$20.00');
         $this->assertStringContainsString('$20.00', $said()->last()['text']);
+        // Asking again tells how it stands and forgets nothing. What is kept of the message does not say who paid.
+        $write('/aba', ['id' => 77]);
+        $this->assertStringContainsString('អានសារ ABA បាន', $said()->last()['text']);
+        $this->assertStringNotContainsString('TEST PAYER', Setting::find('bank_heard')->value);
         $money('$20.00', ['id' => 601, 'is_bot' => true, 'first_name' => 'PayWay copy']);
         $this->assertSame(1, BankPayment::count());
 
