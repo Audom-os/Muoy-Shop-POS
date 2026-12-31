@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import Icon from '../components/Icon.vue';
+import LocalNotice from '../components/LocalNotice.vue';
 import { ROLES } from '../format';
 import { useNewOrders } from '../newOrders';
 import { adminHome, auth, loadShop, mayOpen, shop, toastError } from '../store';
@@ -69,6 +70,7 @@ async function logout() {
                 <RouterLink :to="{ name: 'pos' }" class="btn btn-dark px-4"><Icon name="till" />POS</RouterLink>
             </div>
         </header>
+        <LocalNotice />
 
         <main class="mx-auto max-w-[100rem] p-4 sm:p-6 print:p-0">
             <RouterView :key="route.path" />

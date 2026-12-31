@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import api from '../../api';
 import CustomerPicker from '../../components/CustomerPicker.vue';
 import Icon from '../../components/Icon.vue';
+import LocalNotice from '../../components/LocalNotice.vue';
 import LoadMore from '../../components/LoadMore.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
 import ProductTile from '../../components/ProductTile.vue';
@@ -96,6 +97,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                 <SearchBox ref="searchBox" v-model="filters.search" placeholder="ស្កេន barcode ឬវាយឈ្មោះ (F2)" aria-label="ស្កេន ឬស្វែងរកទំនិញ" />
             </form>
         </header>
+        <LocalNotice />
 
         <div class="flex min-h-0 flex-1">
             <main class="flex min-w-0 flex-1 flex-col">
