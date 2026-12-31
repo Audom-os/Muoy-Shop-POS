@@ -47,7 +47,7 @@ Route::prefix('api')->group(function () {
             Route::apiResource('sales', SaleController::class)->only('index', 'show', 'store');
             Route::get('orders', [AdminOrderController::class, 'index']);
             Route::get('orders/waiting', [AdminOrderController::class, 'waiting']);
-            Route::get('orders/{order}', [AdminOrderController::class, 'show'])->whereNumber('order');
+            Route::get('orders/{order}', [AdminOrderController::class, 'show'])->where('order', 'ORD-\d+|\d+');
             Route::get('orders/{order}/khqr', [AdminOrderController::class, 'khqr'])->whereNumber('order');
             Route::post('orders/{order}/accept', [AdminOrderController::class, 'accept']);
             Route::post('orders/{order}/cancel', [AdminOrderController::class, 'cancel']);

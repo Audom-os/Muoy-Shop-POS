@@ -29,6 +29,12 @@ class Order extends Model
         return ['subtotal' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime'];
     }
 
+    /** Addresses show the order's own number. The database's number still opens links from before. */
+    public function resolveRouteBinding($value, $field = null): ?Model
+    {
+        return $this->newQuery()->firstWhere(str_starts_with((string) $value, 'ORD-') ? 'order_no' : 'id', $value);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
@@ -63,7 +69,7 @@ class Order extends Model
     /** For the customer who placed it. Only their browser knows the request key, which opens it again. */
     public function toPublicArray(): array
     {
-        return $this->only(['id', 'request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note', 'delivery', 'latitude', 'longitude', 'distance_km'])
+        return $this->only(['request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note', 'delivery', 'latitude', 'longitude', 'distance_km'])
             + ['progress' => $this->progress(), 'items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'line_total'])];
     }
 }

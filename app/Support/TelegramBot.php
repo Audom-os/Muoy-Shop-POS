@@ -173,7 +173,7 @@ class TelegramBot
         $order->loadMissing(['items.product:id,stock', 'sale:id,invoice_no,payment_method', 'user:id,name']);
         $open = fn (string $text, string $path) => [['text' => $text, 'url' => url($path)]];
         $button = fn (string $text, string $does) => ['text' => $text, 'callback_data' => "{$does}:{$order->id}"];
-        $admin = $open('បើកក្នុង Admin', "/admin/orders/{$order->id}");
+        $admin = $open('បើកក្នុង Admin', "/admin/orders/{$order->order_no}");
 
         [$end, $keyboard] = match (true) {
             $order->status === 'cancelled' => ["❌ បានបោះបង់ដោយ {$order->user?->name}", [$admin]],
@@ -182,7 +182,7 @@ class TelegramBot
                     .($order->customer_told_at ? "\n📨 បានផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ" : ''),
                 [
                     ...($order->sale ? [$open('មើល '.$order->sale->invoice_no, "/admin/sales/{$order->sale->id}")] : []),
-                    ...($order->customer_told_at ? [] : [$open('ផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ', "/admin/orders/{$order->id}")]),
+                    ...($order->customer_told_at ? [] : [$open('ផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ', "/admin/orders/{$order->order_no}")]),
                 ],
             ],
             $asking === 'cancel' => ['❓ បោះបង់ការបញ្ជាទិញនេះមែនទេ?', [[$button('មែន បោះបង់', 'do-cancel'), $button('← ត្រឡប់', 'back')]]],

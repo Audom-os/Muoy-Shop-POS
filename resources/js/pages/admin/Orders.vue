@@ -26,7 +26,7 @@ watch(waiting, reload);
         <p v-if="!page" class="py-16 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
         <p v-else-if="!page.data.length" class="py-16 text-center text-soft">{{ filters.search || filters.status ? 'រកមិនឃើញការបញ្ជាទិញទេ' : 'មិនទាន់មានការបញ្ជាទិញពី Website ទេ' }}</p>
         <div v-else class="card-grid" :class="loading && 'opacity-60'">
-            <RouterLink v-for="o in page.data" :key="o.id" :to="{ name: 'order', params: { id: o.id } }" class="card flex flex-col p-3 hover:border-ink sm:p-4">
+            <RouterLink v-for="o in page.data" :key="o.id" :to="{ name: 'order', params: { id: o.order_no } }" class="card flex flex-col p-3 hover:border-ink sm:p-4">
                 <span class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><span class="num text-[15px] font-medium">{{ o.order_no }}</span><StatusBadge :status="o.status" /></span>
                 <b class="num mt-2 text-xl sm:text-2xl" :class="o.status === 'cancelled' && 'text-soft line-through'">{{ usd(o.total) }}</b>
                 <span class="mt-1 line-clamp-1 text-[15px]">{{ o.name }}</span>

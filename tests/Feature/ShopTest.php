@@ -637,7 +637,7 @@ class ShopTest extends TestCase
         // 1,500 + 3.9 x 1,000 = 5,400 riel.
         $order = $send($pin + ['delivery_fee' => 1.35])->assertCreated()->assertJsonPath('distance_km', 3.9)
             ->assertJsonPath('delivery_fee', 1.35)->assertJsonPath('total', 17.35)->assertJsonPath('address', 'ទីតាំងលើផែនទី')->json();
-        $this->assertStringContainsString('q=13.387,103.86', Order::find($order['id'])->mapUrl());
+        $this->assertStringContainsString('q=13.387,103.86', Order::firstWhere('order_no', $order['order_no'])->mapUrl());
         // Next door costs the minimum, 2,500 riel.
         $send(['latitude' => 13.3601, 'delivery_fee' => 0.63] + $pin)->assertCreated()->assertJsonPath('delivery_fee', 0.63);
         // Not the price that the customer's browser says, no pin, too far away, outside the country.
@@ -854,6 +854,9 @@ class ShopTest extends TestCase
         $this->assertStringContainsString('$20.00 (82,000 ៛)', $asked()[0]->body());
         $this->assertCount(0, $confirmed());
         $this->assertCount(0, $calls('deleteBusinessMessages'));
+        // Opened by its own number, or by the database's number as in older links.
+        $this->getJson("/api/admin/orders/{$order->order_no}")->assertOk()->assertJsonPath('id', $order->id);
+        $this->getJson('/api/admin/orders/ORD-99999')->assertNotFound();
         $this->getJson("/api/admin/orders/{$order->id}")->assertJsonPath('customer_message', null)->assertJsonMissingPath('telegram_chat_id');
 
         $answer = $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertOk()->json();

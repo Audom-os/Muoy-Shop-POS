@@ -9,7 +9,7 @@ export function telegramTo(phone, text) {
     return `https://t.me/+${number}?text=${encodeURIComponent(text)}`;
 }
 
-/** Opens the shop's Telegram chat with the order already typed. The last line lets staff accept it. */
+/** Opens the shop's Telegram chat with the order already typed. */
 export function telegramOrder(order) {
     const chat = shop.settings.telegram;
     if (!chat || !order) return null;
@@ -25,7 +25,6 @@ export function telegramOrder(order) {
         `ដឹកទៅ ${deliveryText(order)}៖ ${order.address}`,
         ...(mapUrl(order) ? [mapUrl(order)] : []),
         ...(order.note ? [`ចំណាំ៖ ${order.note}`] : []),
-        ...(order.id ? ['', `សម្រាប់ហាង៖ ${location.origin}/admin/orders/${order.id}`] : []),
     ].join('\n');
     return `${chat}${chat.includes('?') ? '&' : '?'}text=${encodeURIComponent(text)}`;
 }
