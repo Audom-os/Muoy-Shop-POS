@@ -1,0 +1,102 @@
+# Muoy Shop — ប្រព័ន្ធគ្រប់គ្រងហាង និង Website
+
+Laravel 13 (API) + Vue 3 + Tailwind CSS 4។
+
+- **Website អតិថិជន** `/` — មើលទំនិញ តម្លៃ ប្រភេទ ស្វែងរក ហើយកុម្ម៉ង់តាម Telegram ឬទូរស័ព្ទ
+- **គ្រប់គ្រងហាង** `/admin` — POS (`/admin/pos`) ការលក់ វិក្កយបត្រ ទំនិញ ស្តុក អតិថិជន របាយការណ៍ ការកំណត់
+
+## បើកប្រើ
+
+```sh
+php artisan serve
+```
+
+បើក http://localhost:8000 (Website) ឬ http://localhost:8000/admin (គ្រប់គ្រង)។
+
+គណនីដំបូងបង្កើតដោយ `php artisan migrate --seed`៖ អ៊ីមែល និងពាក្យសម្ងាត់ (ចៃដន្យ) បង្ហាញក្នុង terminal ម្ដងគត់។ **សូមប្ដូរវានៅ «ការកំណត់»។**
+
+## អ្នកប្រើប្រាស់
+
+ម្ចាស់ហាងបង្កើតគណនីនៅ Admin → «អ្នកប្រើប្រាស់»។
+
+- **ម្ចាស់ហាង** — ប្រើបានទាំងអស់
+- **អ្នកលក់** — លក់តាម POS មើលការលក់ ទទួលប្រាក់ បន្ថែមអតិថិជន និងប្ដូរពាក្យសម្ងាត់ខ្លួនឯង។ មុខងារផ្សេងទៀត ម្ចាស់ហាងធីកឱ្យតាមគណនីនីមួយៗ
+
+## សំខាន់៖ កុំលុប Database
+
+Database ឥឡូវមានទំនិញពិត។ **កុំរត់ `php artisan migrate:fresh` ឬ `DemoSeeder`** លើម៉ាស៊ីននេះ ព្រោះវាលុបទំនិញ ឬបន្ថែមទិន្នន័យគំរូ។
+
+## ទិន្នន័យពីហាងចាស់ (Zobaze)
+
+ទំនិញ តម្លៃ ស្តុក និងរូបភាព បាននាំចូលពី `muoyshop.zobaze.shop` នៅថ្ងៃ 2026-12-29។
+
+- យកតែទំនិញថ្មីដែលបន្ថែមលើ Zobaze ក្រោយមក៖ `php artisan shop:import-zobaze`
+- យកទំនិញថ្មី និងកែតម្លៃ + ស្តុកឱ្យដូច Zobaze៖ `php artisan shop:import-zobaze --update`
+  ប្រើវាតែម្ដងគត់ នៅថ្ងៃឈប់ប្រើ Zobaze។ បើបានលក់តាម POS នេះរួចហើយ វានឹងសរសេរជាន់លើស្តុកត្រឹមត្រូវ។
+- រូបភាពទំហំដើមទុកនៅ `storage/app/zobaze/originals`។ Website ប្រើរូបបង្រួមក្នុង `public/uploads/products`។
+- Database មុននាំចូល (មានទិន្នន័យគំរូ)៖ `storage/app/backups/before-zobaze-2026-12-29.sqlite`
+
+## ពណ៌ / ម៉ូដ
+
+ពណ៌នីមួយៗជាទំនិញដាច់ដោយឡែក (ស្តុក តម្លៃ កូដរៀងខ្លួន) ហើយពណ៌របស់ទំនិញតែមួយមាន `group_id` ដូចគ្នា។ Website បង្ហាញតែ 1 ក្នុងមួយក្រុម។
+បន្ថែមពណ៌៖ Admin → ទំនិញ → បើកទំនិញ → «បន្ថែមពណ៌»។
+
+## ដំឡើងលើម៉ាស៊ីនថ្មី
+
+```sh
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+npm install
+npm run build
+```
+
+## កែកូដ
+
+បើក terminal ពីរ៖ `php artisan serve` និង `npm run dev`។ បន្ទាប់ពីកែរួច រត់ `npm run build`។
+រត់តេស្ត៖ `php artisan test`
+
+| ទីតាំង | មាតិកា |
+|---|---|
+| `routes/web.php` | API និងទំព័រទាំងអស់ |
+| `app/Http/Controllers/Admin` | ផ្នែកគ្រប់គ្រង |
+| `app/Http/Controllers/ShopController.php` | API សាធារណៈ (មិនបង្ហាញថ្លៃដើម ឬចំនួនស្តុកទេ) |
+| `resources/js/pages/shop` | ទំព័រ Website |
+| `resources/js/pages/admin` | ទំព័រគ្រប់គ្រង |
+| `resources/css/app.css` | ពណ៌ និងរចនាបថ |
+
+## ប្រើ MySQL (Laragon) ជំនួស SQLite
+
+Database លំនាំដើមគឺ file `database/database.sqlite`។ ដើម្បីប្រើ MySQL បង្កើត database `muoy_shop` ហើយកែ `.env`៖
+
+```
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=muoy_shop
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+រួចរត់ `php artisan migrate --seed`។
+
+## Database លើ TiDB Cloud
+
+ចម្លងទិន្នន័យហាងពីម៉ាស៊ីននេះទៅ TiDB (ជំនួសទិន្នន័យចាស់នៅលើនោះ រួចផ្ទៀងផ្ទាត់គ្រប់ជួរ)៖
+
+```sh
+php artisan shop:copy-to-tidb
+```
+
+ព័ត៌មានភ្ជាប់នៅក្នុង `.env` (`TIDB_*`)។ បើ TiDB មានការលក់ដែលម៉ាស៊ីននេះគ្មាន វាឈប់ដោយមិនប៉ះទិន្នន័យ។
+ដើម្បីឱ្យកម្មវិធីប្រើ TiDB ផ្ទាល់៖ `DB_CONNECTION=tidb`។ ប្រើ database តែមួយសម្រាប់លក់ កុំលក់លើទាំងពីរព្រមគ្នា។
+
+## GitHub
+
+Repo មានតែកូដ។ `.env` database, backup និងរូបថតទំនិញ (`public/uploads`) **មិនចូល GitHub ទេ** ត្រូវរក្សាទុកដោយឡែក។
+
+## មុនដាក់លើ Internet
+
+ក្នុង `.env`៖ `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://ឈ្មោះវេបសាយ`។
+រក្សាទុកច្បាប់ចម្លង (backup) database និង folder `public/uploads` ជាប្រចាំ។

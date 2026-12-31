@@ -1,0 +1,76 @@
+<script setup>
+import { reactive, ref } from 'vue';
+import api from '../../api';
+import FormField from '../../components/FormField.vue';
+import { auth, loadShop, may, shop, toast, toastError } from '../../store';
+
+const form = reactive({});
+const errors = ref({});
+const account = reactive({ name: auth.user.name, email: auth.user.email, current_password: '', password: '', password_confirmation: '' });
+const accountErrors = ref({});
+const busy = ref('');
+const ready = ref(false);
+
+loadShop().then(() => { Object.assign(form, shop.settings); ready.value = true; }).catch(toastError);
+
+const fields = [
+    ['shop_name', 'ឈ្មោះហាង'], ['tagline', 'ពាក្យស្លោក'], ['phone', 'លេខទូរស័ព្ទ'], ['hours', 'ម៉ោងបើក', 'ឧ. ច័ន្ទ–អាទិត្យ 8:00–20:00'],
+    ['address', 'អាសយដ្ឋាន'], ['telegram', 'តំណ Telegram', 'https://t.me/…'], ['facebook', 'តំណ Facebook', 'https://facebook.com/…'], ['tiktok', 'តំណ TikTok', 'https://www.tiktok.com/@…'],
+];
+
+async function saveShop() {
+    busy.value = 'shop';
+    errors.value = {};
+    try {
+        shop.settings = await api.put('admin/settings', form);
+        toast('បានរក្សាទុកព័ត៌មានហាង');
+    } catch (e) {
+        errors.value = e.errors ?? {};
+        toastError(e);
+    } finally {
+        busy.value = '';
+    }
+}
+
+async function saveAccount() {
+    busy.value = 'account';
+    accountErrors.value = {};
+    try {
+        auth.user = (await api.put('account', account)).user;
+        Object.assign(account, { current_password: '', password: '', password_confirmation: '' });
+        toast('បានរក្សាទុកគណនី');
+    } catch (e) {
+        accountErrors.value = e.errors ?? {};
+        toastError(e);
+    } finally {
+        busy.value = '';
+    }
+}
+</script>
+
+<template>
+    <div class="grid items-start gap-5" :class="may('settings') ? 'lg:grid-cols-[1.5fr_1fr]' : 'mx-auto max-w-xl'">
+        <form v-if="may('settings')" class="panel p-5" @submit.prevent="saveShop">
+            <h2 class="text-lg">ព័ត៌មានហាង</h2>
+            <p class="mb-4 text-[15px] text-soft">បង្ហាញលើ Website និងវិក្កយបត្រ</p>
+            <p v-if="!ready" class="py-10 text-center text-soft">កំពុងផ្ទុក…</p>
+            <template v-else>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <FormField v-for="[key, label, placeholder] in fields" :key="key" v-slot="{ id }" :label="label" :error="errors[key]"><input :id="id" v-model="form[key]" class="field" :placeholder="placeholder"></FormField>
+                    <FormField v-slot="{ id }" label="អត្រាប្ដូរប្រាក់ ($1 = ៛)" :error="errors.exchange_rate"><input :id="id" v-model="form.exchange_rate" type="number" min="1" step="1" class="field num" required></FormField>
+                </div>
+                <button class="btn btn-dark mt-5" :disabled="busy === 'shop'">រក្សាទុកព័ត៌មានហាង</button>
+            </template>
+        </form>
+
+        <form class="panel space-y-4 p-5" @submit.prevent="saveAccount">
+            <h2 class="text-lg">គណនីរបស់ខ្ញុំ</h2>
+            <FormField v-slot="{ id }" label="ឈ្មោះ" :error="accountErrors.name"><input :id="id" v-model="account.name" class="field" required></FormField>
+            <FormField v-slot="{ id }" label="អ៊ីមែល" :error="accountErrors.email"><input :id="id" v-model="account.email" type="email" class="field" autocomplete="username" required></FormField>
+            <FormField v-slot="{ id }" label="ពាក្យសម្ងាត់ថ្មី" hint="ទុកទទេ បើមិនប្ដូរ។ យ៉ាងតិច 8 តួ។" :error="accountErrors.password"><input :id="id" v-model="account.password" type="password" minlength="8" class="field" autocomplete="new-password"></FormField>
+            <FormField v-if="account.password" v-slot="{ id }" label="វាយពាក្យសម្ងាត់ថ្មីម្ដងទៀត"><input :id="id" v-model="account.password_confirmation" type="password" class="field" autocomplete="new-password" required></FormField>
+            <FormField v-slot="{ id }" label="ពាក្យសម្ងាត់បច្ចុប្បន្ន" :error="accountErrors.current_password"><input :id="id" v-model="account.current_password" type="password" class="field" autocomplete="current-password" required></FormField>
+            <button class="btn btn-dark" :disabled="busy === 'account'">រក្សាទុកគណនី</button>
+        </form>
+    </div>
+</template>

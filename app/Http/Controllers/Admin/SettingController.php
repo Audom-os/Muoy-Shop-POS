@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Setting;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class SettingController extends Controller
+{
+    public function update(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'shop_name' => 'required|string|max:100',
+            'tagline' => 'nullable|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+            'hours' => 'nullable|string|max:100',
+            'telegram' => 'nullable|url:http,https|max:255',
+            'facebook' => 'nullable|url:http,https|max:255',
+            'tiktok' => 'nullable|url:http,https|max:255',
+            'exchange_rate' => 'required|integer|between:1,100000',
+        ]);
+
+        DB::transaction(function () use ($data) {
+            foreach ($data as $key => $value) {
+                Setting::updateOrCreate(['key' => $key], ['value' => $value]);
+            }
+        });
+
+        return response()->json(Setting::values());
+    }
+}

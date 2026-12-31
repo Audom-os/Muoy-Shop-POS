@@ -1,0 +1,155 @@
+<script setup>
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import api from '../../api';
+import CustomerPicker from '../../components/CustomerPicker.vue';
+import Icon from '../../components/Icon.vue';
+import LoadMore from '../../components/LoadMore.vue';
+import PaymentDialog from '../../components/PaymentDialog.vue';
+import ProductTile from '../../components/ProductTile.vue';
+import SaleDone from '../../components/SaleDone.vue';
+import SearchBox from '../../components/SearchBox.vue';
+import { khr, usd } from '../../format';
+import { addToCart, cart, changeQuantity, clearCart, count, inCart, lineTotal, subtotal, total } from '../../posCart';
+import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
+import { usePage } from '../../usePage';
+
+const filters = reactive({ search: '', category: '', per_page: 48 });
+const { page, loading, load, more } = usePage('admin/products', filters);
+const searchBox = ref(null);
+const list = ref(null);
+const cartOpen = ref(false); // phones only: the cart covers the products
+const paying = ref(false);
+const choosing = ref(false); // the customer
+const sale = ref(null); // the sale just finished
+
+if (!shop.ready) loadShop().catch(toastError);
+
+// A new search or category starts at the top of the list again.
+watch(page, (now) => { if (now?.current_page === 1) list.value?.scrollTo(0, 0); });
+
+/** A barcode scanner types the code and presses Enter. */
+async function scan() {
+    const code = filters.search.trim();
+    if (!code) return;
+    try {
+        const [product] = (await api.get('admin/products', { sku: code })).data;
+        if (product) {
+            addToCart(product);
+            if (filters.search.trim() === code) filters.search = '';
+        } else if (page.value && !loading.value && !page.value.data.length) {
+            toast(`រកមិនឃើញកូដ «${code}»`, true);
+        }
+    } catch (e) {
+        toastError(e);
+    }
+}
+
+function paid(result) {
+    paying.value = false;
+    cartOpen.value = false;
+    sale.value = result;
+    clearCart();
+    load(); // fresh stock numbers, from the top
+}
+
+function choose(customer) {
+    cart.customer = customer;
+    choosing.value = false;
+}
+
+function next() {
+    sale.value = null;
+    nextTick(() => searchBox.value?.focus());
+}
+
+function keys(event) {
+    if (paying.value || choosing.value || sale.value) return;
+    if (event.key === 'F2') {
+        event.preventDefault();
+        searchBox.value?.focus();
+    } else if (event.key === 'F9' && cart.items.length && total.value >= 0) {
+        event.preventDefault();
+        paying.value = true;
+    }
+}
+onMounted(() => {
+    window.addEventListener('keydown', keys);
+    if (matchMedia('(pointer: fine)').matches) searchBox.value?.focus();
+});
+onBeforeUnmount(() => window.removeEventListener('keydown', keys));
+
+const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'];
+</script>
+
+<template>
+    <SaleDone v-if="sale" :sale="sale" @next="next" />
+
+    <div v-else class="flex h-dvh flex-col bg-mist">
+        <header class="on-dark flex h-16 shrink-0 items-center gap-3 bg-ink px-3 text-white sm:px-4">
+            <RouterLink :to="may('reports') ? adminHome() : { name: 'sales' }" class="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[15px] hover:bg-white/10" aria-label="ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង"><Icon name="back" /><span class="max-sm:hidden">គ្រប់គ្រង</span></RouterLink>
+            <img src="/images/logo-mark.png" alt="Muoy Shop" class="h-8 w-auto invert max-sm:hidden">
+            <h1 class="text-lg">POS</h1>
+            <form role="search" class="ml-auto w-full max-w-md" @submit.prevent="scan">
+                <SearchBox ref="searchBox" v-model="filters.search" placeholder="ស្កេន barcode ឬវាយឈ្មោះ (F2)" aria-label="ស្កេន ឬស្វែងរកទំនិញ" />
+            </form>
+        </header>
+
+        <div class="flex min-h-0 flex-1">
+            <main class="flex min-w-0 flex-1 flex-col">
+                <div class="flex shrink-0 gap-2 overflow-x-auto p-3 sm:px-4 md:flex-wrap">
+                    <button type="button" :class="chip(!filters.category)" :aria-pressed="!filters.category" @click="filters.category = ''">ទាំងអស់</button>
+                    <button v-for="c in shop.categories" :key="c.id" type="button" :class="chip(filters.category === c.id)" :aria-pressed="filters.category === c.id" @click="filters.category = c.id">{{ c.name }}</button>
+                </div>
+                <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-4">
+                    <p v-if="!page" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
+                    <p v-else-if="!page.data.length" class="py-20 text-center text-soft">រកមិនឃើញទំនិញទេ</p>
+                    <div v-else class="tile-grid">
+                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="inCart(p.id)?.quantity" below-zero @add="addToCart" />
+                    </div>
+                    <LoadMore :page="page" :loading="loading" @more="more" />
+                </div>
+                <button v-if="count" type="button" class="btn btn-dark m-3 mt-0 min-h-14 shrink-0 justify-between text-lg lg:hidden" @click="cartOpen = true"><span class="flex items-center gap-2"><Icon name="cart" />មើលកន្ត្រក ({{ count }})</span><b class="num">{{ usd(total) }}</b></button>
+            </main>
+
+            <aside class="flex w-full flex-col bg-white lg:w-96 lg:border-l lg:border-line" :class="cartOpen ? 'max-lg:fixed max-lg:inset-0 max-lg:z-20' : 'max-lg:hidden'" aria-label="កន្ត្រក">
+                <div class="flex min-h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
+                    <h2 class="text-lg">កន្ត្រក <span v-if="count" class="num">({{ count }})</span></h2>
+                    <div class="flex">
+                        <button v-if="cart.items.length" type="button" class="min-h-11 px-3 text-[15px] text-bad hover:underline" @click="clearCart">សម្អាត</button>
+                        <button type="button" class="icon-btn lg:hidden" aria-label="បិទកន្ត្រក" @click="cartOpen = false"><Icon name="close" /></button>
+                    </div>
+                </div>
+                <div class="flex shrink-0 items-center border-b border-line">
+                    <button type="button" class="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left hover:bg-mist" :aria-label="`អតិថិជន៖ ${cart.customer?.name ?? 'អតិថិជនទូទៅ'}។ ចុចដើម្បីប្ដូរ`" @click="choosing = true">
+                        <Icon name="users" />
+                        <span class="min-w-0 flex-1"><span class="block truncate text-[15px]" :class="cart.customer && 'font-medium'">{{ cart.customer?.name ?? 'អតិថិជនទូទៅ' }}</span><span v-if="cart.customer?.phone" class="num block text-sm text-soft">{{ cart.customer.phone }}</span></span>
+                        <span v-if="!cart.customer" class="shrink-0 text-[15px] font-medium underline underline-offset-4">ជ្រើសរើស</span>
+                    </button>
+                    <button v-if="cart.customer" type="button" class="icon-btn mr-2" aria-label="ដកអតិថិជនចេញ" @click="cart.customer = null"><Icon name="close" /></button>
+                </div>
+                <p v-if="cart.customer?.owed > 0" class="num shrink-0 border-b border-line bg-warn-bg px-4 py-1.5 text-sm text-warn">អតិថិជននេះនៅជំពាក់ {{ usd(cart.customer.owed) }}</p>
+                <p v-if="!cart.items.length" class="flex-1 px-6 py-20 text-center text-soft">ស្កេន ឬចុចលើទំនិញ ដើម្បីបញ្ចូលកន្ត្រក</p>
+                <ul v-else class="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
+                    <li v-for="i in cart.items" :key="i.id" class="px-4 py-3">
+                        <p class="flex justify-between gap-3 text-[15px]"><span>{{ i.name }}</span><b class="num shrink-0">{{ usd(lineTotal(i)) }}</b></p>
+                        <div class="mt-2 flex items-center gap-1">
+                            <button type="button" class="icon-btn border border-line" :aria-label="i.quantity > 1 ? `បន្ថយ ${i.name}` : `ដក ${i.name} ចេញ`" @click="changeQuantity(i, -1)"><Icon :name="i.quantity > 1 ? 'minus' : 'trash'" class="size-4" /></button>
+                            <span class="num w-10 text-center text-lg font-medium">{{ i.quantity }}</span>
+                            <button type="button" class="icon-btn border border-line" :aria-label="`បន្ថែម ${i.name}`" @click="changeQuantity(i, 1)"><Icon name="plus" class="size-4" /></button>
+                            <span class="num ml-2 text-[15px] text-soft">× {{ usd(i.price) }}</span>
+                        </div>
+                        <p v-if="i.quantity > i.stock" class="num mt-1.5 text-sm text-warn">{{ i.stock > 0 ? `លើសស្តុក (សល់ ${i.stock})` : 'អស់ស្តុក — នៅតែលក់បាន' }}</p>
+                    </li>
+                </ul>
+                <div class="shrink-0 space-y-3 border-t border-line p-4">
+                    <label class="flex items-center justify-between gap-3"><span>បញ្ចុះតម្លៃ ($)</span><input v-model="cart.discount" type="number" min="0" :max="subtotal" step="0.01" inputmode="decimal" class="field num w-28 text-right" placeholder="0.00"></label>
+                    <p v-if="total < 0" class="text-[15px] text-bad">បញ្ចុះតម្លៃលើសតម្លៃទំនិញ</p>
+                    <p class="num flex items-baseline justify-between"><span class="text-lg font-bold">សរុប</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
+                    <button type="button" class="btn btn-dark min-h-14 w-full text-lg" :disabled="!cart.items.length || total < 0" @click="paying = true">គិតលុយ<span class="text-sm font-normal opacity-70 max-lg:hidden">F9</span></button>
+                </div>
+            </aside>
+        </div>
+        <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
+        <PaymentDialog v-if="paying" @close="paying = false" @paid="paid" />
+    </div>
+</template>

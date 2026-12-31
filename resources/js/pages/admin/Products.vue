@@ -1,0 +1,64 @@
+<script setup>
+import { reactive, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import Icon from '../../components/Icon.vue';
+import Pager from '../../components/Pager.vue';
+import ProductImage from '../../components/ProductImage.vue';
+import SearchBox from '../../components/SearchBox.vue';
+import StockDialog from '../../components/StockDialog.vue';
+import { usd } from '../../format';
+import { may, shop } from '../../store';
+import { usePage } from '../../usePage';
+
+const route = useRoute();
+const fromLink = () => ({ category: Number(route.query.category) || '', stock: route.query.stock ?? '' });
+const filters = reactive({ search: '', ...fromLink(), per_page: 24 });
+// The menu link opens this same page without filters.
+watch(() => route.query, () => { if (route.name === 'products') Object.assign(filters, { search: '' }, fromLink()); });
+const { page, loading, load, reload } = usePage('admin/products', filters);
+const stocking = ref(null);
+
+function stockSaved() {
+    stocking.value = null;
+    reload();
+}
+</script>
+
+<template>
+    <div class="space-y-4">
+        <div class="panel grid grid-cols-2 gap-3 p-4 lg:grid-cols-[1fr_auto_auto_auto]">
+            <div class="max-lg:col-span-2"><SearchBox v-model="filters.search" placeholder="ឈ្មោះ ឬកូដទំនិញ" aria-label="ស្វែងរកទំនិញ" /></div>
+            <select v-model="filters.category" class="field" aria-label="ប្រភេទ">
+                <option value="">ប្រភេទទាំងអស់</option>
+                <option v-for="c in shop.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select>
+            <select v-model="filters.stock" class="field" aria-label="ស្តុក">
+                <option value="">ស្តុកទាំងអស់</option><option value="low">ជិតអស់</option><option value="out">អស់ស្តុក</option>
+            </select>
+            <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink max-lg:col-span-2"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
+        </div>
+
+        <p v-if="!page" class="py-16 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
+        <p v-else-if="!page.data.length" class="py-16 text-center text-soft">រកមិនឃើញទំនិញទេ</p>
+        <div v-else class="card-grid" :class="loading && 'opacity-60'">
+            <article v-for="p in page.data" :key="p.id" class="card flex flex-col overflow-hidden">
+                <component :is="may('products') ? 'RouterLink' : 'div'" v-bind="may('products') ? { to: { name: 'product-edit', params: { id: p.id } } } : {}" class="flex flex-1 flex-col" :class="may('products') && 'group'">
+                    <span class="relative block">
+                        <ProductImage :src="p.images?.[0]" :icon="p.category.icon" class="aspect-4/3! w-full" />
+                        <span v-if="!p.is_visible" class="absolute top-2 left-2 rounded bg-ink px-2 py-0.5 text-sm text-white">លាក់ពី Website</span>
+                    </span>
+                    <span class="flex flex-1 flex-col px-3 pt-3">
+                        <span class="line-clamp-2 text-[15px] leading-relaxed font-medium group-hover:underline group-hover:underline-offset-4">{{ p.name }}</span>
+                        <span class="num text-sm text-soft">{{ p.sku }} · {{ p.category.name }}</span>
+                        <span class="num mt-auto flex flex-wrap items-baseline gap-x-2 pt-2"><b class="text-lg">{{ usd(p.sale_price ?? p.price) }}</b><s v-if="p.sale_price != null" class="text-sm text-soft">{{ usd(p.price) }}</s></span>
+                        <span class="num flex flex-wrap justify-between gap-x-2 text-sm"><span v-if="may('cost')" class="text-soft">ដើម {{ usd(p.cost) }}</span><span class="font-medium" :class="p.stock <= 0 ? 'text-bad' : p.stock <= p.low_stock ? 'text-warn' : ''">{{ p.stock <= 0 ? `អស់ស្តុក${p.stock < 0 ? ` (${p.stock})` : ''}` : p.stock <= p.low_stock ? `ជិតអស់ ${p.stock}` : `ស្តុក ${p.stock}` }}</span></span>
+                    </span>
+                </component>
+                <div v-if="!may('stock')" class="pb-3" />
+                <div v-else class="p-3"><button type="button" class="btn btn-line w-full px-2" :aria-label="`កែស្តុក ${p.name}`" @click="stocking = p">កែស្តុក</button></div>
+            </article>
+        </div>
+        <Pager :page="page" @go="load" />
+        <StockDialog v-if="stocking" :product="stocking" @close="stocking = null" @saved="stockSaved" />
+    </div>
+</template>

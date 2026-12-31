@@ -1,0 +1,70 @@
+<?php
+
+use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CustomerController;
+use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\SaleController;
+use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ShopController;
+use App\Http\Controllers\SpaController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * The JSON API lives here, not in routes/api.php, because the Vue app is on
+ * the same domain and signs in with the normal Laravel session + CSRF cookie.
+ */
+Route::prefix('api')->group(function () {
+    // Customer website (public, read-only)
+    Route::get('shop', [ShopController::class, 'shop']);
+    Route::get('shop/products', [ShopController::class, 'products']);
+    Route::get('shop/products/{product}', [ShopController::class, 'product'])->whereNumber('product');
+
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('me', [AuthController::class, 'me']);
+
+    // Shop management (sign-in required)
+    Route::middleware('auth')->group(function () {
+        Route::post('logout', [AuthController::class, 'logout']);
+        Route::put('account', [AuthController::class, 'updateAccount']);
+
+        Route::prefix('admin')->group(function () {
+            // Every account: what is needed to sell
+            Route::get('products', [ProductController::class, 'index']);
+            Route::apiResource('customers', CustomerController::class)->only('index', 'store');
+            Route::post('sales/{sale}/pay', [SaleController::class, 'pay']);
+            Route::apiResource('sales', SaleController::class)->only('index', 'show', 'store');
+
+            // Staff accounts need the permission ticked in «អ្នកប្រើប្រាស់»
+            Route::middleware('allow:reports')->group(function () {
+                Route::get('dashboard', [ReportController::class, 'dashboard']);
+                Route::get('reports', [ReportController::class, 'show']);
+                Route::get('reports/export', [ReportController::class, 'export']);
+            });
+            Route::middleware('allow:products')->group(function () {
+                Route::post('uploads', [ProductController::class, 'upload']);
+                Route::apiResource('products', ProductController::class)->except('index');
+                Route::apiResource('categories', CategoryController::class)->except('show');
+            });
+            Route::middleware('allow:stock')->group(function () {
+                Route::get('stock-movements', [ProductController::class, 'movements']);
+                Route::post('products/{product}/stock', [ProductController::class, 'stock']);
+            });
+            Route::put('sales/{sale}/payment-method', [SaleController::class, 'changePaymentMethod'])->middleware('allow:payment_edit');
+            Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->middleware('allow:sales_cancel');
+            Route::put('customers/{customer}', [CustomerController::class, 'update'])->middleware('allow:customers_edit');
+            Route::delete('customers/{customer}', [CustomerController::class, 'destroy'])->middleware('allow:customers_delete');
+            Route::put('settings', [SettingController::class, 'update'])->middleware('allow:settings');
+
+            // Owners only
+            Route::apiResource('users', UserController::class)->except('show')->middleware('owner');
+        });
+    });
+
+    Route::any('{any}', fn () => abort(404))->where('any', '.*');
+});
+
+Route::get('product/{product}', [SpaController::class, 'product'])->whereNumber('product');
+Route::get('{any?}', [SpaController::class, 'index'])->where('any', '.*');

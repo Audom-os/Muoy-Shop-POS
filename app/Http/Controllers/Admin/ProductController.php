@@ -1,0 +1,194 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\StockMovement;
+use App\Support\Photo;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+
+class ProductController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'search' => 'nullable|string|max:100',
+            'sku' => 'nullable|string|max:50',
+            'category' => 'nullable|integer',
+            'stock' => 'nullable|in:low,out',
+            'per_page' => 'nullable|integer|between:1,50',
+        ]);
+
+        return response()->json(
+            Product::query()->with('category:id,name,icon')
+                ->search($data['search'] ?? null)
+                ->when($data['sku'] ?? null, fn ($q, $sku) => $q->whereRaw('LOWER(sku) = ?', [mb_strtolower($sku)]))
+                ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
+                ->when(($data['stock'] ?? null) === 'low', fn ($q) => $q->whereColumn('stock', '<=', 'low_stock'))
+                ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
+                ->latest('id')
+                ->paginate($data['per_page'] ?? 15)
+        );
+    }
+
+    public function show(Product $product): JsonResponse
+    {
+        return response()->json($product->load('category:id,name,icon')->toArray() + [
+            'title' => $product->title(),
+            'colours' => $product->colours()->get(['id', 'name', 'variant', 'sku', 'stock', 'images']),
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $this->validated($request);
+        $extra = $request->validate([
+            'stock' => 'nullable|integer|between:0,1000000',
+            'colour_of' => 'nullable|integer|exists:products,id',
+        ]);
+        $opening = $request->user()->allows('stock') ? (int) ($extra['stock'] ?? 0) : 0;
+
+        $product = DB::transaction(function () use ($data, $opening, $extra) {
+            $product = new Product($data);
+            if ($extra['colour_of'] ?? null) {
+                $first = Product::query()->lockForUpdate()->findOrFail($extra['colour_of']);
+                $product->joinGroupOf($first);
+                $product->cost = $data['cost'] ?? $first->cost;
+            }
+            $product->save();
+            $this->shareTitle($product);
+            if ($product->sku === null) {
+                $product->update(['sku' => $this->freeSku($product->id)]);
+            }
+            if ($opening > 0) {
+                $product->moveStock($opening, 'in', 'ស្តុកដំបូង');
+            }
+
+            return $product;
+        });
+
+        return response()->json($product, 201);
+    }
+
+    public function update(Request $request, Product $product): JsonResponse
+    {
+        $old = $product->images ?? [];
+        $data = $this->validated($request, $product);
+        $data['sku'] ??= $product->sku;
+        DB::transaction(function () use ($product, $data) {
+            $product->update($data);
+            $this->shareTitle($product);
+        });
+        $this->deleteImages(array_diff($old, $product->images ?? []));
+
+        return response()->json($product);
+    }
+
+    public function destroy(Product $product): Response
+    {
+        $images = $product->images ?? [];
+        $product->delete();
+        $this->deleteImages($images);
+
+        return response()->noContent();
+    }
+
+    /** Stock in (adds) or a recount (sets the real number on the shelf). */
+    public function stock(Request $request, Product $product): JsonResponse
+    {
+        $data = $request->validate([
+            'type' => 'required|in:in,adjust',
+            'quantity' => ['required', 'integer', 'max:1000000', $request->input('type') === 'in' ? 'min:1' : 'min:0'],
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        $product = DB::transaction(function () use ($product, $data) {
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $change = $data['type'] === 'in' ? $data['quantity'] : $data['quantity'] - $product->stock;
+            if ($change !== 0) {
+                $product->moveStock($change, $data['type'], $data['note'] ?? null);
+            }
+
+            return $product;
+        });
+
+        return response()->json($product);
+    }
+
+    public function movements(Request $request): JsonResponse
+    {
+        $data = $request->validate(['product' => 'nullable|integer', 'type' => 'nullable|in:in,adjust,sale,cancel']);
+
+        return response()->json(
+            StockMovement::query()->with(['product:id,name,sku', 'user:id,name'])
+                ->when($data['product'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
+                ->when($data['type'] ?? null, fn ($q, $type) => $q->where('type', $type))
+                ->latest('id')->paginate(24)
+        );
+    }
+
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate(['image' => 'required|image|mimes:jpg,jpeg,png,webp|max:6144']);
+        $path = $request->file('image')->store('products', 'uploads');
+        Photo::makeThumb($path);
+
+        return response()->json(['path' => "/uploads/{$path}"], 201);
+    }
+
+    private function validated(Request $request, ?Product $product = null): array
+    {
+        $seesCost = $request->user()->allows('cost');
+        $data = $request->validate([
+            'category_id' => 'required|exists:categories,id',
+            'name' => 'required|string|max:150', // without the colour
+            // A form opened before colours existed sends the full name and no colour: refuse it.
+            'variant' => [$product?->variant ? 'present' : 'nullable', 'nullable', 'string', 'max:100', Rule::requiredIf(fn () => $request->filled('colour_of'))],
+            'sku' => ['nullable', 'string', 'max:50', Rule::unique('products')->ignore($product)],
+            'description' => 'nullable|string|max:5000',
+            'cost' => $seesCost ? 'required|numeric|between:0,9999999' : 'exclude', // cannot change what they cannot see
+            'price' => 'required|numeric|between:0,9999999',
+            'sale_price' => 'nullable|numeric|min:0|lt:price',
+            'low_stock' => 'required|integer|between:0,100000',
+            'images' => 'nullable|array|max:6',
+            'images.*' => ['string', 'regex:#^/uploads/products/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)$#'],
+            'is_visible' => 'required|boolean',
+            'is_featured' => 'required|boolean',
+        ], ['variant.present' => 'ទំព័រនេះចាស់ហើយ សូម Refresh រួចកែម្ដងទៀត']);
+        $data['variant'] ??= null;
+        $data['name'] = Product::fullName($data['name'], $data['variant']);
+
+        return $data;
+    }
+
+    /** All colours of one item keep the same title and category. */
+    private function shareTitle(Product $product): void
+    {
+        foreach ($product->colours()->whereKeyNot($product->id)->get() as $colour) {
+            $colour->update(['name' => Product::fullName($product->title(), $colour->variant), 'category_id' => $product->category_id]);
+        }
+    }
+
+    private function freeSku(int $id): string
+    {
+        $sku = sprintf('MS%04d', $id);
+
+        return Product::where('sku', $sku)->exists() ? $sku.'-'.strtoupper(bin2hex(random_bytes(2))) : $sku;
+    }
+
+    private function deleteImages(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (! Product::whereJsonContains('images', $path)->exists()) {
+                $file = substr($path, strlen('/uploads/'));
+                Storage::disk('uploads')->delete([$file, Photo::thumb($file)]);
+            }
+        }
+    }
+}

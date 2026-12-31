@@ -1,0 +1,39 @@
+<script setup>
+import { computed } from 'vue';
+import { changeFor, dateTime, khr, paymentText, riel, usd } from '../format';
+import { shop } from '../store';
+
+const props = defineProps({ sale: { type: Object, required: true } });
+const at = computed(() => props.sale.exchange_rate ?? undefined);
+const change = computed(() => changeFor(props.sale.total, props.sale.received_usd, props.sale.received_khr, at.value));
+</script>
+
+<template>
+    <div class="receipt num bg-white text-ink">
+        <img src="/images/logo-full.png" :alt="shop.settings.shop_name" class="mx-auto w-28">
+        <p class="mt-1 text-center">{{ shop.settings.phone }}<br v-if="shop.settings.address">{{ shop.settings.address }}</p>
+
+        <div class="mt-2 border-t border-dashed border-ink pt-2">
+            <p class="flex justify-between gap-2"><span>{{ sale.invoice_no }}</span><span>{{ dateTime(sale.sold_at) }}</span></p>
+            <p v-if="sale.customer">អតិថិជន៖ {{ sale.customer.name }}</p>
+        </div>
+
+        <ul class="my-2 space-y-1 border-y border-dashed border-ink py-2">
+            <li v-for="i in sale.items" :key="i.id">
+                {{ i.product_name }}
+                <span class="flex justify-between"><span>{{ i.quantity }} × {{ usd(i.unit_price) }}</span><span>{{ usd(i.line_total) }}</span></span>
+            </li>
+        </ul>
+
+        <p v-if="sale.discount > 0" class="flex justify-between"><span>បញ្ចុះតម្លៃ</span><span>-{{ usd(sale.discount) }}</span></p>
+        <p class="flex justify-between text-base font-bold"><span>សរុប</span><span>{{ usd(sale.total) }}</span></p>
+        <p class="text-right">{{ khr(sale.total, at) }}</p>
+
+        <template v-if="sale.received_usd !== null && sale.received_usd !== undefined">
+            <p class="flex justify-between"><span>ប្រាក់ទទួល</span><span>{{ [sale.received_usd > 0 && usd(sale.received_usd), sale.received_khr > 0 && riel(sale.received_khr)].filter(Boolean).join(' + ') || usd(0) }}</span></p>
+            <p class="flex justify-between"><span>ប្រាក់អាប់</span><span>{{ usd(change.usd) }}</span></p>
+        </template>
+        <p v-else class="flex justify-between"><span>បង់ប្រាក់</span><span>{{ paymentText(sale) }}</span></p>
+        <p class="mt-3 text-center">សូមអរគុណ!</p>
+    </div>
+</template>

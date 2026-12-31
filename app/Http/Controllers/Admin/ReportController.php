@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Exports\SalesReport;
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use Carbon\CarbonPeriod;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+/**
+ * Revenue counts every sale that is not cancelled, including unpaid ones;
+ * money still owed is reported separately. Profit is revenue minus cost.
+ */
+class ReportController extends Controller
+{
+    public function dashboard(): JsonResponse
+    {
+        $today = today();
+
+        return response()->json([
+            'today' => $this->totals($today, $today),
+            'month' => $this->totals($today->copy()->startOfMonth(), $today),
+            'owed' => (float) Sale::where('status', 'unpaid')->sum('total'),
+            'owed_count' => Sale::where('status', 'unpaid')->count(),
+            'daily' => $this->daily($today->copy()->subDays(13), $today),
+            'low_stock_count' => Product::whereColumn('stock', '<=', 'low_stock')->count(),
+            'low_stock' => Product::query()->with('category:id,name,icon')->whereColumn('stock', '<=', 'low_stock')
+                ->orderBy('stock')->limit(6)->get(['id', 'category_id', 'name', 'sku', 'stock', 'low_stock', 'images']),
+            'recent' => Sale::query()->with('customer:id,name')->orderByDesc('sold_at')->orderByDesc('id')->limit(6)->get(),
+        ]);
+    }
+
+    public function show(Request $request): JsonResponse
+    {
+        return response()->json($this->report(...$this->range($request), products: 20));
+    }
+
+    /** The same report as an Excel file, with every invoice and product. */
+    public function export(Request $request): BinaryFileResponse
+    {
+        [$from, $to] = $this->range($request);
+        $sales = $this->between(Sale::query()->active(), $from, $to)
+            ->with(['customer:id,name,phone', 'user:id,name'])->withSum('items as items_count', 'quantity')
+            ->orderBy('sold_at')->orderBy('id')->get();
+        $withoutCost = $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->where('sales.status', '!=', 'cancelled')->where('sale_items.unit_cost', 0), $from, $to)
+            ->distinct()->count('sale_items.product_name');
+
+        $file = tempnam(sys_get_temp_dir(), 'report');
+        (new SalesReport($this->report($from, $to) + ['without_cost' => $withoutCost], $sales, $from, $to,
+            $request->user()->allows('cost'), $request->user()->name))->save($file);
+
+        $days = $from->isSameDay($to) ? $from->format('Y-m-d') : "{$from->format('Y-m-d')}_{$to->format('Y-m-d')}";
+
+        return response()->download($file, "muoy-shop-report-{$days}.xlsx", [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend();
+    }
+
+    /** @return array{Carbon, Carbon} */
+    private function range(Request $request): array
+    {
+        $data = $request->validate([
+            'from' => 'required|date_format:Y-m-d',
+            'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+        ]);
+        $from = Carbon::parse($data['from']);
+        $to = Carbon::parse($data['to']);
+        abort_if($from->diffInDays($to) > 366, 422, 'សូមជ្រើសរយៈពេលមិនលើស 1 ឆ្នាំ');
+
+        return [$from, $to];
+    }
+
+    private function report(Carbon $from, Carbon $to, ?int $products = null): array
+    {
+        $sales = fn () => $this->between(Sale::query()->active(), $from, $to);
+
+        return [
+            'totals' => $this->totals($from, $to),
+            'daily' => $this->daily($from, $to),
+            'channels' => $sales()->selectRaw('channel as name, COUNT(*) as orders, SUM(total) as revenue')
+                ->groupBy('channel')->orderByDesc('revenue')->get(),
+            'payments' => $this->payments($from, $to),
+            'products' => $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+                ->where('sales.status', '!=', 'cancelled'), $from, $to)
+                ->selectRaw('sale_items.product_name as name, SUM(sale_items.quantity) as qty, SUM(sale_items.line_total) as revenue, SUM(sale_items.line_total - sale_items.unit_cost * sale_items.quantity) as profit')
+                ->groupBy('sale_items.product_name')->orderByDesc('revenue')->when($products, fn ($q) => $q->limit($products))->get(),
+        ];
+    }
+
+    /**
+     * Money by where it went: cash, each KHQR bank, still owed. "other" only holds
+     * sales whose method is no longer offered, so the parts always add up to revenue.
+     */
+    private function payments(Carbon $from, Carbon $to): array
+    {
+        $result = array_fill_keys([...Sale::PAYMENTS, 'unpaid', 'other'], ['orders' => 0, 'revenue' => 0.0]);
+
+        $rows = $this->between(Sale::query()->active(), $from, $to)
+            ->selectRaw('status, payment_method, COUNT(*) as orders, SUM(total) as revenue')
+            ->groupBy('status', 'payment_method')->toBase()->get();
+
+        foreach ($rows as $row) {
+            $key = match (true) {
+                $row->status === 'unpaid' => 'unpaid',
+                in_array($row->payment_method, Sale::PAYMENTS, true) => $row->payment_method,
+                default => 'other',
+            };
+            $result[$key]['orders'] += (int) $row->orders;
+            $result[$key]['revenue'] = round($result[$key]['revenue'] + (float) $row->revenue, 2);
+        }
+
+        return $result;
+    }
+
+    private function between(Builder $query, Carbon $from, Carbon $to): Builder
+    {
+        return $query->whereBetween('sales.sold_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()]);
+    }
+
+    private function totals(Carbon $from, Carbon $to): array
+    {
+        $row = $this->between(Sale::query()->active(), $from, $to)
+            ->selectRaw('COUNT(*) as orders, COALESCE(SUM(total), 0) as revenue, COALESCE(SUM(total - cost_total), 0) as profit, COALESCE(SUM(discount), 0) as discount')
+            ->toBase()->first();
+
+        return [
+            'orders' => (int) $row->orders,
+            'revenue' => round((float) $row->revenue, 2),
+            'discount' => round((float) $row->discount, 2),
+        ] + (auth()->user()->allows('cost') ? ['profit' => round((float) $row->profit, 2)] : []);
+    }
+
+    /** One row per day, with zero for days without sales. */
+    private function daily(Carbon $from, Carbon $to): array
+    {
+        $rows = $this->between(Sale::query()->active(), $from, $to)
+            ->selectRaw("DATE(sold_at) as day, COUNT(*) as orders, SUM(total) as revenue,
+                SUM(CASE WHEN status = 'paid' AND payment_method = 'cash' THEN total ELSE 0 END) as cash,
+                SUM(CASE WHEN status = 'paid' AND payment_method = 'aba' THEN total ELSE 0 END) as aba,
+                SUM(CASE WHEN status = 'paid' AND payment_method = 'acleda' THEN total ELSE 0 END) as acleda,
+                SUM(CASE WHEN status = 'unpaid' THEN total ELSE 0 END) as unpaid")
+            ->groupByRaw('DATE(sold_at)')->toBase()->get()->keyBy('day');
+
+        return collect(CarbonPeriod::create($from, $to))->map(function ($date) use ($rows) {
+            $row = $rows->get($date->format('Y-m-d'));
+
+            return [
+                'date' => $date->format('Y-m-d'),
+                'orders' => (int) ($row->orders ?? 0),
+                'revenue' => round((float) ($row->revenue ?? 0), 2),
+                'cash' => round((float) ($row->cash ?? 0), 2),
+                'aba' => round((float) ($row->aba ?? 0), 2),
+                'acleda' => round((float) ($row->acleda ?? 0), 2),
+                'unpaid' => round((float) ($row->unpaid ?? 0), 2),
+            ];
+        })->values()->all();
+    }
+}

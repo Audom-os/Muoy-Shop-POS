@@ -1,0 +1,86 @@
+@import '@fontsource/kantumruy-pro/400.css';
+@import '@fontsource/kantumruy-pro/500.css';
+@import '@fontsource/kantumruy-pro/700.css';
+@import 'tailwindcss';
+@source '../js';
+@source '../views';
+
+/* Black and white from the logo. Colour is only used to say something:
+   red = discount or problem, green = paid, amber = waiting. */
+@theme {
+    --font-sans: 'Kantumruy Pro', 'Khmer OS Battambang', 'Leelawadee UI', sans-serif;
+    --color-ink: #0b0b0c;
+    --color-soft: #5a5a61;
+    --color-line: #dfdfe3;
+    --color-mist: #f4f4f6;
+    --color-bad: #c02a1f;
+    --color-bad-bg: #fcebe9;
+    --color-good: #17683c;
+    --color-good-bg: #e6f4ec;
+    --color-warn: #825300;
+    --color-warn-bg: #fdf2dc;
+}
+
+@layer base {
+    html { -webkit-text-size-adjust: 100%; }
+    body { @apply bg-white font-sans text-ink antialiased; line-height: 1.7; }
+    h1, h2, h3 { font-weight: 700; line-height: 1.5; text-wrap: balance; }
+    button, [role='button'], select { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+    .on-dark :focus-visible { outline-color: #fff; }
+}
+
+@layer components {
+    .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-2 text-[15px] font-medium whitespace-nowrap transition-colors disabled:opacity-45; }
+    .btn-dark { @apply bg-ink text-white hover:bg-neutral-700; }
+    .btn-line { @apply border border-line bg-white text-ink hover:border-ink; }
+    .btn-bad { @apply border border-bad/40 bg-white text-bad hover:bg-bad-bg; }
+    .icon-btn { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-soft hover:bg-mist hover:text-ink; }
+    .field { @apply min-h-11 w-full rounded-lg border border-neutral-400 bg-white px-3 py-2 text-[15px] text-ink placeholder:text-neutral-500 focus:border-ink focus:outline-1 focus:outline-offset-0 focus:outline-ink; }
+    .label { @apply mb-1 block text-sm font-medium; }
+    .panel { @apply rounded-xl border border-line bg-white; }
+    .card { @apply rounded-xl border border-line bg-white; }
+    /* Two columns on phones, then as many as fit. */
+    .card-grid { @apply grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] sm:gap-4; }
+    .tile-grid { @apply grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]; }
+    .link { @apply font-medium underline decoration-neutral-400 underline-offset-4 hover:decoration-ink; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    .table-wrap { @apply relative overflow-x-auto; }
+    .table { @apply w-full border-collapse text-[15px]; }
+    .table th { @apply border-b border-line px-4 py-3 text-left text-sm font-medium whitespace-nowrap text-soft; }
+    .table td { @apply border-b border-line px-4 py-3 align-middle; }
+    .table tbody tr:last-child td { @apply border-b-0; }
+    .table .num { white-space: nowrap; }
+    .table .r { @apply text-right whitespace-nowrap; font-variant-numeric: tabular-nums; }
+}
+
+/* Motion on the customer website. Admin and POS stay still, so work is not slowed down. */
+@keyframes rise { from { opacity: 0; transform: translateY(.75rem); } }
+@keyframes fade { from { opacity: 0; } }
+.rise { animation: rise .3s cubic-bezier(.2, .7, .2, 1) var(--wait, 0s) backwards; }
+.fade { animation: fade .15s ease-out backwards; }
+[data-reveal='wait'] { opacity: 0; }
+[data-reveal='in'] { animation: rise .25s cubic-bezier(.2, .7, .2, 1) backwards; }
+.shop .btn { transition: color .15s, background-color .15s, border-color .15s, scale .15s; }
+.shop .btn:active { scale: .97; }
+.nav-link { position: relative; }
+.nav-link::after { content: ''; position: absolute; inset: auto 0 -2px; height: 2px; background: var(--color-ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+.nav-link:hover::after, .nav-link.is-on::after { transform: scaleX(1); }
+.drop-enter-active, .drop-leave-active { transition: opacity .2s, translate .2s; }
+.drop-enter-from, .drop-leave-to { opacity: 0; translate: 0 -.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* Till receipt: sized for 80mm paper; the printer driver sets the paper length. */
+@page receipt { margin: 3mm; }
+.receipt { page: receipt; width: 72mm; max-width: 100%; font-size: 13px; line-height: 1.6; }
+
+@media print {
+    .no-print { display: none !important; }
+    body { background: #fff; }
+    [data-reveal] { opacity: 1; animation: none; }
+}

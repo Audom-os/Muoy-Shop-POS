@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Setting extends Model
+{
+    public const DEFAULTS = [
+        'shop_name' => 'Muoy Shop',
+        'tagline' => 'Fashion & accessories',
+        'phone' => '092 235 446',
+        'address' => '',
+        'hours' => '',
+        'telegram' => 'https://t.me/muoy_shop',
+        'facebook' => 'https://facebook.com/muoyshop',
+        'tiktok' => 'https://www.tiktok.com/@muoy_shop',
+        'exchange_rate' => '4100',
+    ];
+
+    public $timestamps = false;
+
+    public $incrementing = false;
+
+    protected $primaryKey = 'key';
+
+    protected $keyType = 'string';
+
+    protected $fillable = ['key', 'value'];
+
+    /** Every setting is public: the website shows them. Keep secrets in .env. */
+    public static function values(): array
+    {
+        $stored = static::query()->pluck('value', 'key')->map(fn ($v) => $v ?? '')->all();
+
+        return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+    }
+}

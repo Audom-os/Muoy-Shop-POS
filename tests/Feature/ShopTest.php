@@ -1,0 +1,633 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\User;
+use App\Support\Photo;
+use Database\Seeders\DemoSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class ShopTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function product(array $attributes = [], int $stock = 10): Product
+    {
+        $category = Category::firstOrCreate(['name' => 'ខ្សែក'], ['icon' => 'necklace']);
+        $product = Product::create($attributes + [
+            'category_id' => $category->id, 'name' => 'ខ្សែកប្រាក់', 'cost' => 4, 'price' => 10,
+            'low_stock' => 3, 'images' => [], 'is_visible' => true, 'is_featured' => false,
+        ]);
+        if ($stock) {
+            $product->moveStock($stock, 'in');
+        }
+
+        return $product;
+    }
+
+    private function salePayload(Product $product, array $extra = [], int $qty = 2, float $price = 10): array
+    {
+        return $extra + [
+            'items' => [['product_id' => $product->id, 'quantity' => $qty, 'unit_price' => $price]],
+            'channel' => 'shop', 'payment_method' => 'cash', 'status' => 'paid',
+        ];
+    }
+
+    private function signIn(): void
+    {
+        $this->actingAs(User::factory()->create());
+    }
+
+    public function test_visitors_can_browse_but_never_see_cost_or_stock_numbers(): void
+    {
+        $product = $this->product();
+
+        foreach (['/api/shop/products', "/api/shop/products/{$product->id}"] as $url) {
+            $response = $this->getJson($url)->assertOk()->assertSee('in_stock');
+            $this->assertStringNotContainsString('"cost"', $response->content());
+            $this->assertStringNotContainsString('"stock"', $response->content());
+        }
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('categories.0.products_count', 1);
+    }
+
+    public function test_hidden_products_are_not_on_the_website(): void
+    {
+        $product = $this->product(['is_visible' => false]);
+
+        $this->getJson('/api/shop/products')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson("/api/shop/products/{$product->id}")->assertNotFound();
+        $this->withoutVite()->get("/product/{$product->id}")->assertNotFound();
+    }
+
+    public function test_shared_product_links_carry_name_and_price(): void
+    {
+        $product = $this->product(['sale_price' => 7.5]);
+
+        $this->withoutVite()->get("/product/{$product->id}")->assertOk()
+            ->assertSee('og:title', false)->assertSee('ខ្សែកប្រាក់')->assertSee('$7.50');
+    }
+
+    public function test_price_sort_uses_the_discounted_price(): void
+    {
+        $this->product(['name' => 'A', 'price' => 10]);
+        $this->product(['name' => 'B', 'price' => 20, 'sale_price' => 5]);
+
+        $this->getJson('/api/shop/products?sort=price_asc')->assertJsonPath('data.0.name', 'B');
+        $this->getJson('/api/shop/products?sale=1')->assertJsonCount(1, 'data');
+    }
+
+    public function test_colours_of_one_item_are_one_product_on_the_website(): void
+    {
+        $this->signIn();
+        $other = $this->product(['name' => 'ផ្សេង', 'price' => 4]);
+        $black = $this->product(['name' => 'មួក 1 – ខ្មៅ', 'variant' => 'ខ្មៅ', 'price' => 5]);
+        $form = ['category_id' => $black->category_id, 'name' => 'មួក 1', 'cost' => 2, 'price' => 3, 'low_stock' => 1,
+            'images' => [], 'is_visible' => true, 'is_featured' => false, 'colour_of' => $black->id];
+
+        $this->postJson('/api/admin/products', $form)->assertJsonValidationErrorFor('variant');
+        $red = $this->postJson('/api/admin/products', $form + ['variant' => 'ក្រហម'])->assertCreated()
+            ->assertJsonPath('name', 'មួក 1 – ក្រហម')->json('id');
+
+        // Red is newer but out of stock, so black stands for the item.
+        $this->getJson('/api/shop/products')->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.id', $black->id)->assertJsonPath('data.0.title', 'មួក 1')
+            ->assertJsonPath('data.0.options_count', 2)->assertJsonPath('data.0.price_from', 3)
+            ->assertJsonPath('data.1.options_count', 1)->assertJsonPath('data.1.price_from', null);
+        $this->getJson('/api/shop/products?sort=price_asc')->assertJsonPath('data.0.id', $black->id);
+        $this->getJson('/api/shop/products?sort=price_desc')->assertJsonPath('data.0.id', $other->id);
+        $this->getJson('/api/shop/products?search='.urlencode('ក្រហម'))->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $red);
+
+        $page = $this->getJson("/api/shop/products/{$red}")->assertJsonPath('product.variant', 'ក្រហម')
+            ->assertJsonCount(1, 'related')->assertJsonPath('related.0.id', $other->id);
+        $this->assertSame([$red, $black->id], $page->json('options.*.id'));
+        $this->assertStringNotContainsString('"stock"', $page->content());
+
+        // A new title reaches every colour; an old open form cannot damage the names.
+        unset($form['colour_of']);
+        $this->putJson("/api/admin/products/{$red}", $form)->assertJsonValidationErrorFor('variant');
+        $this->putJson("/api/admin/products/{$red}", ['name' => 'មួក 2', 'variant' => 'ក្រហម', 'is_visible' => false] + $form)->assertOk();
+        $this->assertSame('មួក 2 – ខ្មៅ', $black->refresh()->name);
+        $this->getJson("/api/admin/products/{$black->id}")->assertJsonPath('title', 'មួក 2')->assertJsonCount(2, 'colours');
+
+        // A hidden colour is no longer offered.
+        $this->getJson("/api/shop/products/{$black->id}")->assertJsonCount(1, 'options');
+        $this->getJson('/api/shop/products')->assertJsonPath('data.0.options_count', 1)->assertJsonPath('data.0.price_from', null);
+    }
+
+    #[DataProvider('adminUrls')]
+    public function test_management_needs_sign_in(string $method, string $url): void
+    {
+        $this->json($method, $url)->assertUnauthorized();
+    }
+
+    public static function adminUrls(): array
+    {
+        return [
+            ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'],
+            ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
+            ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
+        ];
+    }
+
+    public function test_sign_in(): void
+    {
+        User::factory()->create(['email' => 'a@b.com', 'password' => 'secret-pass']);
+
+        $this->postJson('/api/login', ['email' => 'a@b.com', 'password' => 'wrong'])->assertUnprocessable();
+        $this->assertGuest();
+        $this->postJson('/api/login', ['email' => 'a@b.com', 'password' => 'secret-pass'])
+            ->assertOk()->assertJsonPath('user.email', 'a@b.com');
+        $this->assertAuthenticated();
+    }
+
+    public function test_staff_can_sell_but_never_see_cost_or_owner_pages(): void
+    {
+        $product = $this->product();
+        $this->actingAs(User::factory()->create(['role' => 'staff']));
+
+        $sale = $this->postJson('/api/admin/sales', $this->salePayload($product))->assertCreated();
+        $id = $sale->json('id');
+        $customer = $this->postJson('/api/admin/customers', ['name' => 'ក'])->assertCreated()->json('id');
+        foreach ([$sale, $this->getJson('/api/admin/products'), $this->getJson('/api/admin/sales'), $this->getJson("/api/admin/sales/{$id}"),
+            $this->putJson("/api/admin/sales/{$id}/payment-method", ['payment_method' => 'aba']), $this->getJson('/api/admin/customers')] as $response) {
+            $this->assertTrue($response->isSuccessful());
+            $this->assertStringNotContainsString('cost', $response->content());
+        }
+
+        foreach ([['GET', 'dashboard'], ['GET', 'reports'], ['GET', 'users'], ['POST', 'users'], ['PUT', 'settings'], ['POST', 'products'], ['GET', "products/{$product->id}"],
+            ['PUT', "products/{$product->id}"], ['DELETE', "products/{$product->id}"], ['POST', "products/{$product->id}/stock"], ['GET', 'stock-movements'],
+            ['GET', 'categories'], ['POST', 'uploads'], ['POST', "sales/{$id}/cancel"], ['DELETE', "customers/{$customer}"]] as [$method, $url]) {
+            $this->json($method, "/api/admin/{$url}")->assertForbidden();
+        }
+    }
+
+    public function test_owner_ticks_what_each_staff_account_may_do(): void
+    {
+        $product = $this->product(['cost' => 4]);
+        $owner = User::factory()->create();
+        $staff = User::factory()->create(['role' => 'staff']);
+        $tick = function (array $permissions) use ($owner, $staff) {
+            $this->actingAs($owner)->putJson("/api/admin/users/{$staff->id}", ['name' => 'ក', 'email' => $staff->email, 'role' => 'staff', 'is_active' => true, 'permissions' => $permissions])->assertOk();
+            $this->actingAs($staff->refresh());
+        };
+        $range = 'from='.today()->toDateString().'&to='.today()->toDateString();
+        $customer = $this->actingAs($staff)->postJson('/api/admin/customers', ['name' => 'ក'])->json('id');
+        $sale = $this->postJson('/api/admin/sales', $this->salePayload($product))->json('id');
+        // permission => requests it opens: method, address, data
+        $doors = [
+            'reports' => [['GET', 'dashboard'], ['GET', "reports?{$range}"]],
+            'products' => [['GET', "products/{$product->id}"], ['GET', 'categories']],
+            'stock' => [['GET', 'stock-movements'], ['POST', "products/{$product->id}/stock", ['type' => 'in', 'quantity' => 1]]],
+            'payment_edit' => [['PUT', "sales/{$sale}/payment-method", ['payment_method' => 'aba']]],
+            'customers_edit' => [['PUT', "customers/{$customer}", ['name' => 'ខ']]],
+            'settings' => [['PUT', 'settings', ['shop_name' => 'M', 'exchange_rate' => 4100]]],
+            'sales_cancel' => [['POST', "sales/{$sale}/cancel"]],
+            'customers_delete' => [['DELETE', "customers/{$customer}"]],
+        ];
+        $this->assertEqualsCanonicalizing(User::PERMISSIONS, [...array_keys($doors), 'cost']);
+        foreach ($doors as $permission => $requests) {
+            $tick(array_values(array_diff(User::PERMISSIONS, [$permission])));
+            foreach ($requests as $r) {
+                $this->json($r[0], "/api/admin/{$r[1]}", $r[2] ?? [])->assertForbidden();
+            }
+            $tick([$permission]);
+            foreach ($requests as $r) {
+                $answer = $this->json($r[0], "/api/admin/{$r[1]}", $r[2] ?? [])->assertSuccessful();
+                $this->assertDoesNotMatchRegularExpression('/cost|profit/', $answer->content(), $r[1]);
+            }
+            $this->getJson('/api/admin/users')->assertForbidden();
+        }
+
+        // Products without cost: the cost stays as it was, and a new colour copies it.
+        $tick(['products']);
+        $form = ['category_id' => $product->category_id, 'name' => 'ក', 'variant' => 'ខ្មៅ', 'price' => 9, 'low_stock' => 1, 'images' => [], 'is_visible' => true, 'is_featured' => false, 'cost' => 1, 'stock' => 50];
+        $this->putJson("/api/admin/products/{$product->id}", $form)->assertOk();
+        $new = $this->postJson('/api/admin/products', ['variant' => 'ស', 'colour_of' => $product->id] + $form)->assertCreated()->json('id');
+        $this->assertSame([4.0, 9.0], [$product->refresh()->cost, $product->price]);
+        $this->assertSame([4.0, 0], [Product::find($new)->cost, Product::find($new)->stock]);
+
+        $tick(['reports', 'cost']);
+        $this->getJson('/api/admin/dashboard')->assertJsonStructure(['today' => ['profit']]);
+        $this->getJson('/api/me')->assertJsonPath('user.permissions', ['reports', 'cost']);
+        $this->actingAs($owner)->postJson('/api/admin/users', ['name' => 'គ', 'email' => 'c@d.com', 'password' => 'long-enough', 'role' => 'staff', 'is_active' => true, 'permissions' => ['users']])
+            ->assertJsonValidationErrorFor('permissions.0');
+    }
+
+    public function test_owner_manages_accounts_but_not_their_own(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner);
+        $form = ['name' => 'ដារ៉ា', 'email' => 'dara@muoyshop.com', 'password' => 'first-pass', 'role' => 'staff', 'is_active' => true];
+
+        $this->postJson('/api/admin/users', ['password' => 'short'] + $form)->assertJsonValidationErrorFor('password');
+        $id = $this->postJson('/api/admin/users', $form)->assertCreated()->assertJsonMissingPath('password')->json('id');
+        $this->postJson('/api/admin/users', $form)->assertJsonValidationErrorFor('email');
+        $this->getJson('/api/admin/users')->assertJsonCount(2);
+
+        $staff = User::find($id);
+        $token = $staff->remember_token;
+        $this->putJson("/api/admin/users/{$id}", ['password' => '', 'name' => 'ដារ៉ា ២'] + $form)->assertOk();
+        $this->assertTrue(Hash::check('first-pass', $staff->refresh()->password));
+        $this->putJson("/api/admin/users/{$id}", ['password' => 'second-pass'] + $form)->assertOk();
+        $this->assertTrue(Hash::check('second-pass', $staff->refresh()->password));
+        $this->assertNotSame($token, $staff->remember_token);
+
+        $this->putJson("/api/admin/users/{$owner->id}", ['role' => 'staff', 'email' => $owner->email] + $form)->assertUnprocessable();
+        $this->deleteJson("/api/admin/users/{$owner->id}")->assertUnprocessable();
+        $this->assertTrue($owner->refresh()->isOwner());
+
+        $product = $this->product();
+        $this->actingAs($staff)->postJson('/api/admin/sales', $this->salePayload($product))->assertCreated();
+        $this->actingAs($owner)->deleteJson("/api/admin/users/{$id}")->assertUnprocessable();
+        $fresh = $this->postJson('/api/admin/users', ['email' => 'x@muoyshop.com'] + $form)->json('id');
+        $this->deleteJson("/api/admin/users/{$fresh}")->assertNoContent();
+    }
+
+    public function test_a_switched_off_account_stops_at_once(): void
+    {
+        $user = User::factory()->create(['email' => 'off@b.com', 'password' => 'secret-pass']);
+        $login = ['email' => 'off@b.com', 'password' => 'secret-pass'];
+        $this->postJson('/api/login', $login)->assertOk()->assertJsonPath('user.role', 'owner');
+
+        User::whereKey($user->id)->update(['is_active' => false]);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/admin/sales')->assertUnauthorized();
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('user', null);
+        $this->postJson('/api/login', $login)->assertUnprocessable();
+    }
+
+    public function test_a_sale_calculates_totals_and_takes_stock(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+
+        $this->postJson('/api/admin/sales', $this->salePayload($product, [
+            'discount' => 1.5, 'customer_name' => 'សុខា', 'customer_phone' => '012 345 678',
+        ]))->assertCreated()
+            ->assertJsonPath('invoice_no', 'INV-00001')
+            ->assertJsonPath('total', 18.5)
+            ->assertJsonPath('customer.name', 'សុខា');
+
+        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertEquals(8, Sale::first()->cost_total);
+        $this->assertDatabaseHas('stock_movements', ['type' => 'sale', 'quantity' => -2, 'stock_after' => 8]);
+    }
+
+    public function test_pos_cash_in_dollars_and_riel(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+        $url = '/api/admin/sales';
+
+        // $20 total: $15 + 20,500 riel at 4,100 is exactly enough.
+        $this->postJson($url, $this->salePayload($product, ['received_usd' => 15, 'received_khr' => 20500]))
+            ->assertCreated()->assertJsonPath('received_khr', 20500)->assertJsonPath('exchange_rate', 4100);
+        $this->postJson($url, $this->salePayload($product, ['received_usd' => 15, 'received_khr' => 20000]))
+            ->assertJsonValidationErrorFor('received_usd');
+        $this->postJson($url, $this->salePayload($product, ['received_usd' => 5, 'payment_method' => 'aba']))
+            ->assertCreated()->assertJsonMissing(['received_usd' => 5]);
+        $this->assertDatabaseCount('sales', 2);
+    }
+
+    public function test_a_sale_can_belong_to_a_customer_chosen_from_the_list(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+        // Two people with the same name and no phone: only the id tells them apart.
+        $this->postJson('/api/admin/customers', ['name' => 'សុខា'])->assertCreated();
+        $id = $this->postJson('/api/admin/customers', ['name' => 'សុខា'])->json('id');
+
+        $this->postJson('/api/admin/sales', $this->salePayload($product, ['customer_id' => $id, 'status' => 'unpaid']))
+            ->assertCreated()->assertJsonPath('customer.id', $id);
+        $this->postJson('/api/admin/sales', $this->salePayload($product, ['customer_id' => 999]))->assertJsonValidationErrorFor('customer_id');
+        $this->getJson('/api/admin/customers')->assertJsonPath('total', 2)->assertJsonPath('data.0.owed', 20);
+    }
+
+    public function test_riel_rounding_is_not_a_shortage(): void
+    {
+        $this->signIn();
+
+        // $5.50 is 22,550 riel, which the till may round to 22,500.
+        $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['received_khr' => 22500], 1, 5.5))->assertCreated();
+        $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['received_khr' => 22400], 1, 5.5))->assertUnprocessable();
+    }
+
+    public function test_report_splits_money_by_cash_and_each_khqr_bank(): void
+    {
+        $this->signIn();
+        $product = $this->product([], 100);
+        $sell = fn (int $qty, array $extra) => $this->postJson('/api/admin/sales', $this->salePayload($product, $extra, $qty));
+
+        $sell(1, ['payment_method' => 'cash'])->assertCreated();
+        $sell(2, ['payment_method' => 'aba'])->assertCreated();
+        $sell(3, ['payment_method' => 'aba'])->assertCreated();
+        $sell(4, ['payment_method' => 'acleda'])->assertCreated();
+        $sell(5, ['payment_method' => 'cod', 'status' => 'unpaid'])->assertCreated();
+        $cancelled = $sell(6, ['payment_method' => 'aba'])->json('id');
+        $this->postJson("/api/admin/sales/{$cancelled}/cancel")->assertOk();
+
+        $day = today()->format('Y-m-d');
+        $this->getJson("/api/admin/reports?from={$day}&to={$day}")->assertOk()
+            ->assertJsonPath('totals.revenue', 150)
+            ->assertJsonPath('payments.cash', ['orders' => 1, 'revenue' => 10])
+            ->assertJsonPath('payments.aba', ['orders' => 2, 'revenue' => 50])
+            ->assertJsonPath('payments.acleda', ['orders' => 1, 'revenue' => 40])
+            ->assertJsonPath('payments.unpaid', ['orders' => 1, 'revenue' => 50])
+            ->assertJsonPath('payments.other.orders', 0)
+            ->assertJsonPath('daily.0.cash', 10)->assertJsonPath('daily.0.aba', 50)
+            ->assertJsonPath('daily.0.acleda', 40)->assertJsonPath('daily.0.unpaid', 50);
+    }
+
+    public function test_report_downloads_as_excel(): void
+    {
+        $this->signIn();
+        $product = $this->product(['name' => '=1+1', 'cost' => 4]);
+        $this->postJson('/api/admin/sales', $this->salePayload($product, ['payment_method' => 'aba', 'customer_name' => '=2+2', 'customer_phone' => '012345678', 'discount' => 1]));
+        $this->postJson('/api/admin/sales', $this->salePayload($product, ['status' => 'unpaid', 'customer_name' => 'ខ'], 1));
+        $cancelled = $this->postJson('/api/admin/sales', $this->salePayload($product))->json('id');
+        $this->postJson("/api/admin/sales/{$cancelled}/cancel")->assertOk();
+        $url = '/api/admin/reports/export?from='.today()->subDays(3)->toDateString().'&to='.today()->toDateString();
+        $open = function () use ($url) {
+            $file = $this->get($url)->assertOk()->assertDownload('muoy-shop-report-'.today()->subDays(3)->toDateString().'_'.today()->toDateString().'.xlsx')->baseResponse->getFile()->getPathname();
+            $book = IOFactory::load($file);
+            unlink($file);
+
+            return $book;
+        };
+
+        $book = $open();
+        $this->assertSame(['សង្ខេប', 'ប្រចាំថ្ងៃ', 'វិក្កយបត្រ', 'ទំនិញលក់ដាច់'], $book->getSheetNames());
+        $rows = fn ($name) => $book->getSheetByName($name)->toArray(null, true, false);
+        $invoices = $rows('វិក្កយបត្រ');
+        $this->assertCount(8, $invoices); // heading, two invoices, total: the cancelled one is left out
+        $this->assertSame(['=2+2', '012345678'], [$invoices[5][2], $invoices[5][3]]);
+        $this->assertEquals([3, 30, 1, 29, 12, 17], array_slice($invoices[7], 8));
+        $this->assertEquals([2, 0, 19, 0, 10, 29], array_slice($rows('ប្រចាំថ្ងៃ')[6], 1));
+        $this->assertEquals([1, '=1+1', 3, 30, 12, 18], $rows('ទំនិញលក់ដាច់')[5]);
+        $this->assertStringContainsString('29', json_encode($rows('សង្ខេប')));
+
+        // Without the cost permission there is no cost or profit anywhere in the file.
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['reports']]));
+        $book = $open();
+        foreach ($book->getAllSheets() as $sheet) {
+            $text = json_encode($sheet->toArray(), JSON_UNESCAPED_UNICODE);
+            $this->assertStringNotContainsString('ចំណេញ', $text);
+            $this->assertStringNotContainsString('ថ្លៃដើម', $text);
+        }
+        $this->actingAs(User::factory()->create(['role' => 'staff']))->getJson($url)->assertForbidden();
+    }
+
+    public function test_paid_sales_must_say_how_the_money_came_in(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+
+        foreach (['cod', 'khqr'] as $method) {
+            $this->postJson('/api/admin/sales', $this->salePayload($product, ['payment_method' => $method]))
+                ->assertJsonValidationErrorFor('payment_method');
+        }
+    }
+
+    public function test_payment_method_of_a_paid_sale_can_be_corrected(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+        $id = $this->postJson('/api/admin/sales', $this->salePayload($product, ['received_usd' => 50]))->json('id');
+        $url = "/api/admin/sales/{$id}/payment-method";
+
+        $this->putJson($url, ['payment_method' => 'cash'])->assertOk()->assertJsonPath('received_usd', 50);
+        $this->putJson($url, ['payment_method' => 'cod'])->assertJsonValidationErrorFor('payment_method');
+        $this->putJson($url, ['payment_method' => 'acleda'])->assertOk()
+            ->assertJsonPath('payment_method', 'acleda')->assertJsonPath('received_usd', null)
+            ->assertJsonPath('total', 20)->assertJsonPath('status', 'paid');
+
+        $day = today()->format('Y-m-d');
+        $this->getJson("/api/admin/reports?from={$day}&to={$day}")
+            ->assertJsonPath('payments.cash.revenue', 0)->assertJsonPath('payments.acleda.revenue', 20);
+        $this->assertSame(8, $product->fresh()->stock);
+
+        $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk();
+        $this->putJson($url, ['payment_method' => 'aba'])->assertUnprocessable();
+        $debt = $this->postJson('/api/admin/sales', $this->salePayload($product, ['status' => 'unpaid']))->json('id');
+        $this->putJson("/api/admin/sales/{$debt}/payment-method", ['payment_method' => 'aba'])->assertUnprocessable();
+    }
+
+    public function test_barcode_lookup_is_exact(): void
+    {
+        $this->signIn();
+        $this->product(['name' => 'A', 'sku' => 'AB1']);
+        $this->product(['name' => 'B', 'sku' => 'AB12']);
+
+        $this->getJson('/api/admin/products?sku=ab1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'A');
+    }
+
+    public function test_overselling_saves_nothing(): void
+    {
+        $this->signIn();
+        $ok = $this->product();
+        $short = $this->product(['name' => 'ខ្វះ'], 1);
+        $payload = $this->salePayload($ok);
+        $payload['items'][] = ['product_id' => $short->id, 'quantity' => 2, 'unit_price' => 10];
+
+        $this->postJson('/api/admin/sales', $payload)->assertUnprocessable()
+            ->assertJsonPath('message', '«ខ្វះ» នៅសល់តែ 1 ក្នុងស្តុក');
+
+        $this->assertSame(10, $ok->fresh()->stock);
+        $this->assertSame(1, $short->fresh()->stock);
+        $this->assertDatabaseCount('sales', 0);
+    }
+
+    public function test_pos_can_sell_below_zero_and_stock_recovers(): void
+    {
+        $this->signIn();
+        $product = $this->product(stock: 1);
+        $sell = fn (int $qty) => $this->postJson('/api/admin/sales', $this->salePayload($product, ['below_zero' => true], $qty))->assertCreated()->json('id');
+
+        $id = $sell(3);
+        $this->assertSame(-2, $product->fresh()->stock);
+        $this->assertDatabaseHas('stock_movements', ['type' => 'sale', 'quantity' => -3, 'stock_after' => -2]);
+        $sell(4);
+        $this->getJson('/api/admin/products?stock=out')->assertJsonPath('total', 1)->assertJsonPath('data.0.stock', -6);
+        $this->getJson("/api/shop/products/{$product->id}")->assertJsonPath('product.in_stock', false);
+
+        // Part of the missing goods coming back must work even while the count is still below zero.
+        $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk();
+        $this->postJson("/api/admin/products/{$product->id}/stock", ['type' => 'in', 'quantity' => 1])->assertOk()->assertJsonPath('stock', -2);
+        $this->postJson("/api/admin/products/{$product->id}/stock", ['type' => 'adjust', 'quantity' => 5])->assertOk()->assertJsonPath('stock', 5);
+    }
+
+    public function test_discount_cannot_exceed_subtotal(): void
+    {
+        $this->signIn();
+
+        $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['discount' => 21]))
+            ->assertJsonValidationErrorFor('discount');
+    }
+
+    public function test_cancel_returns_stock_once_and_leaves_reports(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+        $id = $this->postJson('/api/admin/sales', $this->salePayload($product))->json('id');
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.revenue', 20)->assertJsonPath('today.profit', 12);
+
+        $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->postJson("/api/admin/sales/{$id}/cancel")->assertUnprocessable();
+
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.revenue', 0);
+    }
+
+    public function test_unpaid_sale_can_be_paid_later(): void
+    {
+        $this->signIn();
+        $id = $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['status' => 'unpaid']))->json('id');
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('owed', 20);
+
+        $this->postJson("/api/admin/sales/{$id}/pay", ['payment_method' => 'acleda'])->assertOk()->assertJsonPath('status', 'paid');
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('owed', 0);
+    }
+
+    public function test_backdated_sale_lands_on_its_day_in_the_report(): void
+    {
+        $this->signIn();
+        $day = today()->subDays(5)->format('Y-m-d');
+        $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['sold_on' => $day]))->assertCreated();
+
+        $this->getJson("/api/admin/reports?from={$day}&to={$day}")->assertOk()
+            ->assertJsonPath('totals.orders', 1)->assertJsonPath('daily.0.revenue', 20)
+            ->assertJsonPath('products.0.name', 'ខ្សែកប្រាក់');
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.orders', 0);
+    }
+
+    public function test_product_create_update_and_stock_changes(): void
+    {
+        $this->signIn();
+        $category = Category::create(['name' => 'ចិញ្ចៀន', 'icon' => 'ring']);
+        $form = ['category_id' => $category->id, 'name' => 'ចិញ្ចៀន', 'cost' => 2, 'price' => 6, 'sale_price' => null,
+            'low_stock' => 3, 'images' => [], 'is_visible' => true, 'is_featured' => false];
+
+        $id = $this->postJson('/api/admin/products', $form + ['stock' => 5])->assertCreated()
+            ->assertJsonPath('sku', 'MS0001')->assertJsonPath('stock', 5)->json('id');
+
+        $this->putJson("/api/admin/products/{$id}", ['sale_price' => 9] + $form)->assertJsonValidationErrorFor('sale_price');
+        $this->putJson("/api/admin/products/{$id}", ['price' => 7, 'stock' => 999] + $form)->assertOk()->assertJsonPath('stock', 5);
+        $this->postJson("/api/admin/products/{$id}/stock", ['type' => 'in', 'quantity' => 4])->assertJsonPath('stock', 9);
+        $this->postJson("/api/admin/products/{$id}/stock", ['type' => 'adjust', 'quantity' => 7])->assertJsonPath('stock', 7);
+        $this->deleteJson("/api/admin/categories/{$category->id}")->assertUnprocessable();
+    }
+
+    public function test_category_shows_a_photo_of_its_products(): void
+    {
+        $this->signIn();
+        $photo = fn () => $this->getJson('/api/admin/categories')->assertOk()->json('0.photo');
+        $this->product();
+        $this->assertNull($photo());
+        $this->product(['images' => ['/uploads/products/b.jpg'], 'is_featured' => true]);
+        $this->product(['images' => ['/uploads/products/c.jpg', '/uploads/products/d.jpg']]);
+        $this->product(['images' => ['/uploads/products/e.jpg'], 'is_visible' => false, 'is_featured' => true]);
+        $this->assertSame('/uploads/products/b.jpg', $photo());
+        Product::query()->update(['is_featured' => false]);
+        $this->assertSame('/uploads/products/c.jpg', $photo());
+    }
+
+    public function test_deleting_a_product_keeps_old_invoices_and_removes_its_photo(): void
+    {
+        Storage::fake('uploads');
+        $this->signIn();
+        $path = $this->postJson('/api/admin/uploads', ['image' => UploadedFile::fake()->image('a.jpg')])->assertCreated()->json('path');
+        $file = substr($path, strlen('/uploads/'));
+        Storage::disk('uploads')->assertExists([$file, Photo::thumb($file)]);
+
+        $product = $this->product(['images' => [$path]]);
+        $id = $this->postJson('/api/admin/sales', $this->salePayload($product))->json('id');
+        $this->deleteJson("/api/admin/products/{$product->id}")->assertNoContent();
+
+        Storage::disk('uploads')->assertMissing([$file, Photo::thumb($file)]);
+        $this->getJson("/api/admin/sales/{$id}")->assertOk()->assertJsonPath('items.0.product_name', 'ខ្សែកប្រាក់');
+        $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk();
+    }
+
+    public function test_only_images_can_be_uploaded(): void
+    {
+        $this->signIn();
+
+        $this->postJson('/api/admin/uploads', ['image' => UploadedFile::fake()->create('x.php', 5)])->assertUnprocessable();
+    }
+
+    public function test_settings_reject_unsafe_links(): void
+    {
+        $this->signIn();
+        $form = ['shop_name' => 'Muoy', 'exchange_rate' => 4050];
+
+        $this->putJson('/api/admin/settings', $form + ['facebook' => 'javascript:alert(1)'])->assertUnprocessable();
+        $this->putJson('/api/admin/settings', $form)->assertOk();
+        $this->getJson('/api/shop')->assertJsonPath('settings.exchange_rate', '4050');
+    }
+
+    public function test_demo_data_loads(): void
+    {
+        $this->seed();
+        $this->seed(DemoSeeder::class);
+
+        $this->assertGreaterThan(10, Sale::count());
+        $this->assertSame(0, Product::where('stock', '<', 0)->count());
+    }
+
+    public function test_zobaze_import_copies_everything_once_and_updates_on_request(): void
+    {
+        Storage::fake('uploads');
+        $png = UploadedFile::fake()->image('a.png', 1600, 800)->getContent();
+        Http::fake(['photos.test/*' => Http::response($png)]);
+        $row = fn (string $id, string $title, string $variant, array $price, int $stock, array $extra = []) => $extra + [
+            'id' => $id, 'title' => $title, 'variantName' => $variant, 'price' => $price, 'stock' => $stock, 'categoryId' => 'c1', 'images' => [],
+        ];
+        $photo = 'https://photos.test/'.bin2hex(random_bytes(8)).'?alt=media';
+        $rows = [
+            $row('1|a', "ខ្សែក\u{200B} 9768 ", 'មាស', ['regular' => 2, 'mrp' => 3.5], 5, ['images' => [['url' => $photo, 'position' => 0]]]),
+            $row('1|b', 'ខ្សែក 9768', 'ប្រាក់', ['regular' => 2], -1),
+            $row('2|a', 'ខ្សែក បុរាណ', '', ['regular' => 4], 0, ['categoryId' => 'gone']),
+        ];
+        $file = tempnam(sys_get_temp_dir(), 'zob');
+        $write = function () use (&$rows, $file) {
+            file_put_contents($file, json_encode(['products' => $rows, 'categories' => [['oId' => 'c1', 'name' => 'ខ្សែក', 'position' => 0], ['oId' => 'c2', 'name' => 'ទទេ', 'position' => 1]]]));
+        };
+        $write();
+
+        $this->artisan('shop:import-zobaze', ['source' => $file])->assertSuccessful();
+        $this->assertSame(['ខ្សែក'], Category::pluck('name')->all());
+        $gold = Product::firstWhere('source_id', '1|a');
+        $this->assertSame(['ខ្សែក 9768 – មាស', 3.5, 2.0, 5], [$gold->name, $gold->price, $gold->sale_price, $gold->stock]);
+        $silver = Product::firstWhere('source_id', '1|b');
+        $this->assertSame([0, 'ប្រាក់', 'ខ្សែក 9768'], [$silver->stock, $silver->variant, $silver->title()]);
+        $this->assertNotNull($silver->group_id);
+        $this->assertSame($silver->group_id, $gold->group_id);
+        $this->assertNull(Product::firstWhere('source_id', '2|a')->group_id);
+        $this->assertEqualsCanonicalizing(['9768-1', '9768-2'], Product::where('name', 'like', '%9768%')->pluck('sku')->all());
+        $this->assertMatchesRegularExpression('#^/uploads/products/[A-Za-z0-9]+\.jpg$#', $gold->images[0]);
+        $this->assertSame([1200, 600], array_slice(getimagesizefromstring(Storage::disk('uploads')->get(substr($gold->images[0], 9))), 0, 2));
+
+        Storage::disk('uploads')->assertExists('thumbs/'.basename($gold->images[0]));
+
+        $rows[0]['stock'] = 2;
+        $rows[0]['price'] = ['regular' => 6];
+        $write();
+        $this->artisan('shop:import-zobaze', ['source' => $file])->assertSuccessful();
+        $this->assertSame(5, $gold->refresh()->stock);
+        $this->artisan('shop:import-zobaze', ['source' => $file, '--update' => true])->assertSuccessful();
+        $this->assertSame([2, 6.0, null, 3], [$gold->refresh()->stock, $gold->price, $gold->sale_price, Product::count()]);
+
+        unlink($file);
+        unlink(storage_path('app/zobaze/originals/'.basename($gold->images[0], '.jpg')));
+    }
+}
