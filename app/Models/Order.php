@@ -11,8 +11,11 @@ class Order extends Model
 {
     public const AREAS = ['siem_reap', 'province'];
 
-    /** How the customer wants to pay: the shop's PayWay link, a QR sent by the shop, or cash on delivery. */
-    public const PAYMENTS = ['payway', 'transfer', 'cod'];
+    /** Ways to pay on ABA PayWay, by PayWay's own names. */
+    public const PAYWAY = ['abapay_khqr', 'cards', 'alipay', 'wechat'];
+
+    /** How the customer wants to pay. transfer: the shop sends a QR. payway: orders from before the ways were split. */
+    public const PAYMENTS = [...self::PAYWAY, 'payway', 'transfer', 'cod'];
 
     protected $guarded = ['id'];
 

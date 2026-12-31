@@ -673,15 +673,18 @@ class ShopTest extends TestCase
 
     public function test_only_an_owner_changes_where_customers_pay(): void
     {
-        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(), ['payment' => 'payway']))->assertCreated()->assertJsonPath('payment', 'payway');
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(), ['payment' => 'abapay_khqr']))->assertCreated()->assertJsonPath('payment', 'abapay_khqr');
 
         $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4100];
         $before = Setting::values()['payway_link'];
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['settings']]));
-        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/other'])->assertOk()->assertJsonPath('payway_link', $before);
+        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/other', 'payway_methods' => 'cards'])->assertOk()
+            ->assertJsonPath('payway_link', $before)->assertJsonPath('payway_methods', 'abapay_khqr');
 
         $this->actingAs(User::factory()->create(['role' => 'owner']));
         $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://example.com/pay'])->assertJsonValidationErrors('payway_link');
+        $this->putJson('/api/admin/settings', $form + ['payway_methods' => 'cards,bitcoin'])->assertJsonValidationErrors('payway_methods');
+        $this->putJson('/api/admin/settings', $form + ['payway_methods' => 'abapay_khqr,cards'])->assertOk()->assertJsonPath('payway_methods', 'abapay_khqr,cards');
         $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/new1'])->assertOk()->assertJsonPath('payway_link', 'https://link.payway.com.kh/new1');
     }
 

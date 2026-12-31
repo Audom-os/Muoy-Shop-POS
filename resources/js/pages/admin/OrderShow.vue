@@ -6,7 +6,7 @@ import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { AREAS, dateTime, khr, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
+import { AREAS, dateTime, isPayway, khr, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
 import { checkOrders } from '../../newOrders';
 import { toast, toastError } from '../../store';
 
@@ -18,7 +18,7 @@ const method = ref('');
 const busy = ref(false);
 const methods = { ...PAYMENTS, cod: 'បង់ពេលទទួល' };
 
-api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; method.value = { cod: 'cod', payway: 'aba' }[o.payment] ?? ''; }).catch((e) => { error.value = e.message; });
+api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; method.value = o.payment === 'cod' ? 'cod' : isPayway(o.payment) ? 'aba' : ''; }).catch((e) => { error.value = e.message; });
 
 const short = (item) => order.value.status === 'new' && (!item.product || item.product.stock < item.quantity);
 const anyShort = computed(() => order.value.items.some(short));
@@ -97,7 +97,7 @@ async function act(action, data, done) {
                         </label>
                     </div>
                 </fieldset>
-                <p v-if="order.payment === 'payway' && method === 'aba'" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ភ្ញៀវវាយចំនួនប្រាក់ដោយខ្លួនឯង។ សូមផ្ទៀងផ្ទាត់ចំនួនក្នុង ABA សិន។</p>
+                <p v-if="isPayway(order.payment) && method === 'aba'" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ភ្ញៀវវាយចំនួនប្រាក់ដោយខ្លួនឯង។ សូមផ្ទៀងផ្ទាត់ចំនួនក្នុង ABA សិន។</p>
                 <p class="text-[15px] text-soft">{{ method === 'cod' ? 'វិក្កយបត្រនឹងនៅជា «មិនទាន់បង់» រហូតដល់អ្នកចុច «ទទួលប្រាក់»។' : 'សូមពិនិត្យថាប្រាក់ចូលពិតមែន មុនចុច។' }} ស្តុកនឹងកាត់ភ្លាម។</p>
                 <button class="btn btn-dark w-full" :disabled="busy || !method">បង្កើតវិក្កយបត្រ</button>
             </form>

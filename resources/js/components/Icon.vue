@@ -4,6 +4,7 @@ defineProps({ name: { type: String, required: true } });
 const paths = {
     till: 'M4 11h16v9H4zM7 11V4h10v7M10 7h4M8 15h.01M12 15h.01M16 15h.01',
     cart: 'M3 4h2.5l2.5 11h10l2-8H6.5M9.5 20h.01M16.5 20h.01',
+    card: 'M3 6h18v12H3zM3 10h18M7 15h3',
     check: 'M5 12.5l4.5 4.5L19 7',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
     receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',

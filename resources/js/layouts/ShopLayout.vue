@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import SearchBox from '../components/SearchBox.vue';
+import WeAccept from '../components/WeAccept.vue';
 import { setTitle } from '../router';
 import { count } from '../shopCart';
 import { loadShop, shop } from '../store';
@@ -120,9 +121,10 @@ watch(() => route.fullPath, () => {
                     </ul>
                 </div>
             </div>
-            <div class="mx-auto flex max-w-7xl flex-wrap gap-x-6 gap-y-2 border-t border-white/15 px-4 py-5 text-[15px] text-neutral-300 sm:px-6">
+            <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-4 border-t border-white/15 px-4 py-5 text-[15px] text-neutral-300 sm:px-6">
                 <RouterLink :to="{ name: 'returns' }" class="hover:text-white hover:underline">ប្ដូរ សងប្រាក់ និងដឹកជញ្ជូន</RouterLink>
                 <RouterLink :to="{ name: 'privacy' }" class="hover:text-white hover:underline">ឯកជនភាព</RouterLink>
+                <WeAccept class="md:ml-auto" />
             </div>
         </footer>
     </div>

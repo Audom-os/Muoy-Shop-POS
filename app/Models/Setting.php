@@ -18,6 +18,7 @@ class Setting extends Model
         'exchange_rate' => '4100',
         // Where website customers pay. They type the amount themselves; empty turns it off.
         'payway_link' => 'https://link.payway.com.kh/2l614445b',
+        'payway_methods' => 'abapay_khqr', // only what ABA approved: these logos are shown to customers
         // Left empty, the website says that the shop will tell the customer.
         'delivery_siem_reap' => '',
         'delivery_province' => '',

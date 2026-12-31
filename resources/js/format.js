@@ -52,10 +52,16 @@ export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទា�
 export const ORDER_STATUSES = { new: 'ថ្មី', done: 'ទទួលហើយ', cancelled: 'បោះបង់' };
 export const AREAS = { siem_reap: 'ក្នុងសៀមរាប', province: 'តាមខេត្ត' };
 export const ORDER_PAYMENTS = {
-    payway: ['ABA PayWay', 'បង់ភ្លាមៗក្នុងទំព័ររបស់ ABA បន្ទាប់ពីបញ្ជាទិញ'],
+    abapay_khqr: ['ABA KHQR'],
+    cards: ['Credit/Debit Card'],
+    alipay: ['Alipay'],
+    wechat: ['WeChat'],
+    payway: ['ABA PayWay'],
     transfer: ['ផ្ទេរតាម KHQR', 'ហាងនឹងផ្ញើ QR ទៅអ្នក បន្ទាប់ពីបញ្ជាក់ការបញ្ជាទិញ'],
     cod: ['បង់ពេលទទួលទំនិញ', 'បង់ប្រាក់ឱ្យអ្នកដឹកជញ្ជូន'],
 };
+/** Paid on ABA PayWay, not to the shop directly. */
+export const isPayway = (payment) => !['transfer', 'cod'].includes(payment);
 
 export const MOVEMENTS = { in: 'ទំនិញចូល', adjust: 'កែតម្រូវ', sale: 'លក់ចេញ', cancel: 'បោះបង់ការលក់' };
 export const ICONS = { necklace: 'ខ្សែក', bracelet: 'ខ្សែដៃ', ring: 'ចិញ្ចៀន', earrings: 'ក្រវិល', watch: 'នាឡិកា', glasses: 'វ៉ែនតា', bag: 'កាបូប', hat: 'មួក', belt: 'ខ្សែក្រវាត់', clip: 'ដង្កៀប', keychain: 'បន្តោងសោរ', socks: 'ស្រោមជើង', cream: 'គ្រឿងសម្អាង', toy: 'តុក្កតា', other: 'ផ្សេងៗ' };

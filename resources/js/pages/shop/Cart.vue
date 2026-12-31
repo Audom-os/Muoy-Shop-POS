@@ -4,13 +4,15 @@ import { useRouter } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import Icon from '../../components/Icon.vue';
+import PaymentChoice from '../../components/PaymentChoice.vue';
 import ProductImage from '../../components/ProductImage.vue';
-import { AREAS, khr, ORDER_PAYMENTS, usd } from '../../format';
+import { AREAS, khr, usd } from '../../format';
+import { paywayMethods } from '../../payway';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
 import { shop, toastError } from '../../store';
 
 const router = useRouter();
-const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: shop.settings.payway_link ? 'payway' : 'transfer', note: '' });
+const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: paywayMethods.value[0] ?? 'transfer', note: '' });
 const errors = ref({});
 const problem = ref('');
 const busy = ref(false);
@@ -25,8 +27,6 @@ const fee = computed(() => {
     const value = shop.settings[`delivery_${form.area}`];
     return value === '' || value == null ? null : Number(value);
 });
-// PayWay takes the place of a QR sent by hand.
-const payments = computed(() => (shop.settings.payway_link ? ['payway', 'cod'] : ['transfer', 'cod']).map((k) => [k, ...ORDER_PAYMENTS[k]]));
 const total = computed(() => Math.round((subtotal.value + (fee.value ?? 0)) * 100) / 100);
 const blocked = computed(() => cart.items.some((i) => !i.available));
 
@@ -100,15 +100,7 @@ async function order() {
                     </div>
                 </fieldset>
                 <FormField v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
-                <fieldset>
-                    <legend class="label">បង់ប្រាក់</legend>
-                    <div class="space-y-2">
-                        <label v-for="[k, title, text] in payments" :key="k" class="flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3" :class="form.payment === k ? 'border-ink outline-1 outline-ink' : 'border-line'">
-                            <input v-model="form.payment" type="radio" name="payment" :value="k" class="mt-1.5 size-4 shrink-0 accent-ink">
-                            <span><span class="block font-medium">{{ title }}</span><span class="block text-sm text-soft">{{ text }}</span></span>
-                        </label>
-                    </div>
-                </fieldset>
+                <PaymentChoice v-model="form.payment" />
                 <FormField v-slot="{ id }" label="កំណត់ចំណាំ (មិនចាំបាច់)" :error="errors.note"><input :id="id" v-model="form.note" class="field" maxlength="255"></FormField>
 
                 <dl class="num space-y-1 border-t border-line pt-4">

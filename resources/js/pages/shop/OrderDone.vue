@@ -1,7 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import Icon from '../../components/Icon.vue';
-import { AREAS, ORDER_PAYMENTS, usd } from '../../format';
+import { AREAS, isPayway, ORDER_PAYMENTS, usd } from '../../format';
+import { PAYWAY } from '../../payway';
 import { shop, toast } from '../../store';
 
 function last() {
@@ -13,7 +14,7 @@ function last() {
 }
 const order = last();
 const amount = order?.total.toFixed(2);
-const payway = computed(() => (order?.payment === 'payway' && shop.settings.payway_link) || null);
+const payway = computed(() => (order && isPayway(order.payment) && shop.settings.payway_link) || null);
 
 async function copyAmount() {
     try {
@@ -52,7 +53,7 @@ const telegram = computed(() => {
                 <p class="mt-2 text-soft">ហាងនឹងទាក់ទងទៅលេខ <b class="num text-ink">{{ order.phone }}</b> ដើម្បីបញ្ជាក់{{ order.payment === 'transfer' ? ' និងផ្ញើ QR បង់ប្រាក់' : '' }}។</p>
 
                 <section v-if="payway" class="panel mt-6 p-5 text-left">
-                    <h2 class="text-lg">បង់ប្រាក់តាម ABA PayWay</h2>
+                    <h2 class="flex items-center gap-2.5 text-lg"><img v-if="PAYWAY[order.payment]?.icon" :src="`/images/pay/${PAYWAY[order.payment].icon}`" alt="" class="size-10 rounded-lg">បង់ប្រាក់តាម {{ ORDER_PAYMENTS[order.payment][0] }}</h2>
                     <ol class="mt-2 list-decimal space-y-3 pl-5">
                         <li>ចម្លងចំនួនប្រាក់<button type="button" class="btn btn-line num mt-1 flex w-full justify-between text-lg" :aria-label="`ចម្លង ${amount} ដុល្លារ`" @click="copyAmount"><b>{{ usd(order.total) }}</b><span class="text-[15px]">ចម្លង</span></button></li>
                         <li>បើកទំព័រ ABA រួចដាក់ចំនួននោះក្នុងប្រអប់ Amount<a :href="payway" target="_blank" rel="noopener" class="btn btn-dark mt-1 flex min-h-12 w-full">បង់ប្រាក់</a></li>
