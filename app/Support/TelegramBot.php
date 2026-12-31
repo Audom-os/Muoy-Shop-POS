@@ -160,7 +160,7 @@ class TelegramBot
             "វិក្កយបត្រ៖ {$order->sale?->invoice_no}",
             '',
             "ដឹកទៅ៖ {$order->name} · {$order->phone}",
-            $order->address,
+            "{$order->deliveryText()} · {$order->address}",
             ...($order->mapUrl() ? [$order->mapUrl()] : []),
             '',
             'សូមពិនិត្យព័ត៌មានខាងលើ។ បើមានអ្វីខុស សូមប្រាប់យើងភ្លាម។ អរគុណ!',
@@ -212,7 +212,7 @@ class TelegramBot
         $lines[] = sprintf('សរុប៖ $%.2f', $order->total);
         $lines[] = '';
         $lines[] = "{$order->name} · {$order->phone}";
-        $lines[] = ($order->area === 'siem_reap' ? 'សៀមរាប' : 'តាមខេត្ត').($order->delivery === 'grab' ? ' · Grab'.($order->distance_km === null ? '' : " {$order->distance_km} km") : '')." · {$order->address}";
+        $lines[] = "{$order->deliveryText()} · {$order->address}";
         if ($order->mapUrl()) {
             $lines[] = "📍 {$order->mapUrl()}";
         }

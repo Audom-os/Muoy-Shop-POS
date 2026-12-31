@@ -11,6 +11,9 @@ class Order extends Model
 {
     public const AREAS = ['siem_reap', 'province'];
 
+    /** Who can bring an order to another province. What each one costs is the setting "delivery_<key>". */
+    public const COURIERS = ['jt' => 'J&T', 'vireak' => 'វីរៈប៊ុនថាំ'];
+
     protected $guarded = ['id'];
 
     protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id'];
@@ -49,6 +52,17 @@ class Order extends Model
             $this->status === 'new' => 'new',
             default => $this->sale?->status === 'paid' ? 'paid' : 'confirmed',
         };
+    }
+
+    /** «តាមខេត្ត · J&T», «ក្នុងសៀមរាប · Grab 3.2 km» */
+    public function deliveryText(): string
+    {
+        $by = match (true) {
+            $this->delivery === 'grab' => 'Grab'.($this->distance_km === null ? '' : " {$this->distance_km} km"),
+            default => self::COURIERS[$this->delivery] ?? '',
+        };
+
+        return ($this->area === 'siem_reap' ? 'ក្នុងសៀមរាប' : 'តាមខេត្ត').($by === '' ? '' : " · {$by}");
     }
 
     /** The pin on the map, for whoever brings the order. */

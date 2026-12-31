@@ -52,8 +52,13 @@ export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទា�
 /** Orders from the website (same keys as Order::AREAS). */
 export const ORDER_STATUSES = { new: 'ថ្មី', done: 'ទទួលហើយ', cancelled: 'បោះបង់' };
 export const AREAS = { siem_reap: 'ក្នុងសៀមរាប', province: 'តាមខេត្ត' };
-/** "ក្នុងសៀមរាប · Grab 3.2 km" */
-export const deliveryText = (order) => AREAS[order.area] + (order.delivery === 'grab' ? ` · Grab${order.distance_km == null ? '' : ` ${order.distance_km} km`}` : '');
+/** Same as Order::COURIERS. */
+export const COURIERS = { jt: 'J&T', vireak: 'វីរៈប៊ុនថាំ' };
+/** "ក្នុងសៀមរាប · Grab 3.2 km", "តាមខេត្ត · J&T" */
+export function deliveryText(order) {
+    const by = order.delivery === 'grab' ? `Grab${order.distance_km == null ? '' : ` ${order.distance_km} km`}` : COURIERS[order.delivery];
+    return AREAS[order.area] + (by ? ` · ${by}` : '');
+}
 export const mapUrl = (order) => (order.latitude == null ? null : `https://www.google.com/maps?q=${order.latitude},${order.longitude}`);
 /** Customers pay the shop in Telegram. Some of the first orders were made to be paid by KHQR on the website. */
 export const orderPayment = (order) => (order.payment === 'telegram' ? 'ជាមួយហាងតាម Telegram' : 'KHQR');

@@ -4,6 +4,7 @@ import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import MapField from '../../components/MapField.vue';
 import TelegramLink from '../../components/TelegramLink.vue';
+import { COURIERS } from '../../format';
 import { auth, isOwner, loadShop, may, shop, toast, toastError } from '../../store';
 
 const form = reactive({});
@@ -73,9 +74,9 @@ async function saveAccount() {
                 </div>
                 <h3 class="mt-6 text-base">ការបញ្ជាទិញលើ Website</h3>
                 <p class="mb-3 text-[15px] text-soft">ទុកទទេ បើចង់ប្រាប់ភ្ញៀវដោយខ្លួនឯង។ វាយ 0 សម្រាប់ដឹកឥតគិតថ្លៃ។</p>
-                <div class="grid gap-4 sm:grid-cols-3">
+                <div class="grid gap-4 sm:grid-cols-2">
                     <FormField v-slot="{ id }" label="ថ្លៃដឹកក្នុងសៀមរាប ($)" :error="errors.delivery_siem_reap"><input :id="id" v-model="form.delivery_siem_reap" type="number" min="0" step="0.01" class="field num"></FormField>
-                    <FormField v-slot="{ id }" label="ថ្លៃដឹកតាមខេត្ត ($)" :error="errors.delivery_province"><input :id="id" v-model="form.delivery_province" type="number" min="0" step="0.01" class="field num"></FormField>
+                    <FormField v-for="(name, key) in COURIERS" :key="key" v-slot="{ id }" :label="`តាមខេត្ត៖ ${name} ($)`" :error="errors[`delivery_${key}`]"><input :id="id" v-model="form[`delivery_${key}`]" type="number" min="0" step="0.01" class="field num"></FormField>
                     <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
                 </div>
                 <h3 class="mt-6 text-base">Delivery by Grab</h3>

@@ -7,7 +7,7 @@ import GrabFee from '../../components/GrabFee.vue';
 import Icon from '../../components/Icon.vue';
 import MapField from '../../components/MapField.vue';
 import ProductImage from '../../components/ProductImage.vue';
-import { AREAS, khr, usd } from '../../format';
+import { AREAS, COURIERS, khr, usd } from '../../format';
 import { grabQuote, shopPlace } from '../../grab';
 import { onLive } from '../../live';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
@@ -32,12 +32,16 @@ if (shop.ready && !shopPlace()) loadShop().catch(() => {});
 // In town the customer marks the place on a map, and can have Grab bring it for a fee by distance.
 const place = ref(null);
 const grab = ref(false);
+const courier = ref('jt'); // to another province
 const inTown = computed(() => form.area === 'siem_reap');
 const quote = computed(() => (inTown.value && grab.value ? grabQuote(place.value) : null));
+function price(key) {
+    const value = shop.settings[`delivery_${key}`];
+    return value === '' || value == null ? null : Number(value);
+}
 const fee = computed(() => {
     if (inTown.value && grab.value) return quote.value && !quote.value.tooFar ? quote.value.usd : null;
-    const value = shop.settings[`delivery_${form.area}`];
-    return value === '' || value == null ? null : Number(value);
+    return price(inTown.value ? form.area : courier.value);
 });
 const feeText = computed(() => {
     if (fee.value !== null) return fee.value ? usd(fee.value) : 'ឥតគិតថ្លៃ';
@@ -64,6 +68,7 @@ async function order() {
             ...form, request_key: key, subtotal: subtotal.value,
             ...(inTown.value && place.value ? { latitude: place.value.lat, longitude: place.value.lng } : {}),
             ...(inTown.value && grab.value ? { delivery: 'grab', delivery_fee: fee.value } : {}),
+            ...(inTown.value ? {} : { delivery: courier.value, delivery_fee: fee.value }),
             items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity })),
         });
         key = newKey();
@@ -144,7 +149,16 @@ async function order() {
                     </div>
                     <FormField v-slot="{ id }" label="ផ្ទះលេខ ឬចំណុចសម្គាល់ (មិនចាំបាច់)" :error="errors.address"><input :id="id" v-model="form.address" class="field" maxlength="255" placeholder="ឧ. ផ្ទះលេខ 25 ជិតផ្សារ"></FormField>
                 </template>
-                <FormField v-else v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
+                <fieldset v-if="!inTown">
+                    <legend class="label">ដឹកតាម</legend>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label v-for="(name, key) in COURIERS" :key="key" class="flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center text-[15px] font-medium has-focus-visible:outline-2" :class="courier === key ? 'border-ink bg-ink text-white' : 'border-line'">
+                            <input v-model="courier" type="radio" name="courier" :value="key" class="sr-only">{{ name }}
+                            <span v-if="price(key) !== null" class="num text-sm font-normal" :class="courier === key ? 'text-white/75' : 'text-soft'">{{ price(key) ? usd(price(key)) : 'ឥតគិតថ្លៃ' }}</span>
+                        </label>
+                    </div>
+                </fieldset>
+                <FormField v-if="!inTown" v-slot="{ id }" label="អាសយដ្ឋាន" :error="errors.address"><textarea :id="id" v-model="form.address" rows="2" class="field" autocomplete="street-address" maxlength="255" placeholder="ផ្ទះ ផ្លូវ ភូមិ សង្កាត់ ក្រុង/ខេត្ត" required /></FormField>
                 <FormField v-slot="{ id }" label="កំណត់ចំណាំ (មិនចាំបាច់)" :error="errors.note"><input :id="id" v-model="form.note" class="field" maxlength="255"></FormField>
 
                 <dl class="num space-y-1 border-t border-line pt-4">

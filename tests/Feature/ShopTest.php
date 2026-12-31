@@ -562,7 +562,7 @@ class ShopTest extends TestCase
         $form = ['category_id' => $category->id, 'name' => 'ចិញ្ចៀន', 'cost' => 2, 'price' => 6, 'sale_price' => null,
             'low_stock' => 3, 'images' => [], 'is_visible' => true, 'is_featured' => false];
 
-        $made = $this->postJson('/api/admin/products', $form + ['stock' => 5])->assertCreated()->assertJsonPath('stock', 5);
+        $made = $this->postJson('/api/admin/products', $form + ['stock' => 5, 'colours' => []])->assertCreated()->assertJsonPath('stock', 5);
         $id = $made->json('id');
         $made->assertJsonPath('sku', sprintf('MS%04d', $id));
 
@@ -571,6 +571,37 @@ class ShopTest extends TestCase
         $this->postJson("/api/admin/products/{$id}/stock", ['type' => 'in', 'quantity' => 4])->assertJsonPath('stock', 9);
         $this->postJson("/api/admin/products/{$id}/stock", ['type' => 'adjust', 'quantity' => 7])->assertJsonPath('stock', 7);
         $this->deleteJson("/api/admin/categories/{$category->id}")->assertUnprocessable();
+    }
+
+    public function test_a_product_can_be_made_in_several_colours_at_once(): void
+    {
+        $this->signIn();
+        $category = Category::create(['name' => 'ក្រវិល', 'icon' => 'earrings']);
+        $form = ['category_id' => $category->id, 'name' => 'ក្រវិលមូល', 'variant' => 'មាស', 'cost' => 2, 'price' => 6, 'sale_price' => null,
+            'low_stock' => 3, 'images' => [], 'is_visible' => true, 'is_featured' => false, 'stock' => 5, 'sku' => 'A1'];
+        $colours = [['variant' => 'ស', 'stock' => 4, 'sku' => null, 'images' => ['/uploads/products/white.jpg']], ['variant' => 'ខ្មៅ', 'stock' => 0, 'sku' => 'A3', 'images' => []]];
+        $make = fn (array $extra) => $this->postJson('/api/admin/products', $extra + $form);
+
+        $make(['colours' => $colours, 'variant' => null])->assertJsonValidationErrors('variant');
+        $make(['colours' => [$colours[0], $colours[0]]])->assertJsonValidationErrors('colours.1.variant');
+        $make(['colours' => [['variant' => 'មាស']]])->assertJsonValidationErrors('colours.0.variant');
+        $make(['colours' => [['variant' => 'ស', 'sku' => 'A1']]])->assertJsonValidationErrors('colours.0.sku');
+        $this->assertSame(0, Product::count());
+
+        $id = $make(['colours' => $colours])->assertCreated()->assertJsonPath('name', 'ក្រវិលមូល – មាស')->json('id');
+        // In the order of the form.
+        $made = Product::find($id)->colours()->get();
+        $this->assertSame(['ក្រវិលមូល – មាស', 'ក្រវិលមូល – ស', 'ក្រវិលមូល – ខ្មៅ'], $made->pluck('name')->all());
+        $this->assertSame([5, 4, 0], $made->pluck('stock')->all());
+        $this->assertSame([6.0, 6.0, 6.0], $made->pluck('price')->all());
+        $this->assertSame(['A1', sprintf('MS%04d', $made[1]->id), 'A3'], $made->pluck('sku')->all());
+        $this->assertSame([[], ['/uploads/products/white.jpg'], []], $made->pluck('images')->all());
+        $this->getJson('/api/shop/products')->assertJsonCount(1, 'data');
+
+        // Two more, later.
+        $make(['colour_of' => $id, 'variant' => 'ខៀវ', 'sku' => null, 'colours' => [['variant' => 'ក្រហម']]])->assertCreated();
+        $this->assertCount(5, Product::find($id)->colours()->get());
+        $this->getJson('/api/shop/products')->assertJsonCount(1, 'data');
     }
 
     public function test_photos_can_live_in_the_database(): void
@@ -677,6 +708,25 @@ class ShopTest extends TestCase
         $send(['delivery' => null] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('delivery_fee', null)->assertJsonPath('latitude', 13.387);
         $send(['area' => 'province'] + $pin)->assertJsonValidationErrors('address');
         $send(['area' => 'province', 'address' => 'ភ្នំពេញ'] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('latitude', null);
+    }
+
+    public function test_orders_to_a_province_go_with_the_chosen_courier(): void
+    {
+        $product = $this->product();
+        $send = fn (array $extra) => $this->postJson('/api/shop/orders', $this->orderPayload($product, $extra + ['area' => 'province']));
+
+        $order = $send(['delivery' => 'jt', 'delivery_fee' => 2])->assertCreated()
+            ->assertJsonPath('delivery', 'jt')->assertJsonPath('delivery_fee', 2)->assertJsonPath('total', 22)->json();
+        $this->assertSame('តាមខេត្ត · J&T', Order::firstWhere('order_no', $order['order_no'])->deliveryText());
+        $send(['delivery' => 'vireak', 'delivery_fee' => 3])->assertCreated()->assertJsonPath('total', 23);
+        // Never the price that the browser says.
+        $send(['delivery' => 'vireak', 'delivery_fee' => 2])->assertJsonValidationErrors('delivery_fee');
+        $send(['delivery' => 'dhl'])->assertJsonValidationErrors('delivery');
+        Setting::create(['key' => 'delivery_jt', 'value' => '']);
+        $this->travel(2)->minutes();
+        $send(['delivery' => 'jt', 'delivery_fee' => null])->assertCreated()->assertJsonPath('delivery', 'jt')->assertJsonPath('delivery_fee', null);
+        // In town there is no courier.
+        $send(['area' => 'siem_reap', 'delivery' => 'jt'])->assertCreated()->assertJsonPath('delivery', null);
     }
 
     public function test_an_order_from_the_website_waits_until_staff_accept_it(): void

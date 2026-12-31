@@ -5,6 +5,7 @@ import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
+import PhotoPicker from '../../components/PhotoPicker.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StockDialog from '../../components/StockDialog.vue';
 import { usd } from '../../format';
@@ -19,6 +20,10 @@ const form = reactive({ name: '', variant: '', category_id: '', sku: '', descrip
 const errors = ref({});
 const ready = ref(!id && !colourOf);
 const colours = ref([]);
+// More colours, saved together with this new product.
+const more = reactive([]);
+let made = 0;
+const addColour = () => more.push({ key: ++made, variant: '', sku: '', stock: 0, images: [] });
 const busy = ref(false);
 const uploading = ref(0);
 const dialog = ref(null); // 'stock' | 'delete'
@@ -45,48 +50,14 @@ const profit = computed(() => {
     return !may('cost') || price === '' || form.cost === '' ? null : Number(price) - Number(form.cost);
 });
 
-/** Phone photos are huge: shrink to 1400px before sending. */
-async function shrink(file) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const ratio = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * ratio);
-    canvas.height = Math.round(bitmap.height * ratio);
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error())), 'image/jpeg', 0.86));
-}
-
-async function pick(event) {
-    const files = [...event.target.files].slice(0, MAX_IMAGES - form.images.length);
-    event.target.value = '';
-    uploading.value += files.length;
-    for (const file of files) {
-        try {
-            const blob = await shrink(file).catch(() => { throw new Error(`មិនអាចបើករូប «${file.name}» បានទេ`); });
-            const data = new FormData();
-            data.append('image', blob, 'photo.jpg');
-            form.images.push((await api.post('admin/uploads', data)).path);
-        } catch (e) {
-            toastError(e);
-        } finally {
-            uploading.value--;
-        }
-    }
-}
-
-const makeFirst = (index) => form.images.unshift(...form.images.splice(index, 1));
-
 async function save() {
     busy.value = true;
     errors.value = {};
     const data = { ...form, sku: form.sku || null, sale_price: form.sale_price === '' ? null : form.sale_price };
     try {
         if (id) await api.put(`admin/products/${id}`, data);
-        else await api.post('admin/products', { ...data, colour_of: colourOf || null });
-        toast('បានរក្សាទុកទំនិញ');
+        else await api.post('admin/products', { ...data, colour_of: colourOf || null, colours: more.map(({ key, ...colour }) => ({ ...colour, sku: colour.sku || null })) });
+        toast(more.length ? `បានរក្សាទុក ${more.length + 1} ពណ៌` : 'បានរក្សាទុកទំនិញ');
         router.push({ name: 'products' });
         loadShop().catch(() => {});
     } catch (e) {
@@ -123,7 +94,7 @@ function stockSaved(product) {
         <div class="space-y-5">
             <section class="panel space-y-4 p-5">
                 <FormField v-slot="{ id: f }" label="ឈ្មោះទំនិញ" :error="errors.name"><input :id="f" v-model="form.name" class="field" maxlength="150" required></FormField>
-                <FormField v-slot="{ id: f }" label="ពណ៌ / ម៉ូដ" :error="errors.variant" hint="ឧ. ពណ៌ខ្មៅ។ ទុកទទេ បើទំនិញគ្មានពណ៌ឲ្យជ្រើស"><input :id="f" v-model="form.variant" class="field" maxlength="100" :required="!!colourOf"></FormField>
+                <FormField v-slot="{ id: f }" label="ពណ៌ / ម៉ូដ" :error="errors.variant" hint="ឧ. ពណ៌ខ្មៅ។ ទុកទទេ បើទំនិញគ្មានពណ៌ឲ្យជ្រើស"><input :id="f" v-model="form.variant" class="field" maxlength="100" :required="!!colourOf || more.length > 0"></FormField>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <FormField v-slot="{ id: f }" label="ប្រភេទ" :error="errors.category_id">
                         <select :id="f" v-model="form.category_id" class="field" required><option value="" disabled>ជ្រើសប្រភេទ</option><option v-for="c in shop.categories" :key="c.id" :value="c.id">{{ c.name }}</option></select>
@@ -149,18 +120,22 @@ function stockSaved(product) {
             <section class="panel p-5">
                 <h2 class="text-lg">រូបភាព</h2>
                 <p class="mb-3 text-[15px] text-soft">រូបទី 1 ជារូបមេ។ ដាក់បានច្រើនបំផុត {{ MAX_IMAGES }} រូប។</p>
-                <div class="grid grid-cols-3 gap-3 sm:grid-cols-4">
-                    <div v-for="(img, i) in form.images" :key="img" class="relative">
-                        <img :src="img" :alt="`រូបទី ${i + 1}`" class="aspect-square w-full rounded-lg border border-line object-cover">
-                        <button type="button" class="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-lg bg-white shadow" :aria-label="`លុបរូបទី ${i + 1}`" @click="form.images.splice(i, 1)"><Icon name="close" class="size-4" /></button>
-                        <span v-if="i === 0" class="mt-1 block text-center text-sm font-medium">រូបមេ</span>
-                        <button v-else type="button" class="mt-1 block w-full text-center text-sm underline underline-offset-4" @click="makeFirst(i)">ដាក់ជារូបមេ</button>
+                <PhotoPicker :images="form.images" :max="MAX_IMAGES" @uploading="(n) => { uploading += n; }" />
+            </section>
+
+            <section v-if="!id" class="panel p-5">
+                <h2 class="text-lg">ពណ៌ផ្សេងទៀតនៃទំនិញនេះ</h2>
+                <p class="mb-3 text-[15px] text-soft">ទំនិញដដែល តែខុសពណ៌។ ឈ្មោះ ប្រភេទ តម្លៃ និងការពិពណ៌នា យកតាមខាងលើ។ ពណ៌នីមួយៗមានស្តុក និងរូបរៀងខ្លួន។</p>
+                <div v-for="(c, i) in more" :key="c.key" class="mb-4 space-y-4 rounded-lg border border-line p-4">
+                    <div class="flex items-center justify-between"><h3 class="text-base">ពណ៌ទី {{ i + 2 }}</h3><button type="button" class="icon-btn hover:text-bad" :disabled="uploading > 0" :aria-label="`ដកពណ៌ទី ${i + 2} ចេញ`" @click="more.splice(i, 1)"><Icon name="trash" /></button></div>
+                    <FormField v-slot="{ id: f }" label="ពណ៌ / ម៉ូដ" :error="errors[`colours.${i}.variant`]"><input :id="f" v-model="c.variant" class="field" maxlength="100" placeholder="ឧ. ពណ៌ស" required></FormField>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <FormField v-if="may('stock')" v-slot="{ id: f }" label="ចំនួនដំបូង" :error="errors[`colours.${i}.stock`]"><input :id="f" v-model="c.stock" type="number" min="0" step="1" class="field num"></FormField>
+                        <FormField v-slot="{ id: f }" label="កូដទំនិញ / Barcode" :error="errors[`colours.${i}.sku`]"><input :id="f" v-model="c.sku" class="field" maxlength="50" placeholder="ទុកទទេក៏បាន" @keydown.enter.prevent></FormField>
                     </div>
-                    <label v-if="form.images.length + uploading < MAX_IMAGES" class="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-neutral-400 text-[15px] text-soft hover:border-ink hover:text-ink has-focus-visible:outline-2">
-                        <Icon name="image" />{{ uploading ? 'កំពុងបញ្ចូល…' : 'បន្ថែមរូប' }}
-                        <input type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" @change="pick">
-                    </label>
+                    <PhotoPicker :images="c.images" :max="MAX_IMAGES" @uploading="(n) => { uploading += n; }" />
                 </div>
+                <button v-if="more.length < 20" type="button" class="btn btn-line w-full border-ink" @click="addColour"><Icon name="plus" />បន្ថែមពណ៌</button>
             </section>
         </div>
 

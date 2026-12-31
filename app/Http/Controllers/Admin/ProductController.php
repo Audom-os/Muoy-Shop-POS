@@ -15,6 +15,8 @@ use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
+    private const MAX_COLOURS = 20; // added at once
+
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -51,24 +53,46 @@ class ProductController extends Controller
         $extra = $request->validate([
             'stock' => 'nullable|integer|between:0,1000000',
             'colour_of' => 'nullable|integer|exists:products,id',
+            // More colours of the same item, made together with it.
+            'colours' => 'nullable|array|max:'.self::MAX_COLOURS,
+            'colours.*.variant' => ['required', 'string', 'max:100', 'distinct:ignore_case', Rule::notIn([$data['variant']])],
+            'colours.*.sku' => ['nullable', 'string', 'max:50', 'distinct:ignore_case', Rule::notIn(array_filter([$data['sku'] ?? null])), Rule::unique('products', 'sku')],
+            'colours.*.stock' => 'nullable|integer|between:0,1000000',
+            ...$this->imageRules('colours.*.images'),
+        ], [
+            'colours.*.variant.required' => 'សូមបំពេញពណ៌',
+            'colours.*.variant.*' => 'ពណ៌នេះមានពីរដង',
+            'colours.*.sku.*' => 'កូដនេះមានរួចហើយ',
         ]);
-        $opening = $request->user()->allows('stock') ? (int) ($extra['stock'] ?? 0) : 0;
 
-        $product = DB::transaction(function () use ($data, $opening, $extra) {
-            $product = new Product($data);
-            if ($extra['colour_of'] ?? null) {
-                $first = Product::query()->lockForUpdate()->findOrFail($extra['colour_of']);
-                $product->joinGroupOf($first);
-                $product->cost = $data['cost'] ?? $first->cost;
+        $product = DB::transaction(function () use ($request, $data, $extra) {
+            $family = ($extra['colour_of'] ?? null) ? Product::query()->lockForUpdate()->findOrFail($extra['colour_of']) : null;
+            $cost = $data['cost'] ?? $family?->cost;
+            // Colours are listed newest first, so the last one of the form is made first.
+            $colours = array_map(fn (array $colour) => [
+                'variant' => $colour['variant'],
+                'name' => Product::fullName($request->string('name')->toString(), $colour['variant']),
+                'sku' => $colour['sku'] ?? null,
+                'images' => $colour['images'] ?? [],
+                'stock' => $colour['stock'] ?? 0,
+            ], array_reverse($extra['colours'] ?? []));
+
+            foreach ([...$colours, ['stock' => $extra['stock'] ?? 0]] as $row) {
+                $product = new Product($row + $data);
+                if ($family) {
+                    $product->joinGroupOf($family);
+                    $product->cost = $cost;
+                }
+                $product->save();
+                if ($product->sku === null) {
+                    $product->update(['sku' => $this->freeSku($product->id)]);
+                }
+                if ($row['stock'] > 0 && $request->user()->allows('stock')) {
+                    $product->moveStock((int) $row['stock'], 'in', 'ស្តុកដំបូង');
+                }
+                $family = $product;
             }
-            $product->save();
             $this->shareTitle($product);
-            if ($product->sku === null) {
-                $product->update(['sku' => $this->freeSku($product->id)]);
-            }
-            if ($opening > 0) {
-                $product->moveStock($opening, 'in', 'ស្តុកដំបូង');
-            }
 
             return $product;
         });
@@ -149,15 +173,14 @@ class ProductController extends Controller
             'category_id' => 'required|exists:categories,id',
             'name' => 'required|string|max:150', // without the colour
             // A form opened before colours existed sends the full name and no colour: refuse it.
-            'variant' => [$product?->variant ? 'present' : 'nullable', 'nullable', 'string', 'max:100', Rule::requiredIf(fn () => $request->filled('colour_of'))],
+            'variant' => [$product?->variant ? 'present' : 'nullable', 'nullable', 'string', 'max:100', Rule::requiredIf(fn () => $request->filled('colour_of') || $request->input('colours'))],
             'sku' => ['nullable', 'string', 'max:50', Rule::unique('products')->ignore($product)],
             'description' => 'nullable|string|max:5000',
             'cost' => $seesCost ? 'required|numeric|between:0,9999999' : 'exclude', // cannot change what they cannot see
             'price' => 'required|numeric|between:0,9999999',
             'sale_price' => 'nullable|numeric|min:0|lt:price',
             'low_stock' => 'required|integer|between:0,100000',
-            'images' => 'nullable|array|max:6',
-            'images.*' => ['string', 'regex:#^/uploads/products/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)$#'],
+            ...$this->imageRules('images'),
             'is_visible' => 'required|boolean',
             'is_featured' => 'required|boolean',
         ], ['variant.present' => 'ទំព័រនេះចាស់ហើយ សូម Refresh រួចកែម្ដងទៀត']);
@@ -165,6 +188,14 @@ class ProductController extends Controller
         $data['name'] = Product::fullName($data['name'], $data['variant']);
 
         return $data;
+    }
+
+    private function imageRules(string $field): array
+    {
+        return [
+            $field => 'nullable|array|max:6',
+            "{$field}.*" => ['string', 'regex:#^/uploads/products/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)$#'],
+        ];
     }
 
     /** All colours of one item keep the same title and category. */

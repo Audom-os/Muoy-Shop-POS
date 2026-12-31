@@ -21,7 +21,9 @@ class Setting extends Model
         'khqr_currency' => '840', // the amount is in dollars; 116: in riel
         // Left empty, the website says that the shop will tell the customer.
         'delivery_siem_reap' => '',
-        'delivery_province' => '',
+        // The couriers to other provinces, see Order::COURIERS.
+        'delivery_jt' => '2',
+        'delivery_vireak' => '3',
         'return_days' => '',
         // Where the shop is on the map. Grab fees are counted from here, in riel; without it the shop tells the fee.
         'shop_lat' => '',

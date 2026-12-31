@@ -1,13 +1,13 @@
 <script setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { usd } from '../../format';
+import { COURIERS, usd } from '../../format';
 import { shop } from '../../store';
 
 const route = useRoute();
 const s = computed(() => shop.settings);
 const days = computed(() => Number(s.value.return_days || 0));
-const fees = computed(() => [['ក្នុងសៀមរាប', s.value.delivery_siem_reap], ['តាមខេត្ត', s.value.delivery_province]]
+const fees = computed(() => [['ក្នុងសៀមរាប', s.value.delivery_siem_reap], ...Object.entries(COURIERS).map(([key, name]) => [`តាមខេត្ត · ${name}`, s.value[`delivery_${key}`]])]
     .map(([area, fee]) => [area, fee === '' || fee == null ? 'ហាងនឹងប្រាប់ពេលបញ្ជាក់ការបញ្ជាទិញ' : Number(fee) ? usd(fee) : 'ឥតគិតថ្លៃ']));
 </script>
 

@@ -42,7 +42,7 @@ class OrderController extends Controller
             'area' => ['required', Rule::in(Order::AREAS)],
             // In town a pin on the map says enough. A courier to another province needs the address in words.
             'address' => ['nullable', Rule::requiredIf($request->input('area') !== 'siem_reap' || ! $request->filled('latitude')), 'string', 'max:255'],
-            'delivery' => 'nullable|in:grab',
+            'delivery' => ['nullable', Rule::in(['grab', ...array_keys(Order::COURIERS)])],
             'latitude' => 'nullable|required_if:delivery,grab|required_with:longitude|numeric|between:9,15', // Cambodia
             'longitude' => 'nullable|required_with:latitude|numeric|between:102,108',
             'delivery_fee' => 'nullable|numeric', // what the customer saw
@@ -105,9 +105,20 @@ class OrderController extends Controller
     /** Where the order goes and what that costs. A fee of null means that the shop tells the customer. */
     private function delivery(array $data, array $settings): array
     {
-        $fee = $settings["delivery_{$data['area']}"];
-        $plain = ['delivery_fee' => $fee === '' ? null : (float) $fee];
-        if ($data['area'] !== 'siem_reap' || ! isset($data['latitude'])) {
+        $price = fn (string $key) => $settings["delivery_{$key}"] === '' ? null : (float) $settings["delivery_{$key}"];
+        if ($data['area'] === 'province') {
+            $courier = $data['delivery'] ?? null;
+            // None, from a page left open since before there was a choice: the shop asks.
+            if (! isset(Order::COURIERS[$courier])) {
+                return ['delivery_fee' => null];
+            }
+            $this->refuseChangedFee($price($courier), $data);
+
+            return ['delivery' => $courier, 'delivery_fee' => $price($courier)];
+        }
+
+        $plain = ['delivery_fee' => $price('siem_reap')];
+        if (! isset($data['latitude'])) {
             return $plain;
         }
 
@@ -120,12 +131,17 @@ class OrderController extends Controller
         if ($quote && $quote['km'] > GrabFee::MAX_KM) {
             throw ValidationException::withMessages(['latitude' => 'ទីតាំងនេះឆ្ងាយពេកសម្រាប់ Grab។ សូមជ្រើស «តាមខេត្ត»។']);
         }
-        // A few cents apart is rounding. More means that the shop changed its price while the customer was ordering.
-        if ($quote && abs($quote['usd'] - (float) ($data['delivery_fee'] ?? 0)) > 0.05) {
-            throw ValidationException::withMessages(['delivery_fee' => 'ថ្លៃដឹកទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
-        }
+        $this->refuseChangedFee($quote['usd'] ?? null, $data);
 
         return ['delivery' => 'grab', 'delivery_fee' => $quote['usd'] ?? null, 'distance_km' => $quote['km'] ?? null] + $place;
+    }
+
+    /** A few cents apart is rounding. More means that the shop changed its price while the customer was ordering. */
+    private function refuseChangedFee(?float $fee, array $data): void
+    {
+        if ($fee !== null && abs($fee - (float) ($data['delivery_fee'] ?? 0)) > 0.05) {
+            throw ValidationException::withMessages(['delivery_fee' => 'ថ្លៃដឹកទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
+        }
     }
 
     /** Priced from the shop list. Refuses what cannot be bought, without telling how many are left. */
