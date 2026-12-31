@@ -16,6 +16,8 @@ class Setting extends Model
         'facebook' => 'https://facebook.com/muoyshop',
         'tiktok' => 'https://www.tiktok.com/@muoy_shop',
         'exchange_rate' => '4100',
+        // Where website customers pay. They type the amount themselves; empty turns it off.
+        'payway_link' => 'https://link.payway.com.kh/2l614445b',
         // Left empty, the website says that the shop will tell the customer.
         'delivery_siem_reap' => '',
         'delivery_province' => '',

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import Icon from '../../components/Icon.vue';
 import { AREAS, ORDER_PAYMENTS, usd } from '../../format';
-import { shop } from '../../store';
+import { shop, toast } from '../../store';
 
 function last() {
     try {
@@ -12,6 +12,17 @@ function last() {
     }
 }
 const order = last();
+const amount = order?.total.toFixed(2);
+const payway = computed(() => (order?.payment === 'payway' && shop.settings.payway_link) || null);
+
+async function copyAmount() {
+    try {
+        await navigator.clipboard.writeText(amount);
+        toast('បានចម្លងចំនួនប្រាក់');
+    } catch {
+        toast(`សូមវាយ ${amount} ដោយខ្លួនឯង`, true);
+    }
+}
 
 // Opens Telegram with the order already typed, so the shop can answer there.
 const telegram = computed(() => {
@@ -39,7 +50,17 @@ const telegram = computed(() => {
                 <h1 class="mt-4 text-2xl">ហាងទទួលបានការបញ្ជាទិញហើយ</h1>
                 <p class="num mt-1 text-lg font-medium">{{ order.order_no }}</p>
                 <p class="mt-2 text-soft">ហាងនឹងទាក់ទងទៅលេខ <b class="num text-ink">{{ order.phone }}</b> ដើម្បីបញ្ជាក់{{ order.payment === 'transfer' ? ' និងផ្ញើ QR បង់ប្រាក់' : '' }}។</p>
-                <a v-if="telegram" :href="telegram" target="_blank" rel="noopener" class="btn btn-dark mt-5 min-h-12 px-8"><Icon name="send" />ផ្ញើទៅហាងតាម Telegram</a>
+
+                <section v-if="payway" class="panel mt-6 p-5 text-left">
+                    <h2 class="text-lg">បង់ប្រាក់តាម ABA PayWay</h2>
+                    <ol class="mt-2 list-decimal space-y-3 pl-5">
+                        <li>ចម្លងចំនួនប្រាក់<button type="button" class="btn btn-line num mt-1 flex w-full justify-between text-lg" :aria-label="`ចម្លង ${amount} ដុល្លារ`" @click="copyAmount"><b>{{ usd(order.total) }}</b><span class="text-[15px]">ចម្លង</span></button></li>
+                        <li>បើកទំព័រ ABA រួចដាក់ចំនួននោះក្នុងប្រអប់ Amount<a :href="payway" target="_blank" rel="noopener" class="btn btn-dark mt-1 flex min-h-12 w-full">បង់ប្រាក់</a></li>
+                        <li>បង់រួច ផ្ញើរូបបញ្ជាក់ការបង់ប្រាក់មកហាងតាម Telegram</li>
+                    </ol>
+                    <p v-if="order.delivery_fee === null" class="mt-3 text-sm text-soft">ចំនួននេះមិនទាន់រួមថ្លៃដឹកទេ។ ហាងនឹងប្រាប់ថ្លៃដឹកដោយឡែក។</p>
+                </section>
+                <a v-if="telegram" :href="telegram" target="_blank" rel="noopener" class="btn mt-5 min-h-12 px-8" :class="payway ? 'btn-line w-full' : 'btn-dark'"><Icon name="send" />ផ្ញើទៅហាងតាម Telegram</a>
             </div>
 
             <div class="panel mt-8 p-5">

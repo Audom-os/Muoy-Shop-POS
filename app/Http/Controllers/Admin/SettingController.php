@@ -24,8 +24,14 @@ class SettingController extends Controller
             'exchange_rate' => 'required|integer|between:1,100000',
             'delivery_siem_reap' => 'nullable|numeric|between:0,1000',
             'delivery_province' => 'nullable|numeric|between:0,1000',
+            'payway_link' => ['nullable', 'regex:#^https://link\.payway\.com\.kh/[A-Za-z0-9]+$#'],
             'return_days' => 'nullable|integer|between:0,365',
-        ]);
+        ], ['payway_link.regex' => 'តំណត្រូវចាប់ផ្ដើមដោយ https://link.payway.com.kh/']);
+
+        // The customers' money goes there, so only an owner may change it.
+        if (! $request->user()->isOwner()) {
+            unset($data['payway_link']);
+        }
 
         DB::transaction(function () use ($data) {
             foreach ($data as $key => $value) {

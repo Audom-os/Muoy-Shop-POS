@@ -10,7 +10,7 @@ import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../
 import { shop, toastError } from '../../store';
 
 const router = useRouter();
-const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: 'transfer', note: '' });
+const form = reactive({ name: '', phone: '', area: 'siem_reap', address: '', payment: shop.settings.payway_link ? 'payway' : 'transfer', note: '' });
 const errors = ref({});
 const problem = ref('');
 const busy = ref(false);
@@ -25,6 +25,8 @@ const fee = computed(() => {
     const value = shop.settings[`delivery_${form.area}`];
     return value === '' || value == null ? null : Number(value);
 });
+// PayWay takes the place of a QR sent by hand.
+const payments = computed(() => (shop.settings.payway_link ? ['payway', 'cod'] : ['transfer', 'cod']).map((k) => [k, ...ORDER_PAYMENTS[k]]));
 const total = computed(() => Math.round((subtotal.value + (fee.value ?? 0)) * 100) / 100);
 const blocked = computed(() => cart.items.some((i) => !i.available));
 
@@ -101,7 +103,7 @@ async function order() {
                 <fieldset>
                     <legend class="label">បង់ប្រាក់</legend>
                     <div class="space-y-2">
-                        <label v-for="([title, text], k) in ORDER_PAYMENTS" :key="k" class="flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3" :class="form.payment === k ? 'border-ink outline-1 outline-ink' : 'border-line'">
+                        <label v-for="[k, title, text] in payments" :key="k" class="flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3" :class="form.payment === k ? 'border-ink outline-1 outline-ink' : 'border-line'">
                             <input v-model="form.payment" type="radio" name="payment" :value="k" class="mt-1.5 size-4 shrink-0 accent-ink">
                             <span><span class="block font-medium">{{ title }}</span><span class="block text-sm text-soft">{{ text }}</span></span>
                         </label>

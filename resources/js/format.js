@@ -52,6 +52,7 @@ export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទា�
 export const ORDER_STATUSES = { new: 'ថ្មី', done: 'ទទួលហើយ', cancelled: 'បោះបង់' };
 export const AREAS = { siem_reap: 'ក្នុងសៀមរាប', province: 'តាមខេត្ត' };
 export const ORDER_PAYMENTS = {
+    payway: ['ABA PayWay', 'បង់ភ្លាមៗក្នុងទំព័ររបស់ ABA បន្ទាប់ពីបញ្ជាទិញ'],
     transfer: ['ផ្ទេរតាម KHQR', 'ហាងនឹងផ្ញើ QR ទៅអ្នក បន្ទាប់ពីបញ្ជាក់ការបញ្ជាទិញ'],
     cod: ['បង់ពេលទទួលទំនិញ', 'បង់ប្រាក់ឱ្យអ្នកដឹកជញ្ជូន'],
 };

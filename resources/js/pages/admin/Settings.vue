@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
-import { auth, loadShop, may, shop, toast, toastError } from '../../store';
+import { auth, isOwner, loadShop, may, shop, toast, toastError } from '../../store';
 
 const form = reactive({});
 const errors = ref({});
@@ -66,6 +66,7 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="ថ្លៃដឹកតាមខេត្ត ($)" :error="errors.delivery_province"><input :id="id" v-model="form.delivery_province" type="number" min="0" step="0.01" class="field num"></FormField>
                     <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
                 </div>
+                <FormField v-if="isOwner" v-slot="{ id }" class="mt-4" label="តំណ ABA PayWay" hint="ភ្ញៀវបង់ប្រាក់តាមតំណនេះ។ ទុកទទេ ដើម្បីបិទ។" :error="errors.payway_link"><input :id="id" v-model="form.payway_link" class="field" placeholder="https://link.payway.com.kh/…"></FormField>
                 <button class="btn btn-dark mt-5" :disabled="busy === 'shop'">រក្សាទុកព័ត៌មានហាង</button>
             </template>
         </form>

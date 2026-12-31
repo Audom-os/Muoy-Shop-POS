@@ -11,8 +11,8 @@ class Order extends Model
 {
     public const AREAS = ['siem_reap', 'province'];
 
-    /** How the customer wants to pay: bank transfer (KHQR) or cash on delivery. */
-    public const PAYMENTS = ['transfer', 'cod'];
+    /** How the customer wants to pay: the shop's PayWay link, a QR sent by the shop, or cash on delivery. */
+    public const PAYMENTS = ['payway', 'transfer', 'cod'];
 
     protected $guarded = ['id'];
 

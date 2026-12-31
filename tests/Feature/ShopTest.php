@@ -671,6 +671,20 @@ class ShopTest extends TestCase
         $this->getJson('/api/shop/cart?ids=1;2')->assertUnprocessable();
     }
 
+    public function test_only_an_owner_changes_where_customers_pay(): void
+    {
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product(), ['payment' => 'payway']))->assertCreated()->assertJsonPath('payment', 'payway');
+
+        $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4100];
+        $before = Setting::values()['payway_link'];
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['settings']]));
+        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/other'])->assertOk()->assertJsonPath('payway_link', $before);
+
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://example.com/pay'])->assertJsonValidationErrors('payway_link');
+        $this->putJson('/api/admin/settings', $form + ['payway_link' => 'https://link.payway.com.kh/new1'])->assertOk()->assertJsonPath('payway_link', 'https://link.payway.com.kh/new1');
+    }
+
     public function test_settings_reject_unsafe_links(): void
     {
         $this->signIn();
