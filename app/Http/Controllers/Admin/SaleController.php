@@ -58,6 +58,7 @@ class SaleController extends Controller
             // Cash on delivery is a promise, not money in hand, so it is only for unpaid sales.
             'payment_method' => ['required', Rule::in($request->input('status') === 'unpaid' ? [...Sale::PAYMENTS, 'cod'] : Sale::PAYMENTS)],
             'status' => 'required|in:paid,unpaid',
+            'in_riel' => 'sometimes|boolean',
             'sold_on' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'note' => 'nullable|string|max:255',
             // Cash handed over at the POS; left out for sales typed in by hand.
@@ -74,29 +75,30 @@ class SaleController extends Controller
 
     public function pay(Request $request, Sale $sale): JsonResponse
     {
-        $data = $request->validate(['payment_method' => ['required', Rule::in(Sale::PAYMENTS)]]);
+        $data = $request->validate(['payment_method' => ['required', Rule::in(Sale::PAYMENTS)], 'in_riel' => 'sometimes|boolean']);
 
         DB::transaction(function () use ($sale, $data) {
             $locked = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             abort_if($locked->status !== 'unpaid', 422, 'វិក្កយបត្រនេះមិនមែនជាប្រភេទមិនទាន់បង់ទេ');
-            $locked->update(['status' => 'paid', 'payment_method' => $data['payment_method']]);
+            $locked->update(['status' => 'paid', 'payment_method' => $data['payment_method']] + Sale::paidIn((bool) ($data['in_riel'] ?? false)));
         });
 
         return $this->show($sale->fresh());
     }
 
-    /** Fix a wrong choice (for example cash instead of KHQR) on a sale already paid. */
+    /** Fix a wrong choice (for example cash instead of KHQR, or dollars instead of riel) on a sale already paid. */
     public function changePaymentMethod(Request $request, Sale $sale): JsonResponse
     {
-        $data = $request->validate(['payment_method' => ['required', Rule::in(Sale::PAYMENTS)]]);
+        $data = $request->validate(['payment_method' => ['required', Rule::in(Sale::PAYMENTS)], 'in_riel' => 'sometimes|boolean']);
 
         DB::transaction(function () use ($sale, $data) {
             $locked = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             abort_if($locked->status !== 'paid', 422, 'កែបានតែវិក្កយបត្រដែលបង់រួចប៉ុណ្ណោះ');
 
-            if ($locked->payment_method !== $data['payment_method']) {
-                // The cash handed over and the change belong to the old method.
-                $locked->update($data + ['received_usd' => null, 'received_khr' => null, 'exchange_rate' => null]);
+            $riel = (bool) ($data['in_riel'] ?? ($locked->in_riel && $locked->payment_method === $data['payment_method']));
+            if ($locked->payment_method !== $data['payment_method'] || $locked->in_riel !== $riel) {
+                // The cash handed over and the change belong to the old choice.
+                $locked->update(['payment_method' => $data['payment_method'], 'received_usd' => null, 'received_khr' => null] + Sale::paidIn($riel));
             }
         });
 

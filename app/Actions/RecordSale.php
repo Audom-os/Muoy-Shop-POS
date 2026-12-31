@@ -45,8 +45,10 @@ class RecordSale
 
             $total = round($subtotal - $discount, 2);
             $cash = $this->cashReceived($data, $total);
+            // Cash says it by itself: only riel was handed over.
+            $riel = $data['status'] === 'paid' && ($cash ? $cash['received_khr'] > 0 && $cash['received_usd'] == 0 : (bool) ($data['in_riel'] ?? false));
 
-            $sale = Sale::create($cash + [
+            $sale = Sale::create($cash + Sale::paidIn($riel) + [
                 'invoice_no' => Numbering::next('INV', 'sales', 'invoice_no'),
                 'customer_id' => $this->customer($data)?->id,
                 'user_id' => $userId,

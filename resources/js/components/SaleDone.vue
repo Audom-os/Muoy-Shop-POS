@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue';
-import { changeFor, dateTime, khr, paymentText, riel, usd } from '../format';
+import { changeFor, dateTime, invoiceMoney, khr, paymentText, riel, toRiel, usd } from '../format';
 import Icon from './Icon.vue';
 import Receipt from './Receipt.vue';
 
@@ -15,9 +15,17 @@ onMounted(() => nextTick(() => nextButton.value?.focus()));
 const paid = computed(() => props.sale.status === 'paid');
 const change = computed(() => changeFor(props.sale.total, props.sale.received_usd, props.sale.received_khr, props.sale.exchange_rate ?? undefined));
 const owesChange = computed(() => props.sale.received_usd != null && change.value.usd > 0);
+const money = computed(() => invoiceMoney(props.sale));
+// The large amount, and the same in the other currency for who did not pay in riel.
+const large = computed(() => {
+    if (!owesChange.value) return [money.value.total, money.value.other];
+    if (props.sale.in_riel) return [riel(Math.max(0, props.sale.received_khr - toRiel(props.sale.total, props.sale.exchange_rate))), ''];
+    const { usd: due, dollars, riel: rest } = change.value;
+    return [usd(due), khr(due, props.sale.exchange_rate ?? undefined) + (dollars && rest ? ` ឬ $${dollars} + ${riel(rest)}` : '')];
+});
 const received = computed(() => [props.sale.received_usd > 0 && usd(props.sale.received_usd), props.sale.received_khr > 0 && riel(props.sale.received_khr)].filter(Boolean).join(' + '));
 const facts = computed(() => [
-    owesChange.value && ['សរុប', usd(props.sale.total)],
+    owesChange.value && ['សរុប', money.value.total],
     owesChange.value && ['ប្រាក់ទទួល', received.value],
     ['បង់តាម', paymentText(props.sale)],
     ['អតិថិជន', props.sale.customer?.name ?? 'អតិថិជនទូទៅ'],
@@ -45,8 +53,8 @@ const print = () => window.print();
 
                     <div class="num mt-6 rounded-xl px-5 py-4" :class="owesChange ? 'bg-good-bg text-good' : paid ? 'bg-mist' : 'bg-warn-bg text-warn'">
                         <p class="font-medium">{{ owesChange ? 'ប្រាក់ត្រូវអាប់' : paid ? 'សរុប' : 'នៅជំពាក់' }}</p>
-                        <p class="text-5xl leading-tight font-bold sm:text-6xl">{{ usd(owesChange ? change.usd : sale.total) }}</p>
-                        <p class="mt-1 text-lg">{{ khr(owesChange ? change.usd : sale.total, sale.exchange_rate ?? undefined) }}<template v-if="owesChange && change.dollars && change.riel"> ឬ ${{ change.dollars }} + {{ riel(change.riel) }}</template></p>
+                        <p class="text-5xl leading-tight font-bold sm:text-6xl">{{ large[0] }}</p>
+                        <p v-if="large[1]" class="mt-1 text-lg">{{ large[1] }}</p>
                     </div>
 
                     <dl class="num mt-4 divide-y divide-line">

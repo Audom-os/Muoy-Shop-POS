@@ -8,6 +8,18 @@ export const toRiel = (value, at = rate()) => Math.round((Number(value ?? 0) * a
 export const riel = (amount) => `${Number(amount ?? 0).toLocaleString('en-US')} ៛`;
 export const khr = (value, at) => riel(toRiel(value, at));
 
+/**
+ * How the money on an invoice is written: someone who paid in riel sees riel only, at the rate of that day.
+ * rounding: from the exact sum of the lines to the 100 riel that were paid.
+ */
+export function invoiceMoney(sale) {
+    const at = sale.exchange_rate ?? rate();
+    if (!sale.in_riel) return { text: usd, total: usd(sale.total), other: khr(sale.total, at), rounding: 0 };
+    const exact = (value) => Math.round(Number(value ?? 0) * at);
+    const sum = sale.items ? sale.items.reduce((all, i) => all + exact(i.line_total), 0) - exact(sale.discount) : 0;
+    return { text: (value) => riel(exact(value)), total: khr(sale.total, at), other: '', rounding: sale.items ? toRiel(sale.total, at) - sum : 0 };
+}
+
 /** Change for cash paid in dollars and riel. Negative means still short. */
 export function changeFor(total, usdIn, khrIn, at = rate()) {
     const due = Number(usdIn || 0) + Number(khrIn || 0) / at - Number(total);
@@ -49,6 +61,10 @@ export function paymentText(sale) {
     return PAYMENTS[sale.payment_method] ?? 'KHQR';
 }
 export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទាន់បង់', cancelled: 'បោះបង់' };
+
+/** Whether money is in riel, for cash and for KHQR: what a payment window starts with. KHQR follows the setting. */
+export const startRiel = () => ({ cash: false, khqr: shop.settings.khqr_currency === '116' });
+export const rielKind = (method) => (KHQR_SETTINGS[method] ? 'khqr' : 'cash');
 
 /** Orders from the website (same keys as Order::AREAS). */
 export const ORDER_STATUSES = { new: 'ថ្មី', done: 'ទទួលហើយ', cancelled: 'បោះបង់' };

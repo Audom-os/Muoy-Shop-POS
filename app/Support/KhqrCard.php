@@ -5,59 +5,76 @@ namespace App\Support;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Encoder\Encoder;
 
-/** The picture a customer scans: the shop's KHQR card (resources/khqr/card.png) with the code and amount drawn in. */
+/** The picture a customer scans: the shop's KHQR card of that bank (resources/khqr) with the code and amount drawn in. */
 class KhqrCard
 {
-    private const MIDDLE = 453;
+    /** Where things go, in pixels on the card. */
+    private const ABA = ['card' => 'card', 'mark' => 'center', 'x' => 453, 'y' => 569, 'size' => 430];
 
-    private const QR = ['centre' => 569, 'size' => 430]; // pixels on the card
+    private const ACLEDA = ['card' => 'card-acleda', 'mark' => 'center-acleda', 'x' => 459, 'y' => 770, 'size' => 708];
 
     /** @param  array  $khqr  from Khqr::forOrder() */
     public static function png(array $khqr): string
     {
-        $card = imagecreatefrompng(resource_path('khqr/card.png'));
-        imagepalettetotruecolor($card);
+        $place = $khqr['bank'] === 'acleda' ? self::ACLEDA : self::ABA;
+        $card = self::open($place['card']);
         $black = imagecolorallocate($card, 0, 0, 0);
-        $grey = imagecolorallocate($card, 90, 90, 90);
+        $inRiel = $khqr['currency'] === Khqr::RIEL;
+        self::code($card, $khqr['code'], $place, $black);
 
-        // Large: what the code asks for. Small: the same in the other currency.
-        $amounts = ['$'.number_format($khqr['usd'], 2), 'KHR '.number_format($khqr['riel'])];
-        [$large, $small] = $khqr['currency'] === Khqr::RIEL ? array_reverse($amounts) : $amounts;
-        self::write($card, $large, 'bold', 36, 280, $black);
-        self::write($card, $small, 'medium', 19, 315, $grey);
-        self::code($card, $khqr['code'], $black);
+        if ($khqr['bank'] === 'acleda') {
+            self::write($card, $khqr['name'], 'medium', 33, 241, $black, 91);
+            self::write($card, $inRiel ? number_format($khqr['riel']).' KHR' : number_format($khqr['usd'], 2).' USD', 'bold', 46, 318, $black, 91);
+
+            return self::picture($card);
+        }
+
+        // Someone who pays in riel sees no dollars.
+        self::write($card, $inRiel ? 'KHR '.number_format($khqr['riel']) : '$'.number_format($khqr['usd'], 2), 'bold', 36, $inRiel ? 295 : 280, $black);
+        if (! $inRiel) {
+            self::write($card, 'KHR '.number_format($khqr['riel']), 'medium', 19, 315, imagecolorallocate($card, 90, 90, 90));
+        }
         self::write($card, $khqr['name'], 'bold', 50, 933, $black);
         if ($khqr['note'] !== '') {
             self::write($card, $khqr['note'], 'medium', 20, 999, $black);
         }
 
-        ob_start();
-        imagepng($card);
-
-        return ob_get_clean();
+        return self::picture($card);
     }
 
     /** The same card without a code, for when nobody should pay any more. */
     public static function closed(string $word, string $order): string
     {
-        $card = imagecreatefrompng(resource_path('khqr/card.png'));
-        imagepalettetotruecolor($card);
+        $card = self::open('card');
         self::write($card, $word, 'bold', 90, 600, imagecolorallocate($card, 23, 104, 60));
         self::write($card, $order, 'medium', 30, 680, imagecolorallocate($card, 90, 90, 90));
 
+        return self::picture($card);
+    }
+
+    private static function open(string $name): \GdImage
+    {
+        $card = imagecreatefrompng(resource_path("khqr/{$name}.png"));
+        imagepalettetotruecolor($card);
+
+        return $card;
+    }
+
+    private static function picture(\GdImage $card): string
+    {
         ob_start();
         imagepng($card);
 
         return ob_get_clean();
     }
 
-    private static function code(\GdImage $card, string $text, int $black): void
+    private static function code(\GdImage $card, string $text, array $place, int $black): void
     {
-        // L, like the shop's own card: bigger dots, and the mark in the middle hides only 2% of them.
+        // L, like the shop's own card: bigger dots, and the mark in the middle hides only 2–3% of them.
         $matrix = Encoder::encode($text, ErrorCorrectionLevel::L())->getMatrix();
-        $dot = intdiv(self::QR['size'], $matrix->getWidth());
-        $left = self::MIDDLE - intdiv($dot * $matrix->getWidth(), 2);
-        $top = self::QR['centre'] - intdiv($dot * $matrix->getWidth(), 2);
+        $dot = intdiv($place['size'], $matrix->getWidth());
+        $left = $place['x'] - intdiv($dot * $matrix->getWidth(), 2);
+        $top = $place['y'] - intdiv($dot * $matrix->getWidth(), 2);
         for ($y = 0; $y < $matrix->getHeight(); $y++) {
             for ($x = 0; $x < $matrix->getWidth(); $x++) {
                 if ($matrix->get($x, $y) === 1) {
@@ -66,18 +83,18 @@ class KhqrCard
             }
         }
 
-        $mark = imagecreatefrompng(resource_path('khqr/center.png'));
-        imagecopy($card, $mark, self::MIDDLE - intdiv(imagesx($mark), 2), self::QR['centre'] - intdiv(imagesy($mark), 2), 0, 0, imagesx($mark), imagesy($mark));
+        $mark = imagecreatefrompng(resource_path("khqr/{$place['mark']}.png"));
+        imagecopy($card, $mark, $place['x'] - intdiv(imagesx($mark), 2), $place['y'] - intdiv(imagesy($mark), 2), 0, 0, imagesx($mark), imagesy($mark));
     }
 
-    /** One centred line, made smaller when it would not fit. $base: where the letters stand. */
-    private static function write(\GdImage $card, string $text, string $font, float $size, int $base, int $colour): void
+    /** One line, made smaller when it would not fit. $base: where the letters stand. $left: where they start, or else centred. */
+    private static function write(\GdImage $card, string $text, string $font, float $size, int $base, int $colour, ?int $left = null): void
     {
         $file = resource_path("khqr/{$font}.ttf");
         do {
             $box = imagettfbbox($size, 0, $file, $text);
             $width = $box[2] - $box[0];
         } while ($width > 700 && --$size > 12);
-        imagettftext($card, $size, 0, self::MIDDLE - intdiv($width, 2) - $box[0], $base, $colour, $file, $text);
+        imagettftext($card, $size, 0, ($left ?? self::ABA['x'] - intdiv($width, 2)) - $box[0], $base, $colour, $file, $text);
     }
 }

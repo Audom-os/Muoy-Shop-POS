@@ -1,14 +1,15 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import Icon from '../../components/Icon.vue';
 import KhqrCode from '../../components/KhqrCode.vue';
 import Modal from '../../components/Modal.vue';
+import PaidIn from '../../components/PaidIn.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { dateTime, deliveryText, KHQR_SETTINGS, khr, mapUrl, orderPayment, PAYMENTS, usd } from '../../format';
+import { dateTime, deliveryText, KHQR_SETTINGS, khr, mapUrl, orderPayment, PAYMENTS, rielKind, startRiel, usd } from '../../format';
 import { onLive } from '../../live';
 import { checkOrders } from '../../newOrders';
 import { shop, toast, toastError } from '../../store';
@@ -23,6 +24,9 @@ const busy = ref(false);
 const fee = ref(''); // only asked when the website could not tell it
 const banks = computed(() => Object.keys(KHQR_SETTINGS).filter((key) => shop.settings[KHQR_SETTINGS[key]]));
 const bank = ref('aba'); // whose QR code is on the screen
+const inRiel = reactive(startRiel());
+watch(() => shop.settings.khqr_currency, () => Object.assign(inRiel, startRiel())); // the settings may arrive after this page
+const kind = computed(() => rielKind(method.value));
 const methods = { ...PAYMENTS, cod: 'បង់ពេលទទួលទំនិញ' };
 const groups = [['ប្រាក់ចូលហើយតាម', Object.keys(PAYMENTS)], ['ឬមិនទាន់បង់', ['cod']]];
 const due = computed(() => Math.round((order.value.total + Number(fee.value || 0)) * 100) / 100);
@@ -125,7 +129,7 @@ async function act(action, data, done) {
         <p v-if="order.user" class="mt-3 text-center text-[15px] text-soft">ដោះស្រាយដោយ {{ order.user.name }}</p>
 
         <Modal v-if="dialog === 'accept'" title="ទទួលការបញ្ជាទិញ" @close="dialog = null">
-            <form class="space-y-4" @submit.prevent="act('accept', { payment_method: method, delivery_fee: fee === '' ? null : fee }, 'បានបង្កើតវិក្កយបត្រ')">
+            <form class="space-y-4" @submit.prevent="act('accept', { payment_method: method, delivery_fee: fee === '' ? null : fee, in_riel: method !== 'cod' && inRiel[kind] }, 'បានបង្កើតវិក្កយបត្រ')">
                 <p v-if="anyShort" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad">ស្តុកក្នុងបញ្ជីមិនគ្រប់ទេ។ សូមពិនិត្យថាមានទំនិញពិតមែន។</p>
 
                 <div class="num rounded-lg bg-mist px-4 py-3">
@@ -142,9 +146,10 @@ async function act(action, data, done) {
                             <input v-model="method" type="radio" name="method" :value="key" class="sr-only">{{ methods[key] }}
                         </label>
                     </div>
+                    <PaidIn v-if="keys.includes(method) && method !== 'cod'" v-model="inRiel[kind]" class="mt-2" />
                 </fieldset>
 
-                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || !method">{{ busy ? 'កំពុងរក្សាទុក…' : !method ? 'ជ្រើសវិធីបង់ប្រាក់សិន' : method === 'cod' ? 'បញ្ជាក់ — មិនទាន់បង់' : `បានទទួល ${usd(due)} ហើយ` }}</button>
+                <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || !method">{{ busy ? 'កំពុងរក្សាទុក…' : !method ? 'ជ្រើសវិធីបង់ប្រាក់សិន' : method === 'cod' ? 'បញ្ជាក់ — មិនទាន់បង់' : `បានទទួល ${inRiel[kind] ? khr(due) : usd(due)} ហើយ` }}</button>
                 <p class="text-center text-sm text-soft">វិក្កយបត្រនឹងចេញ ហើយស្តុកនឹងកាត់ភ្លាម</p>
             </form>
         </Modal>
@@ -152,7 +157,7 @@ async function act(action, data, done) {
             <div v-if="banks.length > 1" class="mx-auto mb-2 grid max-w-80 grid-cols-2 gap-2">
                 <button v-for="key in banks" :key="key" type="button" class="btn px-2" :class="bank === key ? 'btn-dark' : 'btn-line'" :aria-pressed="bank === key" @click="bank = key">{{ PAYMENTS[key] }}</button>
             </div>
-            <KhqrCode v-slot="{ src }" :url="`/api/admin/orders/${order.id}/khqr?bank=${bank}`" :total="order.total">
+            <KhqrCode v-slot="{ src }" v-model:riel="inRiel.khqr" :url="`/api/admin/orders/${order.id}/khqr?`" :bank="bank" :total="order.total">
                 <a :href="src" :download="`${order.order_no}.png`" class="btn btn-dark mt-4 flex w-full">ទាញយករូប</a>
             </KhqrCode>
             <p class="mt-2 text-center text-sm text-soft">ចំនួនប្រាក់មានក្នុង QR ស្រាប់។ ប្រើបាន 24 ម៉ោង។</p>

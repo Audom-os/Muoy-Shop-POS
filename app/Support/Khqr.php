@@ -37,7 +37,7 @@ class Khqr
     /**
      * What the customer scans for this order: null without a code in the settings.
      *
-     * @return array{code: string, currency: string, riel: int, usd: float, name: string, note: string}|null
+     * @return array{code: string, currency: string, riel: int, usd: float, bank: string, name: string, note: string}|null
      */
     public static function forOrder(Order $order, string $bank = 'aba', ?string $currency = null): ?array
     {
@@ -54,7 +54,7 @@ class Khqr
         $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $usd);
         $made = self::withAmount($settings[self::BANKS[$bank]], $amount, $currency, now()->getTimestampMs() + $number % 1000);
 
-        return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $usd] : null;
+        return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $usd, 'bank' => $bank] : null;
     }
 
     /** @param  int  $made  in milliseconds: no two codes should share it */

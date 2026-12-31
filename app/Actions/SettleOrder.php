@@ -4,6 +4,8 @@ namespace App\Actions;
 
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\Setting;
+use App\Support\Khqr;
 use App\Support\TelegramBot;
 use Illuminate\Support\Facades\DB;
 
@@ -12,10 +14,14 @@ class SettleOrder
 {
     public function __construct(private RecordSale $record, private TelegramBot $bot) {}
 
-    /** Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received. */
-    public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, int $userId): void
+    /**
+     * Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received.
+     * $inRiel: null when nobody said it (buttons in Telegram); KHQR is then paid in what the code sent to the customer asks for.
+     */
+    public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, int $userId, ?bool $inRiel = null): void
     {
-        DB::transaction(function () use ($order, $paymentMethod, $deliveryFee, $userId) {
+        $inRiel ??= isset(Khqr::BANKS[$paymentMethod]) && Setting::values()['khqr_currency'] === Khqr::RIEL;
+        DB::transaction(function () use ($order, $paymentMethod, $deliveryFee, $userId, $inRiel) {
             $locked = $this->lockNew($order);
             $items = $locked->items;
             abort_if($items->contains('product_id', null), 422, 'ទំនិញមួយក្នុងការបញ្ជាទិញនេះត្រូវបានលុបចេញពីបញ្ជី។ សូមលក់តាម POS រួចបោះបង់ការបញ្ជាទិញនេះ។');
@@ -37,6 +43,7 @@ class SettleOrder
                 'channel' => 'website',
                 'payment_method' => $paymentMethod,
                 'status' => $paymentMethod === 'cod' ? 'unpaid' : 'paid',
+                'in_riel' => $inRiel,
                 // The delivery fee goes to the driver, so it is written down but not counted as a sale.
                 'note' => $locked->order_no.($locked->delivery_fee > 0 ? sprintf(' · ថ្លៃដឹក $%.2f (មិនរាប់ក្នុងសរុប)', $locked->delivery_fee) : ''),
                 'below_zero' => true, // staff are warned when the recorded stock is short

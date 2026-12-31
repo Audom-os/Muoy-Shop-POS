@@ -1,11 +1,14 @@
 <script setup>
 import { computed } from 'vue';
-import { changeFor, dateTime, khr, paymentText, riel, usd } from '../format';
+import { changeFor, dateTime, invoiceMoney, paymentText, riel, toRiel, usd } from '../format';
 import { addressText, shop } from '../store';
 
 const props = defineProps({ sale: { type: Object, required: true } });
 const at = computed(() => props.sale.exchange_rate ?? undefined);
-const change = computed(() => changeFor(props.sale.total, props.sale.received_usd, props.sale.received_khr, at.value));
+const money = computed(() => invoiceMoney(props.sale));
+const change = computed(() => (props.sale.in_riel
+    ? riel(Math.max(0, props.sale.received_khr - toRiel(props.sale.total, at.value)))
+    : usd(changeFor(props.sale.total, props.sale.received_usd, props.sale.received_khr, at.value).usd)));
 </script>
 
 <template>
@@ -21,17 +24,18 @@ const change = computed(() => changeFor(props.sale.total, props.sale.received_us
         <ul class="my-2 space-y-1 border-y border-dashed border-ink py-2">
             <li v-for="i in sale.items" :key="i.id">
                 {{ i.product_name }}
-                <span class="flex justify-between"><span>{{ i.quantity }} × {{ usd(i.unit_price) }}<template v-if="i.free_quantity"> (ថែម {{ i.free_quantity }})</template></span><span>{{ usd(i.line_total) }}</span></span>
+                <span class="flex justify-between"><span>{{ i.quantity }} × {{ money.text(i.unit_price) }}<template v-if="i.free_quantity"> (ថែម {{ i.free_quantity }})</template></span><span>{{ money.text(i.line_total) }}</span></span>
             </li>
         </ul>
 
-        <p v-if="sale.discount > 0" class="flex justify-between"><span>បញ្ចុះតម្លៃ</span><span>-{{ usd(sale.discount) }}</span></p>
-        <p class="flex justify-between text-base font-bold"><span>សរុប</span><span>{{ usd(sale.total) }}</span></p>
-        <p class="text-right">{{ khr(sale.total, at) }}</p>
+        <p v-if="sale.discount > 0" class="flex justify-between"><span>បញ្ចុះតម្លៃ</span><span>-{{ money.text(sale.discount) }}</span></p>
+        <p v-if="money.rounding" class="flex justify-between"><span>បង្គត់</span><span>{{ riel(money.rounding) }}</span></p>
+        <p class="flex justify-between text-base font-bold"><span>សរុប</span><span>{{ money.total }}</span></p>
+        <p v-if="money.other" class="text-right">{{ money.other }}</p>
 
         <template v-if="sale.received_usd !== null && sale.received_usd !== undefined">
             <p class="flex justify-between"><span>ប្រាក់ទទួល</span><span>{{ [sale.received_usd > 0 && usd(sale.received_usd), sale.received_khr > 0 && riel(sale.received_khr)].filter(Boolean).join(' + ') || usd(0) }}</span></p>
-            <p class="flex justify-between"><span>ប្រាក់អាប់</span><span>{{ usd(change.usd) }}</span></p>
+            <p class="flex justify-between"><span>ប្រាក់អាប់</span><span>{{ change }}</span></p>
         </template>
         <p v-else class="flex justify-between"><span>បង់ប្រាក់</span><span>{{ paymentText(sale) }}</span></p>
         <p class="mt-3 text-center">សូមអរគុណ!</p>

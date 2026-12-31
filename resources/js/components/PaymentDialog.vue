@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
-import { changeFor, KHQR_SETTINGS, khr, PAYMENTS, riel, usd } from '../format';
+import { changeFor, KHQR_SETTINGS, khr, PAYMENTS, riel, startRiel, usd } from '../format';
 import { cart, customerDiscount, discount, discountOk, extraDiscount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
@@ -11,13 +11,13 @@ import KhqrCode from './KhqrCode.vue';
 import Modal from './Modal.vue';
 
 const emit = defineEmits(['close', 'paid']);
-const form = reactive({ mode: 'cash', usd: '', khr: '', name: '', phone: '' });
+const form = reactive({ mode: 'cash', usd: '', khr: '', name: '', phone: '', riel: startRiel().khqr });
 const error = ref('');
 const busy = ref(false);
 const choosing = ref(false);
 
 // Either code takes money from any bank's app: the choice is where the money goes.
-const code = computed(() => (shop.settings[KHQR_SETTINGS[form.mode]] && total.value > 0 ? `/api/admin/khqr?bank=${form.mode}&amount=${total.value}` : null));
+const code = computed(() => (shop.settings[KHQR_SETTINGS[form.mode]] && total.value > 0 ? `/api/admin/khqr?amount=${total.value}` : null));
 
 const modes = [...Object.entries(PAYMENTS), ['debt', 'ជំពាក់']];
 const typed = computed(() => form.usd !== '' || form.khr !== '');
@@ -62,6 +62,7 @@ async function pay() {
             below_zero: true,
             payment_method: form.mode === 'debt' ? 'cash' : form.mode,
             status: form.mode === 'debt' ? 'unpaid' : 'paid',
+            in_riel: Boolean(code.value) && form.riel,
             ...cash,
         });
         emit('paid', sale);
@@ -116,7 +117,7 @@ async function pay() {
             <p v-if="error" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ error }}</p>
             <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short || !discountOk">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
         </form>
-        <KhqrCode v-if="code" :url="code" :total="total" class="max-md:-order-1" />
+        <KhqrCode v-if="code" v-model:riel="form.riel" :url="code" :bank="form.mode" :total="total" class="max-md:-order-1" />
         </div>
     </Modal>
     <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />

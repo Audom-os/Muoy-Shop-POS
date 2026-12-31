@@ -19,6 +19,12 @@ class Sale extends Model
 
     protected $guarded = ['id'];
 
+    /** The columns that say what the customer paid with. In riel the rate is kept, so that the invoice never changes. */
+    public static function paidIn(bool $riel): array
+    {
+        return ['in_riel' => $riel, 'exchange_rate' => $riel ? (int) Setting::values()['exchange_rate'] : null];
+    }
+
     protected function casts(): array
     {
         return [
@@ -29,6 +35,7 @@ class Sale extends Model
             'received_usd' => 'float',
             'received_khr' => 'integer',
             'exchange_rate' => 'integer',
+            'in_riel' => 'boolean',
             'sold_at' => 'datetime',
         ];
     }

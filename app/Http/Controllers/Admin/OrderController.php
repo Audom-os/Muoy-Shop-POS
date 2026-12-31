@@ -72,8 +72,9 @@ class OrderController extends Controller
         $data = $request->validate([
             'payment_method' => ['required', Rule::in([...Sale::PAYMENTS, 'cod'])],
             'delivery_fee' => 'nullable|numeric|between:0,1000', // when the website could not tell it yet
+            'in_riel' => 'sometimes|boolean',
         ]);
-        $settle->accept($order, $data['payment_method'], isset($data['delivery_fee']) ? (float) $data['delivery_fee'] : null, $request->user()->id);
+        $settle->accept($order, $data['payment_method'], isset($data['delivery_fee']) ? (float) $data['delivery_fee'] : null, $request->user()->id, isset($data['in_riel']) ? (bool) $data['in_riel'] : null);
 
         return $this->show($order->fresh());
     }

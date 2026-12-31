@@ -18,7 +18,7 @@ const presets = [
     ['ខែមុន', isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)), isoDay(new Date(now.getFullYear(), now.getMonth(), 0))],
     ['ឆ្នាំនេះ', `${today.slice(0, 4)}-01-01`, today],
 ];
-const range = reactive({ from: presets[3][1], to: today, by: 'revenue' });
+const range = reactive({ from: today, to: today, by: 'revenue' });
 const data = ref(null);
 const loading = ref(false);
 let latest = 0;
@@ -127,12 +127,13 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                     <TopList title="Top ប្រភេទ" :rows="data.categories" :by="data.by" :profit="may('cost')" />
                 </div>
 
-                <section class="panel p-5">
+                <!-- One day has nothing to compare: its money is above. -->
+                <section v-if="data.daily.length > 1" class="panel p-5">
                     <h2 class="mb-2 text-lg">ចំណូលតាមថ្ងៃ</h2>
                     <BarChart :days="data.daily" />
                 </section>
 
-                <section class="panel">
+                <section v-if="data.daily.length > 1" class="panel">
                     <h2 class="px-5 pt-5 pb-1 text-lg">ប្រាក់ប្រចាំថ្ងៃ</h2>
                     <div class="table-wrap max-h-96 overflow-y-auto">
                         <table class="table">

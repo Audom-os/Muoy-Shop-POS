@@ -343,6 +343,30 @@ class ShopTest extends TestCase
         $this->assertDatabaseCount('sales', 2);
     }
 
+    public function test_a_sale_remembers_that_it_was_paid_in_riel(): void
+    {
+        $this->signIn();
+        $product = $this->product([], 100);
+        $url = '/api/admin/sales';
+        $sell = fn (array $extra) => $this->postJson($url, $this->salePayload($product, $extra))->assertCreated();
+
+        $id = $sell(['payment_method' => 'acleda', 'in_riel' => true])->assertJsonPath('in_riel', true)->assertJsonPath('exchange_rate', 4100)->json('id');
+        $sell(['payment_method' => 'aba', 'in_riel' => false])->assertJsonPath('in_riel', false)->assertJsonPath('exchange_rate', null);
+        // Cash: only when nothing but riel was handed over. A debt is not paid in anything yet.
+        $sell(['received_khr' => 82000])->assertJsonPath('in_riel', true);
+        $sell(['received_usd' => 15, 'received_khr' => 20500])->assertJsonPath('in_riel', false)->assertJsonPath('exchange_rate', 4100);
+        $debt = $sell(['status' => 'unpaid', 'in_riel' => true])->assertJsonPath('in_riel', false)->json('id');
+
+        // The invoice keeps the rate of its day.
+        Setting::updateOrCreate(['key' => 'exchange_rate'], ['value' => '4000']);
+        $this->getJson("{$url}/{$id}")->assertJsonPath('exchange_rate', 4100);
+        $this->postJson("{$url}/{$debt}/pay", ['payment_method' => 'aba', 'in_riel' => true])->assertOk()->assertJsonPath('in_riel', true)->assertJsonPath('exchange_rate', 4000);
+
+        // A wrong choice can be corrected without changing the bank.
+        $this->putJson("{$url}/{$id}/payment-method", ['payment_method' => 'acleda', 'in_riel' => true])->assertOk()->assertJsonPath('exchange_rate', 4100);
+        $this->putJson("{$url}/{$id}/payment-method", ['payment_method' => 'acleda', 'in_riel' => false])->assertOk()->assertJsonPath('in_riel', false)->assertJsonPath('total', 20);
+    }
+
     public function test_a_sale_can_belong_to_a_customer_chosen_from_the_list(): void
     {
         $this->signIn();
@@ -1179,13 +1203,23 @@ class ShopTest extends TestCase
                 $this->assertSame([(string) $currency, $amount, $bank === 'aba'], [$fields['53'], $fields['54'], isset($fields['30'])]);
             }
         }
-        $this->assertSame('ACLEDA', Khqr::forAmount(3.25, 'acleda')['note']);
+        // Each bank has its own card.
+        foreach (['aba' => [907, 1280], 'acleda' => [918, 1242]] as $bank => $size) {
+            $this->assertSame($size, array_slice(getimagesizefromstring($this->get("/api/admin/khqr?amount=3.25&bank={$bank}")->getContent()), 0, 2));
+        }
         $this->getJson('/api/admin/khqr?amount=1&bank=cash&currency=1')->assertJsonValidationErrors(['bank', 'currency']);
 
         $picture = $this->get("/api/admin/orders/{$order->id}/khqr")->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
         $this->assertSame([907, 1280], array_slice(getimagesizefromstring($picture), 0, 2));
         $this->postJson("/api/admin/orders/{$order->id}/cancel")->assertOk();
         $this->get("/api/admin/orders/{$order->id}/khqr")->assertNotFound();
+
+        // An accepted order was paid in what the code asked for, unless staff say otherwise.
+        foreach ([[['payment_method' => 'aba'], true], [['payment_method' => 'cash'], false], [['payment_method' => 'aba', 'in_riel' => false], false], [['payment_method' => 'cod'], false]] as $i => [$how, $inRiel]) {
+            $this->postJson('/api/shop/orders', $this->orderPayload($this->product(['price' => 6.5]), ['subtotal' => 6.5], 1))->assertCreated();
+            $this->postJson('/api/admin/orders/'.Order::max('id').'/accept', $how)->assertOk();
+            $this->assertSame($inRiel, Sale::latest('id')->first()->in_riel, "case {$i}");
+        }
     }
 
     public function test_an_order_is_saved_when_telegram_is_down(): void

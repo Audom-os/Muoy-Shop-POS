@@ -1,13 +1,14 @@
 <script setup>
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
+import PaidIn from '../../components/PaidIn.vue';
 import Receipt from '../../components/Receipt.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { CHANNELS, dateTime, khr, PAYMENTS, paymentText, usd } from '../../format';
+import { CHANNELS, dateTime, invoiceMoney, khr, PAYMENTS, paymentText, riel, rielKind, startRiel, usd } from '../../format';
 import { onLive } from '../../live';
 import { addressText, may, shop, toast, toastError } from '../../store';
 
@@ -16,6 +17,13 @@ const sale = ref(null);
 const error = ref('');
 const dialog = ref(null); // 'pay' | 'method' | 'cancel'
 const method = ref('cash');
+const inRiel = reactive(startRiel());
+watch(() => shop.settings.khqr_currency, () => Object.assign(inRiel, startRiel())); // the settings may arrive after this page
+const kind = computed(() => rielKind(method.value));
+const money = computed(() => invoiceMoney(sale.value));
+// A delivery fee written in the note is in dollars.
+const note = computed(() => (sale.value.in_riel ? sale.value.note?.replace(/\$(\d+(?:\.\d+)?)/g, (_, amount) => money.value.text(amount)) : sale.value.note));
+const changed = computed(() => method.value !== sale.value.payment_method || inRiel[kind.value] !== sale.value.in_riel);
 const busy = ref(false);
 
 api.get(`admin/sales/${route.params.id}`).then((s) => { sale.value = s; if (PAYMENTS[s.payment_method]) method.value = s.payment_method; }).catch((e) => { error.value = e.message; });
@@ -27,6 +35,7 @@ onLive('admin', async () => {
 
 function editMethod() {
     method.value = PAYMENTS[sale.value.payment_method] ? sale.value.payment_method : '';
+    Object.assign(inRiel, startRiel(), { [rielKind(sale.value.payment_method)]: sale.value.in_riel });
     dialog.value = 'method';
 }
 
@@ -87,41 +96,44 @@ async function print(narrow) {
             <div class="table-wrap -mx-4">
                 <table class="table">
                     <thead><tr><th>ទំនិញ</th><th class="r">ចំនួន</th><th class="r">តម្លៃ</th><th class="r">សរុប</th></tr></thead>
-                    <tbody><tr v-for="i in sale.items" :key="i.id"><td>{{ i.product_name }}</td><td class="r">{{ i.quantity }}<span v-if="i.free_quantity" class="block text-sm text-soft">ថែម {{ i.free_quantity }}</span></td><td class="r">{{ usd(i.unit_price) }}</td><td class="r">{{ usd(i.line_total) }}</td></tr></tbody>
+                    <tbody><tr v-for="i in sale.items" :key="i.id"><td>{{ i.product_name }}</td><td class="r">{{ i.quantity }}<span v-if="i.free_quantity" class="block text-sm text-soft">ថែម {{ i.free_quantity }}</span></td><td class="r">{{ money.text(i.unit_price) }}</td><td class="r">{{ money.text(i.line_total) }}</td></tr></tbody>
                 </table>
             </div>
 
             <dl class="num ml-auto max-w-72 space-y-1 border-t border-ink pt-4">
                 <template v-if="sale.discount > 0">
-                    <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(sale.subtotal) }}</dd></div>
-                    <div class="flex justify-between"><dt>បញ្ចុះតម្លៃ</dt><dd>-{{ usd(sale.discount) }}</dd></div>
+                    <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ money.text(sale.subtotal) }}</dd></div>
+                    <div class="flex justify-between"><dt>បញ្ចុះតម្លៃ</dt><dd>-{{ money.text(sale.discount) }}</dd></div>
                 </template>
-                <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(sale.total) }}</dd></div>
-                <div class="text-right text-soft">{{ khr(sale.total) }}</div>
+                <div v-if="money.rounding" class="flex justify-between"><dt>បង្គត់</dt><dd>{{ riel(money.rounding) }}</dd></div>
+                <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ money.total }}</dd></div>
+                <div v-if="money.other" class="text-right text-soft">{{ money.other }}</div>
             </dl>
-            <p v-if="sale.note" class="mt-4 text-[15px]"><span class="text-soft">កំណត់ចំណាំ៖</span> {{ sale.note }}</p>
+            <p v-if="sale.note" class="mt-4 text-[15px]"><span class="text-soft">កំណត់ចំណាំ៖</span> {{ note }}</p>
             <p class="mt-8 text-center text-[15px]">សូមអរគុណ!</p>
         </article>
         <p v-if="sale.user" class="no-print mt-3 text-center text-[15px] text-soft">អ្នកលក់៖ {{ sale.user.name }}</p>
         <p v-if="may('cost')" class="no-print num mt-3 text-center text-[15px] text-soft">ចំណេញ {{ usd(sale.total - sale.cost_total) }} (មិនបង្ហាញលើក្រដាសបោះពុម្ពទេ)</p>
 
         <Modal v-if="dialog === 'pay'" title="ទទួលប្រាក់" @close="dialog = null">
-            <form class="space-y-4" @submit.prevent="act('pay', { payment_method: method }, 'បានកត់ត្រាថាបង់រួច')">
-                <p>ទឹកប្រាក់ត្រូវទទួល <b class="num">{{ usd(sale.total) }}</b></p>
+            <form class="space-y-4" @submit.prevent="act('pay', { payment_method: method, in_riel: inRiel[kind] }, 'បានកត់ត្រាថាបង់រួច')">
+                <p>ទឹកប្រាក់ត្រូវទទួល <b class="num">{{ inRiel[kind] ? khr(sale.total) : usd(sale.total) }}</b></p>
                 <FormField v-slot="{ id }" label="វិធីបង់ប្រាក់"><select :id="id" v-model="method" class="field"><option v-for="(t, k) in PAYMENTS" :key="k" :value="k">{{ t }}</option></select></FormField>
+                <PaidIn v-model="inRiel[kind]" />
                 <button class="btn btn-dark w-full" :disabled="busy">បានទទួលប្រាក់</button>
             </form>
         </Modal>
         <Modal v-if="dialog === 'method'" title="កែវិធីបង់ប្រាក់" @close="dialog = null">
-            <form class="space-y-4" @submit.prevent="act('payment-method', { payment_method: method }, 'បានកែវិធីបង់ប្រាក់', api.put)">
-                <p class="num">{{ sale.invoice_no }} · <b>{{ usd(sale.total) }}</b><span class="block text-[15px] text-soft">ឥឡូវ៖ {{ paymentText(sale) }}</span></p>
+            <form class="space-y-4" @submit.prevent="act('payment-method', { payment_method: method, in_riel: inRiel[kind] }, 'បានកែវិធីបង់ប្រាក់', api.put)">
+                <p class="num">{{ sale.invoice_no }} · <b>{{ money.total }}</b><span class="block text-[15px] text-soft">ឥឡូវ៖ {{ paymentText(sale) }} · {{ sale.in_riel ? 'រៀល' : 'ដុល្លារ' }}</span></p>
                 <div class="grid grid-cols-3 gap-2">
                     <label v-for="(text, key) in PAYMENTS" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="method === key ? 'border-ink bg-ink text-white' : 'border-line'">
                         <input v-model="method" type="radio" name="method" :value="key" class="sr-only">{{ text }}
                     </label>
                 </div>
-                <p class="text-[15px] text-soft">របាយការណ៍នឹងប្ដូរតាម។ តម្លៃ និងស្តុកមិនប្រែប្រួលទេ។<template v-if="sale.received_usd !== null && method !== 'cash'"> ប្រាក់ទទួល និងប្រាក់អាប់លើបង្កាន់ដៃនឹងត្រូវដកចេញ។</template></p>
-                <button class="btn btn-dark w-full" :disabled="busy || !method || method === sale.payment_method">រក្សាទុក</button>
+                <PaidIn v-if="method" v-model="inRiel[kind]" />
+                <p class="text-[15px] text-soft">វិក្កយបត្រ និងរបាយការណ៍នឹងប្ដូរតាម។ តម្លៃ និងស្តុកមិនប្រែប្រួលទេ។<template v-if="sale.received_usd !== null && changed"> ប្រាក់ទទួល និងប្រាក់អាប់លើបង្កាន់ដៃនឹងត្រូវដកចេញ។</template></p>
+                <button class="btn btn-dark w-full" :disabled="busy || !method || !changed">រក្សាទុក</button>
             </form>
         </Modal>
         <Modal v-if="dialog === 'cancel'" title="បោះបង់ការលក់នេះ?" @close="dialog = null">
