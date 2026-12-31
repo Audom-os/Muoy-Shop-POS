@@ -1,9 +1,10 @@
 <script setup>
 import { computed } from 'vue';
-import { changeFor, dateTime, invoiceMoney, paymentText, riel, toRiel, usd } from '../format';
+import { changeFor, dateTime, invoiceMoney, khr, paymentText, riel, toRiel, usd } from '../format';
 import { addressText, shop } from '../store';
 
-const props = defineProps({ sale: { type: Object, required: true } });
+/** order: from the website, whose customer paid the delivery together with the goods. */
+const props = defineProps({ sale: { type: Object, required: true }, order: { type: Object, default: null } });
 const at = computed(() => props.sale.exchange_rate ?? undefined);
 const money = computed(() => invoiceMoney(props.sale));
 const change = computed(() => (props.sale.in_riel
@@ -32,6 +33,10 @@ const change = computed(() => (props.sale.in_riel
         <p v-if="money.rounding" class="flex justify-between"><span>បង្គត់</span><span>{{ riel(money.rounding) }}</span></p>
         <p class="flex justify-between text-base font-bold"><span>សរុប</span><span>{{ money.total }}</span></p>
         <p v-if="money.other" class="text-right">{{ money.other }}</p>
+        <template v-if="order?.delivery_fee">
+            <p class="flex justify-between"><span>ថ្លៃដឹក</span><span>{{ money.text(order.delivery_fee) }}</span></p>
+            <p class="flex justify-between font-bold"><span>បានបង់</span><span>{{ sale.in_riel ? khr(order.total, at) : usd(order.total) }}</span></p>
+        </template>
 
         <template v-if="sale.received_usd !== null && sale.received_usd !== undefined">
             <p class="flex justify-between"><span>ប្រាក់ទទួល</span><span>{{ [sale.received_usd > 0 && usd(sale.received_usd), sale.received_khr > 0 && riel(sale.received_khr)].filter(Boolean).join(' + ') || usd(0) }}</span></p>

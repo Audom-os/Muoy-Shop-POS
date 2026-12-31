@@ -851,6 +851,7 @@ class ShopTest extends TestCase
 
         $first = $order();
         $this->assertSame('khqr', $first->payment);
+        $this->getJson("/api/shop/orders/{$first->request_key}")->assertJsonPath('progress', 'new')->assertJsonPath('invoice', null);
         // The code has not been shown yet: this is somebody else's money.
         $money('$7.00');
         $this->assertSame('new', $first->refresh()->status);
@@ -864,7 +865,8 @@ class ShopTest extends TestCase
         $sale = $first->refresh()->sale;
         $this->assertSame(['done', 'paid', 'aba', true, null, 'TEST PAYER (*123)'], [$first->status, $sale->status, $sale->payment_method, $sale->in_riel, $sale->user_id, $sale->bankPayment->payer]);
         $this->assertSame(19, $product->refresh()->stock);
-        $this->getJson("/api/shop/orders/{$first->request_key}")->assertJsonPath('progress', 'paid')->assertDontSee('TEST PAYER')->assertDontSee('khqr_shown_at');
+        $this->getJson("/api/shop/orders/{$first->request_key}")->assertJsonPath('progress', 'paid')->assertJsonPath('invoice.invoice_no', $sale->invoice_no)->assertJsonPath('invoice.items.0.line_total', 7)
+            ->assertDontSee('TEST PAYER')->assertDontSee('cost')->assertDontSee('khqr_shown_at');
         $this->assertStringContainsString($sale->invoice_no, $last()['text']);
         $this->assertStringContainsString('TEST PAYER', $last()['text']);
         $show($first)->assertNotFound();

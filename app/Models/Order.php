@@ -101,10 +101,17 @@ class Order extends Model
         return $this->latitude === null ? null : "https://www.google.com/maps?q={$this->latitude},{$this->longitude}";
     }
 
+    /** The invoice, once it is paid. Without who paid, what the goods cost the shop, or who sold them. */
+    private function invoice(): ?array
+    {
+        return $this->progress() !== 'paid' ? null : $this->sale->only(['invoice_no', 'sold_at', 'status', 'payment_method', 'in_riel', 'exchange_rate', 'discount', 'total'])
+            + ['customer' => ['name' => $this->name], 'items' => $this->sale->items->map->only(['id', 'product_name', 'unit_price', 'quantity', 'free_quantity', 'line_total'])];
+    }
+
     /** For the customer who placed it. Only their browser knows the request key, which opens it again. */
     public function toPublicArray(): array
     {
         return $this->only(['request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'discount_percent', 'discount', 'delivery_fee', 'total', 'note', 'delivery', 'latitude', 'longitude', 'distance_km'])
-            + ['progress' => $this->progress(), 'items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'free_quantity', 'line_total'])];
+            + ['progress' => $this->progress(), 'invoice' => $this->invoice(), 'items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'free_quantity', 'line_total'])];
     }
 }

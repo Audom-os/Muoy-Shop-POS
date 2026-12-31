@@ -121,7 +121,7 @@ class OrderController extends Controller
     /** Lets the customer's page follow what the shop does with the order. */
     public function show(string $key): JsonResponse
     {
-        return response()->json(Order::query()->with(['items', 'sale'])->where('request_key', $key)->firstOrFail()->toPublicArray());
+        return response()->json(Order::query()->with(['items', 'sale.items'])->where('request_key', $key)->firstOrFail()->toPublicArray());
     }
 
     /** The KHQR card with the amount, for the customer who placed the order. ABA's message then settles it (BankGroup). */

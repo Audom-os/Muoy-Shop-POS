@@ -58,7 +58,7 @@ watch(() => route.fullPath, () => {
 
 <template>
     <div class="shop flex min-h-screen flex-col">
-        <header class="sticky top-0 z-30 border-b border-line bg-white">
+        <header class="no-print sticky top-0 z-30 border-b border-line bg-white">
             <div class="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
                 <RouterLink :to="{ name: 'home' }" class="flex items-center gap-2.5" :aria-label="shop.settings.shop_name || 'Muoy Shop'">
                     <img src="/images/logo-mark.png" alt="" width="342" height="399" class="h-9 w-auto">
@@ -103,7 +103,7 @@ watch(() => route.fullPath, () => {
             <div v-else-if="shop.ready" :key="route.name === 'product' ? 'product' : route.path" class="fade"><RouterView /></div>
         </main>
 
-        <footer id="contact" class="on-dark mt-20 bg-ink text-white">
+        <footer id="contact" class="no-print on-dark mt-20 bg-ink text-white">
             <div class="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.2fr_1fr_1fr]">
                 <div>
                     <img src="/images/logo-full.png" alt="Muoy Shop — Fashion & accessories" width="1000" height="609" class="w-52 invert" loading="lazy">
