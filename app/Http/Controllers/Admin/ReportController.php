@@ -97,12 +97,12 @@ class ReportController extends Controller
     }
 
     /**
-     * Money by where it went: cash, each KHQR bank, still owed. "other" only holds
+     * Money by where it went: cash, KHQR, still owed. "other" only holds
      * sales whose method is no longer offered, so the parts always add up to revenue.
      */
     private function payments(Carbon $from, Carbon $to): array
     {
-        $result = array_fill_keys([...Sale::PAYMENTS, 'unpaid', 'other'], ['orders' => 0, 'revenue' => 0.0]);
+        $result = array_fill_keys(['cash', 'khqr', 'unpaid', 'other'], ['orders' => 0, 'revenue' => 0.0]);
 
         $rows = $this->between(Sale::query()->active(), $from, $to)
             ->selectRaw('status, payment_method, COUNT(*) as orders, SUM(total) as revenue')
@@ -111,7 +111,8 @@ class ReportController extends Controller
         foreach ($rows as $row) {
             $key = match (true) {
                 $row->status === 'unpaid' => 'unpaid',
-                in_array($row->payment_method, Sale::PAYMENTS, true) => $row->payment_method,
+                $row->payment_method === 'cash' => 'cash',
+                in_array($row->payment_method, Sale::KHQR, true) => 'khqr',
                 default => 'other',
             };
             $result[$key]['orders'] += (int) $row->orders;
@@ -145,8 +146,7 @@ class ReportController extends Controller
         $rows = $this->between(Sale::query()->active(), $from, $to)
             ->selectRaw("DATE(sold_at) as day, COUNT(*) as orders, SUM(total) as revenue,
                 SUM(CASE WHEN status = 'paid' AND payment_method = 'cash' THEN total ELSE 0 END) as cash,
-                SUM(CASE WHEN status = 'paid' AND payment_method = 'aba' THEN total ELSE 0 END) as aba,
-                SUM(CASE WHEN status = 'paid' AND payment_method = 'acleda' THEN total ELSE 0 END) as acleda,
+                SUM(CASE WHEN status = 'paid' AND payment_method IN ('aba', 'acleda') THEN total ELSE 0 END) as khqr,
                 SUM(CASE WHEN status = 'unpaid' THEN total ELSE 0 END) as unpaid")
             ->groupByRaw('DATE(sold_at)')->toBase()->get()->keyBy('day');
 
@@ -158,8 +158,7 @@ class ReportController extends Controller
                 'orders' => (int) ($row->orders ?? 0),
                 'revenue' => round((float) ($row->revenue ?? 0), 2),
                 'cash' => round((float) ($row->cash ?? 0), 2),
-                'aba' => round((float) ($row->aba ?? 0), 2),
-                'acleda' => round((float) ($row->acleda ?? 0), 2),
+                'khqr' => round((float) ($row->khqr ?? 0), 2),
                 'unpaid' => round((float) ($row->unpaid ?? 0), 2),
             ];
         })->values()->all();

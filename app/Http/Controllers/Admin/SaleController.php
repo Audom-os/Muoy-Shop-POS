@@ -84,7 +84,7 @@ class SaleController extends Controller
         return $this->show($sale->fresh());
     }
 
-    /** Fix a wrong choice (for example ABA instead of ACLEDA) on a sale already paid. */
+    /** Fix a wrong choice (for example cash instead of KHQR) on a sale already paid. */
     public function changePaymentMethod(Request $request, Sale $sale): JsonResponse
     {
         $data = $request->validate(['payment_method' => ['required', Rule::in(Sale::PAYMENTS)]]);

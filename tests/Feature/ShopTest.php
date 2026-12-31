@@ -358,7 +358,7 @@ class ShopTest extends TestCase
         $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['received_khr' => 22400], 1, 5.5))->assertUnprocessable();
     }
 
-    public function test_report_splits_money_by_cash_and_each_khqr_bank(): void
+    public function test_report_splits_money_by_cash_and_khqr(): void
     {
         $this->signIn();
         $product = $this->product([], 100);
@@ -376,12 +376,11 @@ class ShopTest extends TestCase
         $this->getJson("/api/admin/reports?from={$day}&to={$day}")->assertOk()
             ->assertJsonPath('totals.revenue', 150)
             ->assertJsonPath('payments.cash', ['orders' => 1, 'revenue' => 10])
-            ->assertJsonPath('payments.aba', ['orders' => 2, 'revenue' => 50])
-            ->assertJsonPath('payments.acleda', ['orders' => 1, 'revenue' => 40])
+            ->assertJsonPath('payments.khqr', ['orders' => 3, 'revenue' => 90]) // older sales with the second bank too
             ->assertJsonPath('payments.unpaid', ['orders' => 1, 'revenue' => 50])
             ->assertJsonPath('payments.other.orders', 0)
-            ->assertJsonPath('daily.0.cash', 10)->assertJsonPath('daily.0.aba', 50)
-            ->assertJsonPath('daily.0.acleda', 40)->assertJsonPath('daily.0.unpaid', 50);
+            ->assertJsonPath('daily.0.cash', 10)->assertJsonPath('daily.0.khqr', 90)
+            ->assertJsonPath('daily.0.unpaid', 50);
     }
 
     public function test_report_downloads_as_excel(): void
@@ -408,7 +407,7 @@ class ShopTest extends TestCase
         $this->assertCount(8, $invoices); // heading, two invoices, total: the cancelled one is left out
         $this->assertSame(['=2+2', '012345678'], [$invoices[5][2], $invoices[5][3]]);
         $this->assertEquals([3, 30, 1, 29, 12, 17], array_slice($invoices[7], 8));
-        $this->assertEquals([2, 0, 19, 0, 10, 29], array_slice($rows('ប្រចាំថ្ងៃ')[6], 1));
+        $this->assertEquals([2, 0, 19, 10, 29], array_slice($rows('ប្រចាំថ្ងៃ')[6], 1));
         $this->assertEquals([1, '=1+1', 3, 30, 12, 18], $rows('ទំនិញលក់ដាច់')[5]);
         $this->assertStringContainsString('29', json_encode($rows('សង្ខេប')));
 
@@ -449,7 +448,7 @@ class ShopTest extends TestCase
 
         $day = today()->format('Y-m-d');
         $this->getJson("/api/admin/reports?from={$day}&to={$day}")
-            ->assertJsonPath('payments.cash.revenue', 0)->assertJsonPath('payments.acleda.revenue', 20);
+            ->assertJsonPath('payments.cash.revenue', 0)->assertJsonPath('payments.khqr.revenue', 20);
         $this->assertSame(8, $product->fresh()->stock);
 
         $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk();

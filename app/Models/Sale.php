@@ -14,8 +14,11 @@ class Sale extends Model
 
     public const CHANNELS = ['shop', 'facebook', 'telegram', 'tiktok', 'phone', 'website'];
 
-    /** Ways money is received. KHQR is split by the bank account it lands in. */
-    public const PAYMENTS = ['cash', 'aba', 'acleda'];
+    /** KHQR is one choice, stored as "aba". "acleda" is on older sales and in Telegram buttons sent before. */
+    public const KHQR = ['aba', 'acleda'];
+
+    /** Ways money is received. */
+    public const PAYMENTS = ['cash', ...self::KHQR];
 
     protected $guarded = ['id'];
 

@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import api from '../../api';
 import BarChart from '../../components/BarChart.vue';
 import Icon from '../../components/Icon.vue';
-import { CHANNELS, daysAgo, isoDay, khr, PAYMENTS, shortDay, usd } from '../../format';
+import { CHANNELS, daysAgo, isoDay, khr, shortDay, usd } from '../../format';
 import { onLive } from '../../live';
 import { may, toast, toastError } from '../../store';
 
@@ -58,15 +58,15 @@ async function exportExcel() {
 const activeDays = computed(() => data.value.daily.filter((d) => d.orders).reverse());
 const money = computed(() => {
     const p = data.value.payments;
-    const khqr = { orders: p.aba.orders + p.acleda.orders, revenue: p.aba.revenue + p.acleda.revenue };
-    return { ...p, khqr, received: p.cash.revenue + khqr.revenue + p.other.revenue };
+    return { ...p, received: p.cash.revenue + p.khqr.revenue + p.other.revenue };
 });
 const channelRows = computed(() => data.value.channels.map((c) => ({ ...c, name: CHANNELS[c.name] })));
-// Cash, ABA and AC always show, even at zero; the rest only when there is something.
+// Cash and KHQR always show, even at zero; the rest only when there is something.
 const paymentRows = computed(() => {
     const p = data.value.payments;
     return [
-        ...Object.entries(PAYMENTS).map(([key, name]) => ({ name, ...p[key] })),
+        { name: 'សាច់ប្រាក់', ...p.cash },
+        { name: 'KHQR', ...p.khqr },
         ...[['unpaid', 'នៅជំពាក់'], ['other', 'ផ្សេងៗ']].filter(([key]) => p[key].orders).map(([key, name]) => ({ name, ...p[key] })),
     ];
 });
@@ -100,7 +100,7 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                         <h2 class="text-lg">ប្រាក់ទទួលបាន <span class="num">{{ usd(money.received) }}</span></h2>
                         <p class="text-sm text-soft">គិតតាមថ្ងៃលក់</p>
                     </div>
-                    <div class="grid border-t border-line max-md:divide-y md:grid-cols-[1fr_2fr_1fr] md:divide-x divide-line">
+                    <div class="grid border-t border-line max-md:divide-y md:grid-cols-3 md:divide-x divide-line">
                         <div class="p-5">
                             <p class="font-medium">សាច់ប្រាក់</p>
                             <p class="num text-2xl leading-normal font-bold">{{ usd(money.cash.revenue) }}</p>
@@ -108,14 +108,10 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                             <p class="num text-sm text-soft">{{ money.cash.orders }} វិក្កយបត្រ · {{ share(money.cash) }}</p>
                         </div>
                         <div class="p-5">
-                            <p class="flex flex-wrap items-baseline justify-between gap-x-3"><span class="font-medium">KHQR</span><span class="num text-[15px] text-soft">សរុប <b class="text-ink">{{ usd(money.khqr.revenue) }}</b> · {{ share(money.khqr) }}</span></p>
-                            <div class="mt-3 grid grid-cols-2 gap-3">
-                                <div v-for="[key, name] in [['aba', 'ABA'], ['acleda', 'AC (ACLEDA)']]" :key="key" class="rounded-lg bg-mist px-4 py-3">
-                                    <p class="text-[15px]">{{ name }}</p>
-                                    <p class="num text-2xl leading-normal font-bold">{{ usd(money[key].revenue) }}</p>
-                                    <p class="num text-sm text-soft">{{ money[key].orders }} វិក្កយបត្រ · {{ share(money[key]) }}</p>
-                                </div>
-                            </div>
+                            <p class="font-medium">KHQR</p>
+                            <p class="num text-2xl leading-normal font-bold">{{ usd(money.khqr.revenue) }}</p>
+                            <p class="num text-sm text-soft">{{ khr(money.khqr.revenue) }}</p>
+                            <p class="num text-sm text-soft">{{ money.khqr.orders }} វិក្កយបត្រ · {{ share(money.khqr) }}</p>
                         </div>
                         <div class="p-5">
                             <p class="font-medium">នៅជំពាក់</p>
@@ -136,11 +132,11 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                     <h2 class="px-5 pt-5 pb-1 text-lg">ប្រាក់ប្រចាំថ្ងៃ</h2>
                     <div class="table-wrap max-h-96 overflow-y-auto">
                         <table class="table">
-                            <thead class="sticky top-0 bg-white"><tr><th>ថ្ងៃ</th><th class="r">សាច់ប្រាក់</th><th class="r">KHQR ABA</th><th class="r">KHQR AC</th><th class="r">ជំពាក់</th><th class="r">សរុប</th></tr></thead>
+                            <thead class="sticky top-0 bg-white"><tr><th>ថ្ងៃ</th><th class="r">សាច់ប្រាក់</th><th class="r">KHQR</th><th class="r">ជំពាក់</th><th class="r">សរុប</th></tr></thead>
                             <tbody>
                                 <tr v-for="d in activeDays" :key="d.date">
                                     <td class="num">{{ shortDay(d.date) }}/{{ d.date.slice(0, 4) }}</td>
-                                    <td v-for="key in ['cash', 'aba', 'acleda', 'unpaid']" :key="key" class="r" :class="!d[key] && 'text-soft'">{{ d[key] ? usd(d[key]) : '—' }}</td>
+                                    <td v-for="key in ['cash', 'khqr', 'unpaid']" :key="key" class="r" :class="!d[key] && 'text-soft'">{{ d[key] ? usd(d[key]) : '—' }}</td>
                                     <td class="r font-medium">{{ usd(d.revenue) }}</td>
                                 </tr>
                             </tbody>

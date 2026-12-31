@@ -15,12 +15,11 @@ const error = ref('');
 const busy = ref(false);
 const choosing = ref(false);
 
-// The shop's code pays into its ABA account, whatever bank the customer uses.
+// The shop's code takes money from any bank's app.
 const code = computed(() => (form.mode === 'aba' && shop.settings.shop_khqr && total.value > 0 ? `/api/admin/khqr?amount=${total.value}` : null));
 const codeFailed = ref(false);
 
-// One KHQR is enough at the till: money sent to another account can be corrected on the invoice.
-const modes = [['cash', PAYMENTS.cash], ['aba', 'KHQR'], ['debt', 'ជំពាក់']];
+const modes = [...Object.entries(PAYMENTS), ['debt', 'ជំពាក់']];
 const typed = computed(() => form.usd !== '' || form.khr !== '');
 const change = computed(() => changeFor(total.value, form.usd, form.khr));
 const short = computed(() => form.mode === 'cash' && typed.value && change.value.usd < 0);

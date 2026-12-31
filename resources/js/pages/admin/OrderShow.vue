@@ -21,8 +21,8 @@ const method = ref('');
 const busy = ref(false);
 const fee = ref(''); // only asked when the website could not tell it
 const methods = { ...PAYMENTS, cod: 'បង់ពេលទទួលទំនិញ' };
-const groups = [['ប្រាក់ចូលហើយតាម', ['aba', 'acleda', 'cash']], ['ឬមិនទាន់បង់', ['cod']]];
-// What the customer's choice means at the till. A QR sent by hand can be of either bank.
+const groups = [['ប្រាក់ចូលហើយតាម', ['aba', 'cash']], ['ឬមិនទាន់បង់', ['cod']]];
+// What the customer's choice means at the till. Without a clear choice, whoever takes the order picks.
 const expected = computed(() => (order.value.payment === 'cod' ? 'cod' : isPayway(order.value.payment) ? 'aba' : ''));
 const due = computed(() => Math.round((order.value.total + Number(fee.value || 0)) * 100) / 100);
 
@@ -135,7 +135,7 @@ async function act(action, data, done) {
 
                 <fieldset v-for="[title, keys] in groups" :key="title">
                     <legend class="label">{{ title }}</legend>
-                    <div class="grid gap-2" :class="keys.length > 1 && 'grid-cols-3'">
+                    <div class="grid gap-2" :class="keys.length > 1 && 'grid-cols-2'">
                         <label v-for="key in keys" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-center text-[15px] font-medium has-focus-visible:outline-2" :class="method === key ? 'border-ink bg-ink text-white' : 'border-line'">
                             <input v-model="method" type="radio" name="method" :value="key" class="sr-only">{{ methods[key] }}
                         </label>
@@ -143,7 +143,7 @@ async function act(action, data, done) {
                 </fieldset>
 
                 <p v-if="method && expected && method !== expected" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ភ្ញៀវជ្រើស {{ ORDER_PAYMENTS[order.payment][0] }} តែអ្នកជ្រើស {{ methods[method] }}។ សូមពិនិត្យម្ដងទៀត។</p>
-                <p v-else-if="method === 'aba' && isPayway(order.payment)" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">បើក ABA ហើយពិនិត្យថា <b class="num">{{ usd(due) }}</b> ចូលពិតមែន។ ភ្ញៀវវាយចំនួនដោយខ្លួនឯង។</p>
+                <p v-else-if="method === 'aba' && isPayway(order.payment)" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">បើក app ធនាគារ ហើយពិនិត្យថា <b class="num">{{ usd(due) }}</b> ចូលពិតមែន។ ភ្ញៀវវាយចំនួនដោយខ្លួនឯង។</p>
                 <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || !method">{{ busy ? 'កំពុងរក្សាទុក…' : !method ? 'ជ្រើសវិធីបង់ប្រាក់សិន' : method === 'cod' ? 'បញ្ជាក់ — មិនទាន់បង់' : `បានទទួល ${usd(due)} ហើយ` }}</button>
                 <p class="text-center text-sm text-soft">វិក្កយបត្រនឹងចេញ ហើយស្តុកនឹងកាត់ភ្លាម</p>
             </form>

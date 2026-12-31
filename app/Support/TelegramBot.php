@@ -15,7 +15,7 @@ use Throwable;
 class TelegramBot
 {
     /** What the buttons offer: the ways of Sale::PAYMENTS, and cash on delivery. */
-    public const METHODS = ['aba' => 'ABA', 'acleda' => 'ACLEDA', 'cash' => 'សាច់ប្រាក់', 'cod' => 'មិនទាន់បង់ (បង់ពេលទទួល)'];
+    public const METHODS = ['aba' => 'KHQR', 'acleda' => 'KHQR', 'cash' => 'សាច់ប្រាក់', 'cod' => 'មិនទាន់បង់ (បង់ពេលទទួល)'];
 
     private const MAX_LINES = 20; // a message holds 4096 characters
 
@@ -191,7 +191,7 @@ class TelegramBot
                 [[$button('មែន ចេញវិក្កយបត្រ', "do-{$asking}"), $button('← ត្រឡប់', 'back')]],
             ],
             default => ['ភ្ញៀវបង់ប្រាក់ហើយតាម៖', [
-                [$button('ABA', 'aba'), $button('ACLEDA', 'acleda'), $button('សាច់ប្រាក់', 'cash')],
+                [$button('KHQR', 'aba'), $button('សាច់ប្រាក់', 'cash')],
                 [$button('មិនទាន់បង់', 'cod'), $button('បោះបង់', 'cancel')],
                 $admin,
             ]],

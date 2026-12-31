@@ -38,13 +38,14 @@ export const dateTime = (value) => {
 export const shortDay = (iso) => iso.split('-').slice(1).reverse().join('/');
 
 export const CHANNELS = { shop: 'នៅហាង', facebook: 'Facebook', telegram: 'Telegram', tiktok: 'TikTok', phone: 'ទូរស័ព្ទ', website: 'Website' };
-/** Ways money is received (same list as Sale::PAYMENTS). */
-export const PAYMENTS = { cash: 'សាច់ប្រាក់', aba: 'KHQR ABA', acleda: 'KHQR AC' };
+/** Ways money is received. KHQR is one choice, stored as "aba"; older sales can also hold "acleda" (see Sale::KHQR). */
+export const PAYMENTS = { cash: 'សាច់ប្រាក់', aba: 'KHQR' };
+export const paymentKey = (sale) => (sale.payment_method === 'acleda' ? 'aba' : sale.payment_method);
 
 export function paymentText(sale) {
     if (sale.payment_method === 'cod') return 'បង់ពេលទទួលទំនិញ';
     if (sale.status === 'unpaid') return STATUSES.unpaid;
-    return PAYMENTS[sale.payment_method] ?? 'KHQR';
+    return PAYMENTS[paymentKey(sale)] ?? 'KHQR';
 }
 export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទាន់បង់', cancelled: 'បោះបង់' };
 
@@ -55,11 +56,11 @@ export const AREAS = { siem_reap: 'ក្នុងសៀមរាប', province:
 export const deliveryText = (order) => AREAS[order.area] + (order.delivery === 'grab' ? ` · Grab${order.distance_km == null ? '' : ` ${order.distance_km} km`}` : '');
 export const mapUrl = (order) => (order.latitude == null ? null : `https://www.google.com/maps?q=${order.latitude},${order.longitude}`);
 export const ORDER_PAYMENTS = {
-    abapay_khqr: ['ABA KHQR'],
+    abapay_khqr: ['KHQR'],
     cards: ['Credit/Debit Card'],
     alipay: ['Alipay'],
     wechat: ['WeChat'],
-    payway: ['ABA PayWay'],
+    payway: ['KHQR'],
     telegram: ['ជាមួយហាងតាម Telegram'],
     transfer: ['ផ្ទេរតាម KHQR', 'ហាងនឹងផ្ញើ QR ទៅអ្នក បន្ទាប់ពីបញ្ជាក់ការបញ្ជាទិញ'],
     cod: ['បង់ពេលទទួលទំនិញ', 'បង់ប្រាក់ឱ្យអ្នកដឹកជញ្ជូន'],
@@ -74,7 +75,7 @@ export const ROLES = { owner: 'ម្ចាស់ហាង', staff: 'អ្ន�
 
 /** What can be ticked for a staff account (same keys as User::PERMISSIONS). */
 export const PERMISSIONS = [
-    ['ការលក់', { payment_edit: ['កែវិធីបង់ប្រាក់', 'ឧ. ប្ដូរ ABA ទៅ AC លើវិក្កយបត្របង់រួច'], sales_cancel: ['បោះបង់ការលក់', 'ទំនិញចូលស្តុកវិញ'] }],
+    ['ការលក់', { payment_edit: ['កែវិធីបង់ប្រាក់', 'ឧ. ប្ដូរសាច់ប្រាក់ទៅ KHQR លើវិក្កយបត្របង់រួច'], sales_cancel: ['បោះបង់ការលក់', 'ទំនិញចូលស្តុកវិញ'] }],
     ['អតិថិជន', { customers_edit: ['កែព័ត៌មានអតិថិជន'], customers_delete: ['លុបអតិថិជន'] }],
     ['ទំនិញ', { products: ['បន្ថែម កែ និងលុបទំនិញ', 'រួមទាំងតម្លៃលក់ រូបភាព និងប្រភេទ'], stock: ['កែស្តុក', 'និងមើលប្រវត្តិស្តុក'] }],
     ['លុយ និងហាង', { reports: ['ផ្ទាំងគ្រប់គ្រង និងរបាយការណ៍', 'ឃើញចំណូលរបស់ហាង'], cost: ['ឃើញថ្លៃដើម និងចំណេញ'], settings: ['កែព័ត៌មានហាង', 'លេខទូរស័ព្ទ អាសយដ្ឋាន អត្រាប្ដូរប្រាក់'] }],
