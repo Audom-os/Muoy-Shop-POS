@@ -63,7 +63,7 @@ class OrderController extends Controller
         $data = $request->validate(KhqrController::CHOICE);
         $open = in_array($order->progress(), ['new', 'confirmed'], true);
 
-        return KhqrController::card($open ? Khqr::forOrder($order, $data['bank'] ?? 'aba', $data['currency'] ?? null) : null);
+        return KhqrController::card($open ? Khqr::forOrder($order, $data['bank'] ?? 'aba', $data['currency'] ?? Khqr::RIEL) : null);
     }
 
     /** Turns the order into a sale: paid now, or cash on delivery still to be received. */

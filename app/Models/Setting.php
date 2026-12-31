@@ -20,7 +20,6 @@ class Setting extends Model
         // The text inside the shop's KHQR codes, at ABA and at ACLEDA. Orders sent in Telegram are answered with the first, amount included.
         'shop_khqr' => '',
         'shop_khqr_acleda' => '',
-        'khqr_currency' => '840', // the amount is in dollars; 116: in riel
         // Left empty, the website says that the shop will tell the customer.
         'delivery_siem_reap' => '',
         // The couriers to other provinces, see Order::COURIERS.

@@ -39,17 +39,16 @@ class Khqr
      *
      * @return array{code: string, currency: string, riel: int, usd: float, bank: string, name: string, note: string}|null
      */
-    public static function forOrder(Order $order, string $bank = 'aba', ?string $currency = null): ?array
+    public static function forOrder(Order $order, string $bank = 'aba', string $currency = self::RIEL): ?array
     {
         return self::forAmount($order->total, $bank, $currency, $order->id);
     }
 
-    /** The same for any amount in dollars. Without a currency: the one in the settings. $number: keeps codes made in the same moment apart. */
-    public static function forAmount(float $usd, string $bank = 'aba', ?string $currency = null, int $number = 0): ?array
+    /** The same for any amount in dollars. $number: keeps codes made in the same moment apart. */
+    public static function forAmount(float $usd, string $bank = 'aba', string $currency = self::RIEL, int $number = 0): ?array
     {
         $settings = Setting::values();
         $riel = self::riel($usd);
-        $currency ??= $settings['khqr_currency'];
         $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $usd);
         $made = self::withAmount($settings[self::BANKS[$bank]], $amount, $currency, now()->getTimestampMs() + $number % 1000);
 

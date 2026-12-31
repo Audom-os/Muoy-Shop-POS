@@ -21,7 +21,7 @@ class KhqrController extends Controller
     {
         $data = $request->validate(['amount' => 'required|numeric|between:0.01,9999999'] + self::CHOICE); // in dollars
 
-        return self::card(Khqr::forAmount(round((float) $data['amount'], 2), $data['bank'] ?? 'aba', $data['currency'] ?? null));
+        return self::card(Khqr::forAmount(round((float) $data['amount'], 2), $data['bank'] ?? 'aba', $data['currency'] ?? Khqr::RIEL));
     }
 
     /**

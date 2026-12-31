@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
@@ -18,7 +18,6 @@ const error = ref('');
 const dialog = ref(null); // 'pay' | 'method' | 'cancel'
 const method = ref('cash');
 const inRiel = reactive(startRiel());
-watch(() => shop.settings.khqr_currency, () => Object.assign(inRiel, startRiel())); // the settings may arrive after this page
 const kind = computed(() => rielKind(method.value));
 const money = computed(() => invoiceMoney(sale.value));
 // A delivery fee written in the note is in dollars.

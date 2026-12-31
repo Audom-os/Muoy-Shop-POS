@@ -62,8 +62,8 @@ export function paymentText(sale) {
 }
 export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទាន់បង់', cancelled: 'បោះបង់' };
 
-/** Whether money is in riel, for cash and for KHQR: what a payment window starts with. KHQR follows the setting. */
-export const startRiel = () => ({ cash: false, khqr: shop.settings.khqr_currency === '116' });
+/** Whether money is in riel, for cash and for KHQR: what a payment window starts with. */
+export const startRiel = () => ({ cash: false, khqr: true });
 export const rielKind = (method) => (KHQR_SETTINGS[method] ? 'khqr' : 'cash');
 
 /** Orders from the website (same keys as Order::AREAS). */

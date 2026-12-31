@@ -9,7 +9,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 class SettingController extends Controller
 {
@@ -30,7 +29,6 @@ class SettingController extends Controller
             'delivery_jt' => 'nullable|numeric|between:0,1000',
             'delivery_vireak' => 'nullable|numeric|between:0,1000',
             ...array_fill_keys(Khqr::BANKS, $khqr),
-            'khqr_currency' => ['sometimes', 'required', Rule::in([Khqr::DOLLAR, Khqr::RIEL])],
             'return_days' => 'nullable|integer|between:0,365',
             'shop_lat' => 'nullable|required_with:shop_lng|numeric|between:9,15', // Cambodia
             'shop_lng' => 'nullable|required_with:shop_lat|numeric|between:102,108',
@@ -41,7 +39,7 @@ class SettingController extends Controller
 
         // The customers' money goes there, so only an owner may change it.
         if (! $request->user()->isOwner()) {
-            $data = Arr::except($data, [...Khqr::BANKS, 'khqr_currency']);
+            $data = Arr::except($data, Khqr::BANKS);
         }
 
         DB::transaction(function () use ($data) {

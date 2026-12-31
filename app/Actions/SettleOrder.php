@@ -4,7 +4,6 @@ namespace App\Actions;
 
 use App\Models\Customer;
 use App\Models\Order;
-use App\Models\Setting;
 use App\Support\Khqr;
 use App\Support\TelegramBot;
 use Illuminate\Support\Facades\DB;
@@ -16,11 +15,11 @@ class SettleOrder
 
     /**
      * Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received.
-     * $inRiel: null when nobody said it (buttons in Telegram); KHQR is then paid in what the code sent to the customer asks for.
+     * $inRiel: null when nobody said it (buttons in Telegram); KHQR is then paid in riel, as the code sent to the customer asks.
      */
     public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, int $userId, ?bool $inRiel = null): void
     {
-        $inRiel ??= isset(Khqr::BANKS[$paymentMethod]) && Setting::values()['khqr_currency'] === Khqr::RIEL;
+        $inRiel ??= isset(Khqr::BANKS[$paymentMethod]);
         DB::transaction(function () use ($order, $paymentMethod, $deliveryFee, $userId, $inRiel) {
             $locked = $this->lockNew($order);
             $items = $locked->items;

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
@@ -25,7 +25,6 @@ const fee = ref(''); // only asked when the website could not tell it
 const banks = computed(() => Object.keys(KHQR_SETTINGS).filter((key) => shop.settings[KHQR_SETTINGS[key]]));
 const bank = ref('aba'); // whose QR code is on the screen
 const inRiel = reactive(startRiel());
-watch(() => shop.settings.khqr_currency, () => Object.assign(inRiel, startRiel())); // the settings may arrive after this page
 const kind = computed(() => rielKind(method.value));
 const methods = { ...PAYMENTS, cod: 'បង់ពេលទទួលទំនិញ' };
 const groups = [['ប្រាក់ចូលហើយតាម', Object.keys(PAYMENTS)], ['ឬមិនទាន់បង់', ['cod']]];

@@ -1123,7 +1123,7 @@ class ShopTest extends TestCase
         $this->assertCount(1, $asked());
         $this->assertTrue($asked()[0]->hasFile('photo'));
         $this->assertStringContainsString('conn-1', $asked()[0]->body());
-        $this->assertStringContainsString('$20.00 (82,000 ៛)', $asked()[0]->body());
+        $this->assertStringContainsString('82,000 ៛ ($20.00)', $asked()[0]->body());
         $this->assertCount(0, $confirmed());
         $this->assertCount(0, $calls('deleteBusinessMessages'));
         // The bot told the shop about it, so the menu does not.
@@ -1177,13 +1177,11 @@ class ShopTest extends TestCase
         // The account numbers stay on the server.
         $this->assertStringNotContainsString('testkhqr', $this->getJson('/api/shop')->assertOk()->content());
 
-        $khqr = Khqr::forOrder($order);
+        $khqr = Khqr::forOrder($order, 'aba', Khqr::DOLLAR);
         $before = Khqr::read(self::KHQR);
         $fields = Khqr::read($khqr['code']);
         $this->assertSame(['12', '840', '6.50'], [$fields['01'], $fields['53'], $fields['54']]);
-        // Or in riel, when the owner prefers that.
-        $this->putJson('/api/admin/settings', $form + ['khqr_currency' => '999'])->assertJsonValidationErrors('khqr_currency');
-        $this->putJson('/api/admin/settings', $form + ['khqr_currency' => '116'])->assertOk();
+        // In riel unless somebody asks for dollars.
         $riel = Khqr::read(Khqr::forOrder($order)['code']);
         $this->assertSame(['116', '26700'], [$riel['53'], $riel['54']]);
         $this->assertSame([$before['30'], $before['59'], $before['60']], [$fields['30'], $fields['59'], $fields['60']]);
@@ -1194,7 +1192,7 @@ class ShopTest extends TestCase
         $this->assertSame('13300', Khqr::read(Khqr::forAmount(3.25)['code'])['54']);
         $this->getJson('/api/admin/khqr?amount=0')->assertJsonValidationErrors('amount');
 
-        // The second bank, and the currency chosen there and then: the setting is riel by now.
+        // The second bank, and the currency chosen there and then.
         $this->get('/api/admin/khqr?amount=3.25&bank=acleda')->assertNotFound();
         $this->putJson('/api/admin/settings', $form + ['shop_khqr_acleda' => self::KHQR_ACLEDA])->assertOk()->assertJsonPath('shop_khqr_acleda', '1');
         foreach (['aba', 'acleda'] as $bank) {
