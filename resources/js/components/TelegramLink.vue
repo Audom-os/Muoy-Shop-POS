@@ -53,6 +53,12 @@ onBeforeUnmount(() => {
         <h2 class="text-lg">ទទួលការបញ្ជាទិញក្នុង Telegram</h2>
         <template v-if="auth.user.telegram">
             <p class="mt-2 text-[15px]">បានភ្ជាប់ហើយ។ ការបញ្ជាទិញថ្មីពី Website នឹងទៅ Telegram របស់អ្នក ដោយមានប៊ូតុងទទួល និងបោះបង់។</p>
+            <h3 class="mt-4 text-base">ផ្ញើសារបញ្ជាក់ទៅភ្ញៀវដោយស្វ័យប្រវត្តិ</h3>
+            <ol class="mt-1 list-decimal space-y-1 pl-5 text-[15px]">
+                <li>ក្នុង @BotFather បើក <b>Secretary Mode</b> (ឬ Business Mode) ឱ្យ bot។</li>
+                <li>ក្នុង Telegram របស់ហាង៖ Settings → <b>Chatbots</b> (ឬ Telegram Business → Chatbots) → បញ្ចូលឈ្មោះ bot។</li>
+                <li>អនុញ្ញាតឱ្យវា <b>ឆ្លើយសារ</b>។ Bot នឹងប្រាប់អ្នក ពេលរួចរាល់។</li>
+            </ol>
             <button type="button" class="btn btn-line mt-4" :disabled="busy" @click="unlink">ផ្ដាច់</button>
         </template>
         <template v-else>

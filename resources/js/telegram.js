@@ -3,6 +3,12 @@ import { shop } from './store';
 
 const MAX_LINES = 12; // a longer text can be too much for a t.me link
 
+/** Opens a chat with the customer, by phone number, with the text already typed. */
+export function telegramTo(phone, text) {
+    const number = phone.replace(/^0/, '855').replace(/^\+/, '');
+    return `https://t.me/+${number}?text=${encodeURIComponent(text)}`;
+}
+
 /** Opens the shop's Telegram chat with the order already typed. The last line lets staff accept it. */
 export function telegramOrder(order) {
     const chat = shop.settings.telegram;

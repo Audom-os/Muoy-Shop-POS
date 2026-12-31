@@ -22,11 +22,11 @@ class Order extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['request_key'];
+    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'float', 'delivery_fee' => 'float', 'total' => 'float'];
+        return ['subtotal' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'customer_told_at' => 'datetime'];
     }
 
     public function items(): HasMany

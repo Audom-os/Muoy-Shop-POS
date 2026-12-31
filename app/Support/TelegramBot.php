@@ -3,8 +3,11 @@
 namespace App\Support;
 
 use App\Models\Order;
+use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -59,6 +62,45 @@ class TelegramBot
         }
     }
 
+    /**
+     * Confirms an accepted order in the chat where the customer sent it, written as the shop's own account.
+     * Only possible when that account has connected the bot, and within a day of the customer's last message.
+     */
+    public function tellCustomer(Order $order): void
+    {
+        if (! $this->enabled() || ! $order->telegram_chat_id || $order->customer_told_at) {
+            return;
+        }
+
+        try {
+            $this->call('sendMessage', [
+                'business_connection_id' => $order->telegram_connection,
+                'chat_id' => $order->telegram_chat_id,
+                'text' => $this->confirmation($order),
+            ]);
+            $order->update(['customer_told_at' => now()]);
+        } catch (RequestException|ConnectionException) {
+            logger()->warning('Telegram did not confirm '.$order->order_no.' to the customer');
+        }
+    }
+
+    public function confirmation(Order $order): string
+    {
+        return implode("\n", [
+            Setting::values()['shop_name']." បានទទួលការបញ្ជាទិញ {$order->order_no} របស់អ្នកហើយ ✅",
+            '',
+            ...$this->items($order),
+            'ថ្លៃដឹក៖ '.($order->delivery_fee === null ? 'មិនទាន់រាប់បញ្ចូល' : sprintf('$%.2f', $order->delivery_fee)),
+            sprintf('សរុប៖ $%.2f', $order->total).($order->sale?->status === 'paid' ? ' (បានបង់រួច)' : ' (បង់ពេលទទួលទំនិញ)'),
+            "វិក្កយបត្រ៖ {$order->sale?->invoice_no}",
+            '',
+            "ដឹកទៅ៖ {$order->name} · {$order->phone}",
+            $order->address,
+            '',
+            'សូមពិនិត្យព័ត៌មានខាងលើ។ បើមានអ្វីខុស សូមប្រាប់យើងភ្លាម។ អរគុណ!',
+        ]);
+    }
+
     /** The order as it stands now, with the buttons that still make sense. $asking: a button that needs a second tap. */
     public function message(Order $order, ?string $asking = null): array
     {
@@ -70,8 +112,12 @@ class TelegramBot
         [$end, $keyboard] = match (true) {
             $order->status === 'cancelled' => ["❌ បានបោះបង់ដោយ {$order->user?->name}", [$admin]],
             $order->status === 'done' => [
-                "✅ ទទួលដោយ {$order->user?->name}\n".(self::METHODS[$order->sale?->payment_method] ?? '')." · {$order->sale?->invoice_no}",
-                $order->sale ? [$open('មើល '.$order->sale->invoice_no, "/admin/sales/{$order->sale->id}")] : [$admin],
+                "✅ ទទួលដោយ {$order->user?->name}\n".(self::METHODS[$order->sale?->payment_method] ?? '')." · {$order->sale?->invoice_no}"
+                    .($order->customer_told_at ? "\n📨 បានផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ" : ''),
+                [
+                    ...($order->sale ? [$open('មើល '.$order->sale->invoice_no, "/admin/sales/{$order->sale->id}")] : []),
+                    ...($order->customer_told_at ? [] : [$open('ផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ', "/admin/orders/{$order->id}")]),
+                ],
             ],
             $asking === 'cancel' => ['❓ បោះបង់ការបញ្ជាទិញនេះមែនទេ?', [[$button('មែន បោះបង់', 'do-cancel'), $button('← ត្រឡប់', 'back')]]],
             isset(self::METHODS[$asking]) => [
@@ -94,16 +140,7 @@ class TelegramBot
 
     private function text(Order $order): string
     {
-        $lines = ["🛍 ការបញ្ជាទិញ {$order->order_no}"];
-        foreach ($order->items->take(self::MAX_LINES) as $item) {
-            $lines[] = sprintf('• %s × %d = $%.2f', mb_strimwidth($item->product_name, 0, 90, '…'), $item->quantity, $item->line_total);
-            if ($order->status === 'new' && ($item->product?->stock ?? 0) < $item->quantity) {
-                $lines[] = '   ⚠️ '.($item->product ? "ស្តុកមាន {$item->product->stock}" : 'ទំនិញត្រូវបានលុប');
-            }
-        }
-        if (($more = $order->items->count() - self::MAX_LINES) > 0) {
-            $lines[] = "… និង {$more} មុខទៀត";
-        }
+        $lines = ["🛍 ការបញ្ជាទិញ {$order->order_no}", ...$this->items($order, $order->status === 'new')];
         $lines[] = 'ថ្លៃដឹក៖ '.($order->delivery_fee === null ? 'មិនទាន់កំណត់ (បញ្ចូលបានក្នុង Admin)' : sprintf('$%.2f', $order->delivery_fee));
         $lines[] = sprintf('សរុប៖ $%.2f', $order->total);
         $lines[] = '';
@@ -114,6 +151,22 @@ class TelegramBot
         }
 
         return implode("\n", $lines);
+    }
+
+    private function items(Order $order, bool $warn = false): array
+    {
+        $lines = [];
+        foreach ($order->items->take(self::MAX_LINES) as $item) {
+            $lines[] = sprintf('• %s × %d = $%.2f', mb_strimwidth($item->product_name, 0, 90, '…'), $item->quantity, $item->line_total);
+            if ($warn && ($item->product?->stock ?? 0) < $item->quantity) {
+                $lines[] = '   ⚠️ '.($item->product ? "ស្តុកមាន {$item->product->stock}" : 'ទំនិញត្រូវបានលុប');
+            }
+        }
+        if (($more = $order->items->count() - self::MAX_LINES) > 0) {
+            $lines[] = "… និង {$more} មុខទៀត";
+        }
+
+        return $lines;
     }
 
     private function url(string $method): string

@@ -10,6 +10,7 @@ import StatusBadge from '../../components/StatusBadge.vue';
 import { AREAS, dateTime, isPayway, khr, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
 import { checkOrders } from '../../newOrders';
 import { toast, toastError } from '../../store';
+import { telegramTo } from '../../telegram';
 
 const route = useRoute();
 const order = ref(null);
@@ -28,6 +29,15 @@ api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; method
 
 const short = (item) => order.value.status === 'new' && (!item.product || item.product.stock < item.quantity);
 const anyShort = computed(() => order.value.items.some(short));
+
+async function copyMessage() {
+    try {
+        await navigator.clipboard.writeText(order.value.customer_message);
+        toast('បានចម្លងសារ');
+    } catch {
+        toast('មិនអាចចម្លងបានទេ', true);
+    }
+}
 
 async function act(action, data, done) {
     busy.value = true;
@@ -56,6 +66,19 @@ async function act(action, data, done) {
                 <button type="button" class="btn btn-bad ml-auto" @click="dialog = 'cancel'">បោះបង់</button>
             </template>
         </div>
+
+        <section v-if="order.customer_message" class="panel mb-4 p-5">
+            <p v-if="order.customer_told_at" class="flex items-center gap-2 text-good"><Icon name="check" />បានផ្ញើសារបញ្ជាក់ទៅភ្ញៀវក្នុង Telegram ហើយ</p>
+            <template v-else>
+                <h2 class="text-lg">ផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ</h2>
+                <p class="mt-1 text-[15px] text-soft">Telegram របស់អ្នកនឹងបើក ដោយមានសារសរសេរស្រាប់។ ចុច Send។</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <a :href="telegramTo(order.phone, order.customer_message)" target="_blank" rel="noopener" class="btn btn-dark"><Icon name="send" />បើក Telegram</a>
+                    <button type="button" class="btn btn-line" @click="copyMessage">ចម្លងសារ</button>
+                </div>
+                <p class="mt-2 text-sm text-soft">បើ Telegram រកលេខភ្ញៀវមិនឃើញ សូមចម្លងសារ ហើយដាក់ក្នុង chat ជាមួយភ្ញៀវ។</p>
+            </template>
+        </section>
 
         <article class="panel p-5 sm:p-7">
             <header class="flex items-start justify-between gap-4">

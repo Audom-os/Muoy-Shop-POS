@@ -107,6 +107,9 @@ php artisan shop:copy-to-tidb
 Bot (មិនចាំបាច់)៖ បង្កើតតាម `@BotFather` → ដាក់ `TELEGRAM_BOT_TOKEN` ក្នុង Vercel → Redeploy → Admin → ការកំណត់ → «ភ្ជាប់ Telegram»។
 គណនីនីមួយៗភ្ជាប់ដោយខ្លួនឯង។ Bot ដើរតែលើវេបសាយពិត (https)។
 
+ផ្ញើសារបញ្ជាក់ទៅភ្ញៀវក្នុងនាមគណនីហាង (មិនត្រូវការ Premium)៖ បើក Secretary Mode ឱ្យ bot ក្នុង `@BotFather` ហើយភ្ជាប់ bot ក្នុង Telegram ហាង → Settings → Chatbots។
+បើមិនទាន់ភ្ជាប់ ប៊ូតុងក្នុង Admin បើក Telegram ជាមួយសារសរសេរស្រាប់។
+
 ចង់ឱ្យភ្ញៀវជ្រើសវិធីបង់ប្រាក់លើវេបសាយវិញ៖ Admin → ការកំណត់ → «ឱ្យភ្ញៀវជ្រើសវិធីបង់ប្រាក់លើ Website»។
 
 ## ដាក់លើ Vercel

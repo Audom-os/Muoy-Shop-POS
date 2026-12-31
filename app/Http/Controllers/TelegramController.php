@@ -32,7 +32,7 @@ class TelegramController extends Controller
             $this->bot->call('setWebhook', [
                 'url' => url('/api/telegram'),
                 'secret_token' => $this->bot->secret(),
-                'allowed_updates' => ['message', 'callback_query'],
+                'allowed_updates' => ['message', 'callback_query', 'business_connection', 'business_message'],
             ]);
         } catch (RequestException|ConnectionException) {
             abort(422, 'Telegram មិនទទួល bot នេះទេ។ សូមពិនិត្យ TELEGRAM_BOT_TOKEN។');
@@ -59,6 +59,10 @@ class TelegramController extends Controller
         try {
             if ($tap = $request->input('callback_query')) {
                 $this->tapped($tap, $settle);
+            } elseif ($message = $request->input('business_message')) {
+                $this->heard($message);
+            } elseif ($connection = $request->input('business_connection')) {
+                $this->connected($connection);
             } elseif ($request->input('message.chat.type') === 'private') {
                 $this->wrote((string) $request->input('message.chat.id'), (string) $request->input('message.text'));
             }
@@ -84,6 +88,40 @@ class TelegramController extends Controller
             $answer = trim('Bot នេះសម្រាប់បុគ្គលិកហាង។ សូមទាក់ទងហាង៖ '.Setting::values()['telegram']);
         }
         $this->bot->call('sendMessage', ['chat_id' => $chat, 'text' => $answer]);
+    }
+
+    /** The shop's own account connected the bot, or changed what it may do. */
+    private function connected(array $connection): void
+    {
+        if (! data_get($connection, 'is_enabled')) {
+            return;
+        }
+        $this->bot->call('sendMessage', ['chat_id' => data_get($connection, 'user_chat_id'), 'text' => match (true) {
+            ! $this->staff((string) data_get($connection, 'user.id')) => 'សូមចុច «ភ្ជាប់ Telegram» ក្នុង Admin → ការកំណត់ ជាមុនសិន។',
+            ! data_get($connection, 'rights.can_reply') => 'សូមអនុញ្ញាតឱ្យ bot ឆ្លើយសារ (Reply to messages) ដើម្បីផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ។',
+            default => '✅ រួចរាល់។ ពេលអ្នកទទួលការបញ្ជាទិញ សារបញ្ជាក់នឹងផ្ញើទៅភ្ញៀវក្នុងនាមគណនីរបស់អ្នក។',
+        }]);
+    }
+
+    /**
+     * A message in the shop's own chats. Everything is ignored except an order that its customer sends:
+     * then the chat is remembered, to confirm the order there. The phone number must match too, so that
+     * nobody gets someone else's order by typing its number.
+     */
+    private function heard(array $message): void
+    {
+        $text = (string) data_get($message, 'text');
+        $number = Str::match('/ORD-\d{5,}/', $text);
+        $order = $number ? Order::query()->where('status', 'new')->whereNull('telegram_chat_id')->firstWhere('order_no', $number) : null;
+        if (! $order || ! str_contains($text, $order->phone)) {
+            return;
+        }
+
+        $connection = $this->bot->call('getBusinessConnection', ['business_connection_id' => data_get($message, 'business_connection_id')]);
+        $shop = (string) data_get($connection, 'user.id');
+        if ($this->staff($shop) && (string) data_get($message, 'from.id') !== $shop) {
+            $order->update(['telegram_chat_id' => (string) data_get($message, 'chat.id'), 'telegram_connection' => $connection['id']]);
+        }
     }
 
     private function tapped(array $tap, SettleOrder $settle): void

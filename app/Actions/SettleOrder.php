@@ -3,12 +3,13 @@
 namespace App\Actions;
 
 use App\Models\Order;
+use App\Support\TelegramBot;
 use Illuminate\Support\Facades\DB;
 
 /** Accepts or cancels a website order, once. The admin pages and the Telegram bot both use this. */
 class SettleOrder
 {
-    public function __construct(private RecordSale $record) {}
+    public function __construct(private RecordSale $record, private TelegramBot $bot) {}
 
     /** Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received. */
     public function accept(Order $order, string $paymentMethod, ?float $deliveryFee, int $userId): void
@@ -39,6 +40,8 @@ class SettleOrder
 
             $locked->update(['status' => 'done', 'sale_id' => $sale->id, 'user_id' => $userId]);
         });
+
+        $this->bot->tellCustomer($order->fresh());
     }
 
     public function cancel(Order $order, int $userId): void

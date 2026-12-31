@@ -6,6 +6,7 @@ use App\Actions\SettleOrder;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Sale;
+use App\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -37,7 +38,11 @@ class OrderController extends Controller
 
     public function show(Order $order): JsonResponse
     {
-        return response()->json($order->load(['items.product:id,stock,images', 'sale:id,invoice_no,status', 'user:id,name']));
+        $order->load(['items.product:id,stock,images', 'sale:id,invoice_no,status', 'user:id,name']);
+        $accepted = in_array($order->progress(), ['paid', 'confirmed'], true);
+
+        // Ready to send by hand, when the bot could not.
+        return response()->json($order->toArray() + ['customer_message' => $accepted ? app(TelegramBot::class)->confirmation($order) : null]);
     }
 
     /** Turns the order into a sale: paid now, or cash on delivery still to be received. */

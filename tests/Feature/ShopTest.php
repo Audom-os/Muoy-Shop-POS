@@ -770,6 +770,50 @@ class ShopTest extends TestCase
         $this->assertSame(1, Sale::count());
     }
 
+    public function test_accepting_confirms_the_order_to_the_customer_as_the_shop(): void
+    {
+        config(['services.telegram.token' => '123:abc']);
+        Http::preventStrayRequests();
+        $owner = '77';
+        Http::fake([
+            '*/getBusinessConnection' => function () use (&$owner) {
+                return Http::response(['ok' => true, 'result' => ['id' => 'conn-1', 'is_enabled' => true, 'user' => ['id' => (int) $owner]]]);
+            },
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+        $confirmed = fn () => Http::recorded(fn ($r) => isset($r['business_connection_id'], $r['text']))->map(fn ($pair) => $pair[0]->data())->values();
+        $secret = ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramBot::class)->secret()];
+        $hear = fn (string $from, string $text) => $this->postJson('/api/telegram', ['business_message' => ['business_connection_id' => 'conn-1', 'from' => ['id' => (int) $from], 'chat' => ['id' => 555, 'type' => 'private'], 'text' => $text]], $secret)->assertOk();
+        User::factory()->create()->forceFill(['telegram_chat_id' => '77'])->save();
+        $this->signIn();
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product()))->assertCreated();
+        $order = Order::first();
+
+        // Not the order's phone number, not the customer, or not the shop's account: the chat is not remembered.
+        $hear('555', "{$order->order_no} 099 999 999");
+        $hear('77', "{$order->order_no} {$order->phone}");
+        $owner = '88';
+        $hear('555', "{$order->order_no} {$order->phone}");
+        $this->assertNull($order->refresh()->telegram_chat_id);
+        $owner = '77';
+        $hear('555', "{$order->order_no} {$order->phone}");
+        $this->assertSame('555', $order->refresh()->telegram_chat_id);
+        $this->assertCount(0, $confirmed());
+        $this->getJson("/api/admin/orders/{$order->id}")->assertJsonPath('customer_message', null)->assertJsonMissingPath('telegram_chat_id');
+
+        $answer = $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertOk()->json();
+        $this->assertNotNull($answer['customer_told_at']);
+        $this->assertCount(1, $confirmed());
+        $this->assertSame(['conn-1', '555', $answer['customer_message']], [$confirmed()[0]['business_connection_id'], $confirmed()[0]['chat_id'], $confirmed()[0]['text']]);
+        $this->assertStringContainsString(Sale::sole()->invoice_no, $answer['customer_message']);
+
+        // An order that was not sent in Telegram is accepted all the same, and staff can send the text by hand.
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product()))->assertCreated();
+        $second = Order::latest('id')->first();
+        $this->postJson("/api/admin/orders/{$second->id}/accept", ['payment_method' => 'cod'])->assertOk()->assertJsonPath('customer_told_at', null);
+        $this->assertCount(1, $confirmed());
+    }
+
     public function test_an_order_is_saved_when_telegram_is_down(): void
     {
         config(['services.telegram.token' => '123:abc']);
