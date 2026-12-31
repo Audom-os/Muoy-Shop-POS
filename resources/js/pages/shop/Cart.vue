@@ -52,7 +52,7 @@ function change(item, by) {
 
 async function order() {
     if (inTown.value && !place.value && (grab.value || !form.address.trim())) {
-        errors.value = { latitude: [grab.value ? 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី' : 'សូមជ្រើសទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន'] };
+        errors.value = { latitude: grab.value ? 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី' : 'សូមជ្រើសទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន' };
         document.getElementById('place')?.scrollIntoView({ block: 'center' });
         return;
     }
@@ -140,7 +140,7 @@ async function order() {
                         </MapField>
                         <GrabFee v-if="quote" :quote="quote" class="mt-2" />
                         <p v-else-if="grab && place" class="mt-2 text-[15px] text-soft">ហាងនឹងប្រាប់ថ្លៃដឹក បន្ទាប់ពីទទួលការបញ្ជាទិញ។</p>
-                        <p v-if="errors.latitude && !place" class="mt-1 text-sm text-bad" role="alert">{{ errors.latitude[0] }}</p>
+                        <p v-if="errors.latitude && !place" class="mt-1 text-sm text-bad" role="alert">{{ errors.latitude }}</p>
                     </div>
                     <FormField v-slot="{ id }" label="ផ្ទះលេខ ឬចំណុចសម្គាល់ (មិនចាំបាច់)" :error="errors.address"><input :id="id" v-model="form.address" class="field" maxlength="255" placeholder="ឧ. ផ្ទះលេខ 25 ជិតផ្សារ"></FormField>
                 </template>

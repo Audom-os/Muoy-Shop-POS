@@ -143,7 +143,7 @@ class ShopTest extends TestCase
             ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
             ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['POST', '/api/account/telegram'], ['DELETE', '/api/account/telegram'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
-            ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
+            ['GET', '/api/admin/khqr'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
         ];
     }
 
@@ -918,6 +918,11 @@ class ShopTest extends TestCase
         $this->assertSame(['116', '26700'], [$riel['53'], $riel['54']]);
         $this->assertSame([$before['30'], $before['59'], $before['60']], [$fields['30'], $fields['59'], $fields['60']]);
         $this->assertSame(['TEST SHOP', '000000000000001'], [$khqr['name'], $khqr['merchant']]);
+
+        // The till shows the same card for any amount, to every account that sells.
+        $this->get('/api/admin/khqr?amount=3.25')->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame('13300', Khqr::read(Khqr::forAmount(3.25)['code'])['54']);
+        $this->getJson('/api/admin/khqr?amount=0')->assertJsonValidationErrors('amount');
 
         $picture = $this->get("/api/admin/orders/{$order->id}/khqr")->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
         $this->assertSame([907, 1280], array_slice(getimagesizefromstring($picture), 0, 2));

@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import api from '../api';
 import { changeFor, khr, PAYMENTS, riel, usd } from '../format';
 import { cart, total } from '../posCart';
+import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
 import Icon from './Icon.vue';
@@ -13,6 +14,10 @@ const form = reactive({ mode: 'cash', usd: '', khr: '', name: '', phone: '' });
 const error = ref('');
 const busy = ref(false);
 const choosing = ref(false);
+
+// The shop's code pays into its ABA account, whatever bank the customer uses.
+const code = computed(() => (form.mode === 'aba' && shop.settings.shop_khqr && total.value > 0 ? `/api/admin/khqr?amount=${total.value}` : null));
+const codeFailed = ref(false);
 
 const modes = [...Object.entries(PAYMENTS), ['debt', 'ជំពាក់']];
 const typed = computed(() => form.usd !== '' || form.khr !== '');
@@ -56,7 +61,8 @@ async function pay() {
 </script>
 
 <template>
-    <Modal title="គិតលុយ" @close="emit('close')">
+    <Modal title="គិតលុយ" :wide="Boolean(code)" @close="emit('close')">
+        <div :class="code && 'grid items-start gap-5 md:grid-cols-[1fr_20rem]'">
         <form class="space-y-4" @submit.prevent="pay">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
 
@@ -80,7 +86,7 @@ async function pay() {
                     <p class="text-right">{{ khr(Math.abs(change.usd)) }}<template v-if="change.dollars && change.riel"> ឬ ${{ change.dollars }} + {{ riel(change.riel) }}</template></p>
                 </div>
             </template>
-            <p v-else-if="form.mode !== 'debt'" class="rounded-lg bg-mist px-4 py-3 text-[15px]">ពិនិត្យថាប្រាក់ចូលគណនី {{ form.mode === 'aba' ? 'ABA' : 'ACLEDA' }} ហើយ សឹមចុច «បង់រួច»។</p>
+            <p v-else-if="form.mode !== 'debt'" class="rounded-lg bg-mist px-4 py-3 text-[15px]">ពិនិត្យថាប្រាក់ចូលគណនី {{ form.mode === 'aba' ? 'ABA' : 'ACLEDA' }} ហើយ សឹមចុច «បង់រួច»។<span v-if="code" class="mt-1 block">ភ្ញៀវស្កេន QR ដោយ app ធនាគារណាក៏បាន។ ចំនួនប្រាក់មានស្រាប់។</span></p>
 
             <div v-if="cart.customer" class="flex items-center justify-between gap-3 rounded-lg border border-line py-1.5 pr-1.5 pl-4">
                 <span class="min-w-0"><span class="block font-medium wrap-break-word">{{ cart.customer.name }}</span><span v-if="cart.customer.phone" class="num block text-sm text-soft">{{ cart.customer.phone }}</span></span>
@@ -95,6 +101,11 @@ async function pay() {
             <p v-if="error" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ error }}</p>
             <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
         </form>
+        <div v-if="code" class="max-md:-order-1">
+            <p v-if="codeFailed" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">បង្ហាញ QR មិនបាន។ សូមប្រើ QR លើតុ ឬសាកម្ដងទៀត។</p>
+            <img v-else :src="code" :alt="`KHQR ${usd(total)}`" width="907" height="1280" class="mx-auto h-auto w-full max-w-80 border border-line bg-mist" @error="codeFailed = true">
+        </div>
+        </div>
     </Modal>
     <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
 </template>

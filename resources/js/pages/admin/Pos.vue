@@ -2,16 +2,18 @@
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import api from '../../api';
 import CustomerPicker from '../../components/CustomerPicker.vue';
+import DraftList from '../../components/DraftList.vue';
 import Icon from '../../components/Icon.vue';
 import LocalNotice from '../../components/LocalNotice.vue';
 import LoadMore from '../../components/LoadMore.vue';
+import Modal from '../../components/Modal.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
 import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, changeQuantity, clearCart, count, inCart, lineTotal, subtotal, total } from '../../posCart';
+import { addToCart, cart, changeQuantity, clearCart, count, drafts, holdCart, inCart, lineTotal, openDraft, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
@@ -23,6 +25,7 @@ const list = ref(null);
 const cartOpen = ref(false); // phones only: the cart covers the products
 const paying = ref(false);
 const choosing = ref(false); // the customer
+const listing = ref(false); // the drafts
 const sale = ref(null); // the sale just finished
 
 if (!shop.ready) loadShop().catch(toastError);
@@ -60,16 +63,32 @@ function choose(customer) {
     choosing.value = false;
 }
 
+function hold() {
+    holdCart();
+    cartOpen.value = false;
+    toast('បានដាក់ជា Draft');
+    if (matchMedia('(pointer: fine)').matches) searchBox.value?.focus();
+}
+
+function resume(draft) {
+    openDraft(draft);
+    listing.value = false;
+    cartOpen.value = true;
+}
+
 function next() {
     sale.value = null;
     nextTick(() => searchBox.value?.focus());
 }
 
 function keys(event) {
-    if (paying.value || choosing.value || sale.value) return;
+    if (paying.value || choosing.value || listing.value || sale.value) return;
     if (event.key === 'F2') {
         event.preventDefault();
         searchBox.value?.focus();
+    } else if (event.key === 'F8' && cart.items.length) {
+        event.preventDefault();
+        hold();
     } else if (event.key === 'F9' && cart.items.length && total.value >= 0) {
         event.preventDefault();
         paying.value = true;
@@ -93,6 +112,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             <img src="/images/logo-mark.png" alt="Muoy Shop" class="h-8 w-auto invert max-sm:hidden">
             <h1 class="text-lg">POS</h1>
             <RouterLink v-if="waiting" :to="{ name: 'orders', query: { status: 'new' } }" class="num flex min-h-11 items-center gap-2 rounded-lg bg-bad px-3 text-[15px] font-medium whitespace-nowrap" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}<span class="max-lg:hidden">បញ្ជាទិញថ្មី</span></RouterLink>
+            <button v-if="drafts.length" type="button" class="num flex min-h-11 items-center gap-2 rounded-lg bg-white px-3 text-[15px] font-medium whitespace-nowrap text-ink" @click="listing = true"><Icon name="pause" /><span class="max-sm:hidden">Drafts</span>{{ drafts.length }}</button>
             <form role="search" class="ml-auto w-full max-w-md" @submit.prevent="scan">
                 <SearchBox ref="searchBox" v-model="filters.search" placeholder="ស្កេន barcode ឬវាយឈ្មោះ (F2)" aria-label="ស្កេន ឬស្វែងរកទំនិញ" />
             </form>
@@ -133,7 +153,13 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                     <button v-if="cart.customer" type="button" class="icon-btn mr-2" aria-label="ដកអតិថិជនចេញ" @click="cart.customer = null"><Icon name="close" /></button>
                 </div>
                 <p v-if="cart.customer?.owed > 0" class="num shrink-0 border-b border-line bg-warn-bg px-4 py-1.5 text-sm text-warn">អតិថិជននេះនៅជំពាក់ {{ usd(cart.customer.owed) }}</p>
-                <p v-if="!cart.items.length" class="flex-1 px-6 py-20 text-center text-soft">ស្កេន ឬចុចលើទំនិញ ដើម្បីបញ្ចូលកន្ត្រក</p>
+                <div v-if="!cart.items.length" class="min-h-0 flex-1 overflow-y-auto">
+                    <p class="px-6 text-center text-soft" :class="drafts.length ? 'py-8' : 'py-20'">ស្កេន ឬចុចលើទំនិញ ដើម្បីបញ្ចូលកន្ត្រក</p>
+                    <template v-if="drafts.length">
+                        <h3 class="num border-y border-line bg-mist px-4 py-2 text-[15px]">Drafts ({{ drafts.length }})</h3>
+                        <DraftList @pick="resume" />
+                    </template>
+                </div>
                 <ul v-else class="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
                     <li v-for="i in cart.items" :key="i.id" class="px-4 py-3">
                         <p class="flex justify-between gap-3 text-[15px]"><span>{{ i.name }}</span><b class="num shrink-0">{{ usd(lineTotal(i)) }}</b></p>
@@ -150,11 +176,18 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                     <label class="flex items-center justify-between gap-3"><span>បញ្ចុះតម្លៃ ($)</span><input v-model="cart.discount" type="number" min="0" :max="subtotal" step="0.01" inputmode="decimal" class="field num w-28 text-right" placeholder="0.00"></label>
                     <p v-if="total < 0" class="text-[15px] text-bad">បញ្ចុះតម្លៃលើសតម្លៃទំនិញ</p>
                     <p class="num flex items-baseline justify-between"><span class="text-lg font-bold">សរុប</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
-                    <button type="button" class="btn btn-dark min-h-14 w-full text-lg" :disabled="!cart.items.length || total < 0" @click="paying = true">គិតលុយ<span class="text-sm font-normal opacity-70 max-lg:hidden">F9</span></button>
+                    <div class="grid grid-cols-[auto_1fr] gap-2">
+                    <button type="button" class="btn btn-line min-h-14 px-4 text-base" :disabled="!cart.items.length" @click="hold"><Icon name="pause" />Draft<span class="text-sm font-normal text-soft max-lg:hidden">F8</span></button>
+                    <button type="button" class="btn btn-dark min-h-14 text-lg" :disabled="!cart.items.length || total < 0" @click="paying = true">គិតលុយ<span class="text-sm font-normal opacity-70 max-lg:hidden">F9</span></button>
+                    </div>
                 </div>
             </aside>
         </div>
         <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
+        <Modal v-if="listing" title="Drafts" @close="listing = false">
+            <p v-if="!drafts.length" class="py-6 text-center text-soft">គ្មាន Draft ទេ</p>
+            <DraftList class="-mx-5 -my-5" @pick="resume" />
+        </Modal>
         <PaymentDialog v-if="paying" @close="paying = false" @paid="paid" />
     </div>
 </template>

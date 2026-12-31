@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import Icon from './Icon.vue';
 
-defineProps({ title: { type: String, required: true } });
+defineProps({ title: { type: String, required: true }, wide: { type: Boolean, default: false } });
 const emit = defineEmits(['close']);
 const dialog = ref(null);
 
@@ -11,7 +11,7 @@ onMounted(() => dialog.value.showModal());
 </script>
 
 <template>
-    <dialog ref="dialog" class="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl bg-white p-0 text-ink backdrop:bg-black/50" @close="emit('close')" @mousedown.self="dialog.close()">
+    <dialog ref="dialog" class="m-auto rounded-xl bg-white p-0 text-ink backdrop:bg-black/50" :class="wide ? 'w-[min(52rem,calc(100vw-2rem))]' : 'w-[min(30rem,calc(100vw-2rem))]'" @close="emit('close')" @mousedown.self="dialog.close()">
         <div class="flex items-center justify-between border-b border-line py-2 pr-2 pl-5">
             <h2 class="text-lg">{{ title }}</h2>
             <button type="button" class="icon-btn" aria-label="បិទ" @click="dialog.close()"><Icon name="close" /></button>

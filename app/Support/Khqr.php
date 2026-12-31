@@ -38,14 +38,20 @@ class Khqr
      */
     public static function forOrder(Order $order): ?array
     {
+        return self::forAmount($order->total, $order->id);
+    }
+
+    /** The same for any amount in dollars. $number: keeps codes made in the same moment apart. */
+    public static function forAmount(float $usd, int $number = 0): ?array
+    {
         $settings = Setting::values();
         // Rounded to 100 riel, as everywhere on the website.
-        $riel = (int) round($order->total * (int) $settings['exchange_rate'] / 100) * 100;
+        $riel = (int) round($usd * (int) $settings['exchange_rate'] / 100) * 100;
         $currency = $settings['khqr_currency'];
-        $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $order->total);
-        $made = self::withAmount($settings['shop_khqr'], $amount, $currency, now()->getTimestampMs() + $order->id % 1000);
+        $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $usd);
+        $made = self::withAmount($settings['shop_khqr'], $amount, $currency, now()->getTimestampMs() + $number % 1000);
 
-        return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $order->total] : null;
+        return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $usd] : null;
     }
 
     /** @param  int  $made  in milliseconds: no two codes should share it */
