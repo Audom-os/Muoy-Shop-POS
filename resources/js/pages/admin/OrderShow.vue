@@ -4,10 +4,11 @@ import { useRoute } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import Icon from '../../components/Icon.vue';
+import KhqrCode from '../../components/KhqrCode.vue';
 import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { dateTime, deliveryText, khr, mapUrl, orderPayment, PAYMENTS, usd } from '../../format';
+import { dateTime, deliveryText, KHQR_SETTINGS, khr, mapUrl, orderPayment, PAYMENTS, usd } from '../../format';
 import { onLive } from '../../live';
 import { checkOrders } from '../../newOrders';
 import { shop, toast, toastError } from '../../store';
@@ -20,8 +21,10 @@ const dialog = ref(null); // 'accept' | 'cancel' | 'khqr'
 const method = ref('');
 const busy = ref(false);
 const fee = ref(''); // only asked when the website could not tell it
+const banks = computed(() => Object.keys(KHQR_SETTINGS).filter((key) => shop.settings[KHQR_SETTINGS[key]]));
+const bank = ref('aba'); // whose QR code is on the screen
 const methods = { ...PAYMENTS, cod: 'បង់ពេលទទួលទំនិញ' };
-const groups = [['ប្រាក់ចូលហើយតាម', ['aba', 'cash']], ['ឬមិនទាន់បង់', ['cod']]];
+const groups = [['ប្រាក់ចូលហើយតាម', Object.keys(PAYMENTS)], ['ឬមិនទាន់បង់', ['cod']]];
 const due = computed(() => Math.round((order.value.total + Number(fee.value || 0)) * 100) / 100);
 
 api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; }).catch((e) => { error.value = e.message; });
@@ -66,7 +69,7 @@ async function act(action, data, done) {
         <div class="mb-4 flex flex-wrap gap-2">
             <RouterLink :to="{ name: 'orders' }" class="btn btn-line"><Icon name="back" />ការបញ្ជាទិញ</RouterLink>
             <RouterLink v-if="order.sale" :to="{ name: 'sale', params: { id: order.sale.id } }" class="btn btn-line"><Icon name="receipt" />{{ order.sale.invoice_no }}</RouterLink>
-            <button v-if="unpaid && shop.settings.shop_khqr" type="button" class="btn btn-line" @click="dialog = 'khqr'">QR បង់ប្រាក់</button>
+            <button v-if="unpaid && banks.length" type="button" class="btn btn-line" @click="bank = banks[0]; dialog = 'khqr'">QR បង់ប្រាក់</button>
             <template v-if="order.status === 'new'">
                 <button type="button" class="btn btn-dark" @click="dialog = 'accept'"><Icon name="check" />ទទួលការបញ្ជាទិញ</button>
                 <button type="button" class="btn btn-bad ml-auto" @click="dialog = 'cancel'">បោះបង់</button>
@@ -134,7 +137,7 @@ async function act(action, data, done) {
 
                 <fieldset v-for="[title, keys] in groups" :key="title">
                     <legend class="label">{{ title }}</legend>
-                    <div class="grid gap-2" :class="keys.length > 1 && 'grid-cols-2'">
+                    <div class="grid gap-2" :class="keys.length > 1 && 'grid-cols-3'">
                         <label v-for="key in keys" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-center text-[15px] font-medium has-focus-visible:outline-2" :class="method === key ? 'border-ink bg-ink text-white' : 'border-line'">
                             <input v-model="method" type="radio" name="method" :value="key" class="sr-only">{{ methods[key] }}
                         </label>
@@ -146,8 +149,12 @@ async function act(action, data, done) {
             </form>
         </Modal>
         <Modal v-if="dialog === 'khqr'" title="QR បង់ប្រាក់" @close="dialog = null">
-            <img :src="`/api/admin/orders/${order.id}/khqr`" :alt="`KHQR ${usd(order.total)}`" width="907" height="1280" class="mx-auto h-auto w-full max-w-72 border border-line">
-            <a :href="`/api/admin/orders/${order.id}/khqr`" :download="`${order.order_no}.png`" class="btn btn-dark mt-4 flex w-full">ទាញយករូប</a>
+            <div v-if="banks.length > 1" class="mx-auto mb-2 grid max-w-80 grid-cols-2 gap-2">
+                <button v-for="key in banks" :key="key" type="button" class="btn px-2" :class="bank === key ? 'btn-dark' : 'btn-line'" :aria-pressed="bank === key" @click="bank = key">{{ PAYMENTS[key] }}</button>
+            </div>
+            <KhqrCode v-slot="{ src }" :url="`/api/admin/orders/${order.id}/khqr?bank=${bank}`" :total="order.total">
+                <a :href="src" :download="`${order.order_no}.png`" class="btn btn-dark mt-4 flex w-full">ទាញយករូប</a>
+            </KhqrCode>
             <p class="mt-2 text-center text-sm text-soft">ចំនួនប្រាក់មានក្នុង QR ស្រាប់។ ប្រើបាន 24 ម៉ោង។</p>
         </Modal>
         <Modal v-if="dialog === 'cancel'" title="បោះបង់ការបញ្ជាទិញនេះ?" @close="dialog = null">

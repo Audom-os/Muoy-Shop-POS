@@ -7,7 +7,7 @@ import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
 import Receipt from '../../components/Receipt.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import { CHANNELS, dateTime, khr, paymentKey, PAYMENTS, paymentText, usd } from '../../format';
+import { CHANNELS, dateTime, khr, PAYMENTS, paymentText, usd } from '../../format';
 import { onLive } from '../../live';
 import { addressText, may, shop, toast, toastError } from '../../store';
 
@@ -18,7 +18,7 @@ const dialog = ref(null); // 'pay' | 'method' | 'cancel'
 const method = ref('cash');
 const busy = ref(false);
 
-api.get(`admin/sales/${route.params.id}`).then((s) => { sale.value = s; if (PAYMENTS[paymentKey(s)]) method.value = paymentKey(s); }).catch((e) => { error.value = e.message; });
+api.get(`admin/sales/${route.params.id}`).then((s) => { sale.value = s; if (PAYMENTS[s.payment_method]) method.value = s.payment_method; }).catch((e) => { error.value = e.message; });
 // Somebody else, or the Telegram bot, may settle it meanwhile. An open window is left alone.
 onLive('admin', async () => {
     const now = sale.value && await api.get(`admin/sales/${sale.value.id}`).catch(() => null);
@@ -26,7 +26,7 @@ onLive('admin', async () => {
 });
 
 function editMethod() {
-    method.value = PAYMENTS[paymentKey(sale.value)] ? paymentKey(sale.value) : '';
+    method.value = PAYMENTS[sale.value.payment_method] ? sale.value.payment_method : '';
     dialog.value = 'method';
 }
 
@@ -115,13 +115,13 @@ async function print(narrow) {
         <Modal v-if="dialog === 'method'" title="កែវិធីបង់ប្រាក់" @close="dialog = null">
             <form class="space-y-4" @submit.prevent="act('payment-method', { payment_method: method }, 'បានកែវិធីបង់ប្រាក់', api.put)">
                 <p class="num">{{ sale.invoice_no }} · <b>{{ usd(sale.total) }}</b><span class="block text-[15px] text-soft">ឥឡូវ៖ {{ paymentText(sale) }}</span></p>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-3 gap-2">
                     <label v-for="(text, key) in PAYMENTS" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="method === key ? 'border-ink bg-ink text-white' : 'border-line'">
                         <input v-model="method" type="radio" name="method" :value="key" class="sr-only">{{ text }}
                     </label>
                 </div>
                 <p class="text-[15px] text-soft">របាយការណ៍នឹងប្ដូរតាម។ តម្លៃ និងស្តុកមិនប្រែប្រួលទេ។<template v-if="sale.received_usd !== null && method !== 'cash'"> ប្រាក់ទទួល និងប្រាក់អាប់លើបង្កាន់ដៃនឹងត្រូវដកចេញ។</template></p>
-                <button class="btn btn-dark w-full" :disabled="busy || !method || method === paymentKey(sale)">រក្សាទុក</button>
+                <button class="btn btn-dark w-full" :disabled="busy || !method || method === sale.payment_method">រក្សាទុក</button>
             </form>
         </Modal>
         <Modal v-if="dialog === 'cancel'" title="បោះបង់ការលក់នេះ?" @close="dialog = null">

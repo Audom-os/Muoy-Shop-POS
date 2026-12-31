@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Khqr;
 use Illuminate\Database\Eloquent\Model;
 
 class Setting extends Model
@@ -16,8 +17,9 @@ class Setting extends Model
         'facebook' => 'https://facebook.com/muoyshop',
         'tiktok' => 'https://www.tiktok.com/@muoy_shop',
         'exchange_rate' => '4100',
-        // The text inside the shop's KHQR code. Orders sent in Telegram are answered with it, amount included.
+        // The text inside the shop's KHQR codes, at ABA and at ACLEDA. Orders sent in Telegram are answered with the first, amount included.
         'shop_khqr' => '',
+        'shop_khqr_acleda' => '',
         'khqr_currency' => '840', // the amount is in dollars; 116: in riel
         // Left empty, the website says that the shop will tell the customer.
         'delivery_siem_reap' => '',
@@ -43,11 +45,22 @@ class Setting extends Model
 
     protected $fillable = ['key', 'value'];
 
-    /** Every setting is public: the website shows them. Keep secrets in .env. */
+    /** Every setting but the texts in KHQR is public: the website shows them. Keep secrets in .env. */
     public static function values(): array
     {
         $stored = static::query()->pluck('value', 'key')->map(fn ($v) => $v ?? '')->all();
 
         return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+    }
+
+    /** What a browser gets: the account numbers in the KHQR texts stay here, it only learns whether there is a code. */
+    public static function shown(): array
+    {
+        $values = static::values();
+        foreach (Khqr::BANKS as $key) {
+            $values[$key] = $values[$key] === '' ? '' : '1';
+        }
+
+        return $values;
     }
 }

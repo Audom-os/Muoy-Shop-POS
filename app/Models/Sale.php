@@ -14,11 +14,8 @@ class Sale extends Model
 
     public const CHANNELS = ['shop', 'facebook', 'telegram', 'tiktok', 'phone', 'website'];
 
-    /** KHQR is one choice, stored as "aba". "acleda" is on older sales and in Telegram buttons sent before. */
-    public const KHQR = ['aba', 'acleda'];
-
-    /** Ways money is received. */
-    public const PAYMENTS = ['cash', ...self::KHQR];
+    /** Ways money is received: cash, or one of the shop's two KHQR codes. */
+    public const PAYMENTS = ['cash', 'aba', 'acleda'];
 
     protected $guarded = ['id'];
 

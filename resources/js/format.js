@@ -38,14 +38,15 @@ export const dateTime = (value) => {
 export const shortDay = (iso) => iso.split('-').slice(1).reverse().join('/');
 
 export const CHANNELS = { shop: 'នៅហាង', facebook: 'Facebook', telegram: 'Telegram', tiktok: 'TikTok', phone: 'ទូរស័ព្ទ', website: 'Website' };
-/** Ways money is received. KHQR is one choice, stored as "aba"; older sales can also hold "acleda" (see Sale::KHQR). */
-export const PAYMENTS = { cash: 'សាច់ប្រាក់', aba: 'KHQR' };
-export const paymentKey = (sale) => (sale.payment_method === 'acleda' ? 'aba' : sale.payment_method);
+/** Ways money is received (same keys as Sale::PAYMENTS). */
+export const PAYMENTS = { cash: 'សាច់ប្រាក់', aba: 'KHQR ABA', acleda: 'KHQR AC' };
+/** The setting that says whether the shop has a KHQR code at this bank (same as Khqr::BANKS). */
+export const KHQR_SETTINGS = { aba: 'shop_khqr', acleda: 'shop_khqr_acleda' };
 
 export function paymentText(sale) {
     if (sale.payment_method === 'cod') return 'បង់ពេលទទួលទំនិញ';
     if (sale.status === 'unpaid') return STATUSES.unpaid;
-    return PAYMENTS[paymentKey(sale)] ?? 'KHQR';
+    return PAYMENTS[sale.payment_method] ?? 'KHQR';
 }
 export const STATUSES = { paid: 'បង់រួច', unpaid: 'មិនទាន់បង់', cancelled: 'បោះបង់' };
 

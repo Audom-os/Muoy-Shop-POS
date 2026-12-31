@@ -27,8 +27,8 @@ class KhqrCard
         self::write($card, $small, 'medium', 19, 315, $grey);
         self::code($card, $khqr['code'], $black);
         self::write($card, $khqr['name'], 'bold', 50, 933, $black);
-        if ($khqr['merchant'] !== '') {
-            self::write($card, 'Merchant ID '.$khqr['merchant'], 'medium', 20, 999, $black);
+        if ($khqr['note'] !== '') {
+            self::write($card, $khqr['note'], 'medium', 20, 999, $black);
         }
 
         ob_start();

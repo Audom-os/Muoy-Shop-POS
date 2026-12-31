@@ -8,7 +8,6 @@ use App\Models\Order;
 use App\Models\Sale;
 use App\Models\User;
 use App\Support\Khqr;
-use App\Support\KhqrCard;
 use App\Support\LiveStamp;
 use App\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
@@ -59,12 +58,12 @@ class OrderController extends Controller
     }
 
     /** The shop's KHQR card with the amount of this order, to send by hand. */
-    public function khqr(Order $order): Response
+    public function khqr(Request $request, Order $order): Response
     {
-        $khqr = in_array($order->progress(), ['new', 'confirmed'], true) ? Khqr::forOrder($order) : null;
-        abort_if($khqr === null, 404);
+        $data = $request->validate(KhqrController::CHOICE);
+        $open = in_array($order->progress(), ['new', 'confirmed'], true);
 
-        return response(KhqrCard::png($khqr), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'no-store']);
+        return KhqrController::card($open ? Khqr::forOrder($order, $data['bank'] ?? 'aba', $data['currency'] ?? null) : null);
     }
 
     /** Turns the order into a sale: paid now, or cash on delivery still to be received. */

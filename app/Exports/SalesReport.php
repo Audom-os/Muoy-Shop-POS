@@ -37,7 +37,7 @@ class SalesReport
 
     private const WARN = '825300';
 
-    private const METHODS = ['cash' => 'សាច់ប្រាក់', 'khqr' => 'KHQR', 'cod' => 'បង់ពេលទទួលទំនិញ', 'other' => 'ផ្សេងៗ'];
+    private const METHODS = ['cash' => 'សាច់ប្រាក់', 'aba' => 'KHQR ABA', 'acleda' => 'KHQR AC', 'cod' => 'បង់ពេលទទួលទំនិញ', 'other' => 'ផ្សេងៗ'];
 
     private const CHANNELS = ['shop' => 'នៅហាង', 'facebook' => 'Facebook', 'telegram' => 'Telegram', 'tiktok' => 'TikTok', 'phone' => 'ទូរស័ព្ទ', 'website' => 'Website'];
 
@@ -135,7 +135,7 @@ class SalesReport
         $this->section($sheet, $row, 'ប្រាក់តាមវិធីបង់');
         $first = $row + 2;
         $this->head($sheet, $row + 1, ['វិធីបង់ប្រាក់', 'វិក្កយបត្រ', 'ទឹកប្រាក់', 'ភាគរយ'], ['text', 'int', 'usd', 'pct']);
-        $rows = array_filter(['cash', 'khqr', 'other'], fn ($key) => $key !== 'other' || $payments[$key]['orders']);
+        $rows = array_filter(['cash', 'aba', 'acleda', 'other'], fn ($key) => $key !== 'other' || $payments[$key]['orders']);
         $row = $first;
         foreach ($rows as $key) {
             $this->line($sheet, $row++, [self::METHODS[$key], $payments[$key]['orders'], $payments[$key]['revenue']]);
@@ -182,15 +182,15 @@ class SalesReport
         $sold = $days->keys()->filter(fn ($i) => $days[$i]['orders'] > 0);
         // Leave out the empty days before the first sale and after the last one.
         $days = $sold->isEmpty() ? collect() : $days->slice($sold->first(), $sold->last() - $sold->first() + 1)->values();
-        $other = fn ($d) => round($d['revenue'] - $d['cash'] - $d['khqr'] - $d['unpaid'], 2);
+        $other = fn ($d) => round($d['revenue'] - $d['cash'] - $d['aba'] - $d['acleda'] - $d['unpaid'], 2);
         $hasOther = $days->contains(fn ($d) => $other($d) > 0);
 
         $columns = array_values(array_filter([
-            ['ថ្ងៃ', 14, 'date'], ['វិក្កយបត្រ', 13, 'int'], ['សាច់ប្រាក់', 16, 'usd'], ['KHQR', 16, 'usd'],
+            ['ថ្ងៃ', 14, 'date'], ['វិក្កយបត្រ', 13, 'int'], ['សាច់ប្រាក់', 16, 'usd'], ['KHQR ABA', 16, 'usd'], ['KHQR AC', 16, 'usd'],
             $hasOther ? ['ផ្សេងៗ', 16, 'usd'] : null, ['នៅជំពាក់', 16, 'usd'], ['សរុប', 17, 'usd'],
         ]));
         $rows = $days->map(fn ($d) => [
-            Date::PHPToExcel(Carbon::parse($d['date'])), $d['orders'], $d['cash'], $d['khqr'], ...($hasOther ? [$other($d)] : []), $d['unpaid'], $d['revenue'],
+            Date::PHPToExcel(Carbon::parse($d['date'])), $d['orders'], $d['cash'], $d['aba'], $d['acleda'], ...($hasOther ? [$other($d)] : []), $d['unpaid'], $d['revenue'],
         ]);
         [$first, $last] = $this->table('ប្រចាំថ្ងៃ', 'ប្រាក់ប្រចាំថ្ងៃ', $columns, $rows);
 

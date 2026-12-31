@@ -4,7 +4,7 @@ import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import MapField from '../../components/MapField.vue';
 import TelegramLink from '../../components/TelegramLink.vue';
-import { COURIERS } from '../../format';
+import { COURIERS, KHQR_SETTINGS } from '../../format';
 import { auth, isOwner, loadShop, may, shop, toast, toastError } from '../../store';
 
 const form = reactive({});
@@ -21,8 +21,8 @@ const moved = computed(() => String(form.shop_lat) !== String(shop.settings.shop
 
 loadShop().then(() => {
     Object.assign(form, shop.settings);
-    // The shop's KHQR code is not shown here, and not sent, so that saving never changes it.
-    delete form.shop_khqr;
+    // The shop's KHQR codes are not shown here, and not sent, so that saving never changes them.
+    for (const key of Object.values(KHQR_SETTINGS)) delete form[key];
     ready.value = true;
 }).catch(toastError);
 
@@ -91,7 +91,7 @@ async function saveAccount() {
                     <FormField v-slot="{ id }" label="តិចបំផុត (៛)" :error="errors.grab_min"><input :id="id" v-model="form.grab_min" type="number" min="0" step="100" class="field num" required></FormField>
                 </div>
                 <fieldset v-if="isOwner && shop.settings.shop_khqr" class="mt-6">
-                    <legend class="label">ចំនួនប្រាក់ក្នុង QR</legend>
+                    <legend class="label">រូបិយប័ណ្ណក្នុង QR ដែលផ្ញើតាម Telegram</legend>
                     <div class="grid max-w-sm grid-cols-2 gap-2">
                         <label v-for="[code, text] in [['840', 'ដុល្លារ ($)'], ['116', 'រៀល (៛)']]" :key="code" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.khqr_currency === code ? 'border-ink bg-ink text-white' : 'border-line'">
                             <input v-model="form.khqr_currency" type="radio" name="khqr_currency" :value="code" class="sr-only">{{ text }}

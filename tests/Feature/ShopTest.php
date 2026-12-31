@@ -366,7 +366,7 @@ class ShopTest extends TestCase
         $this->postJson('/api/admin/sales', $this->salePayload($this->product(), ['received_khr' => 22400], 1, 5.5))->assertUnprocessable();
     }
 
-    public function test_report_splits_money_by_cash_and_khqr(): void
+    public function test_report_splits_money_by_cash_and_bank(): void
     {
         $this->signIn();
         $product = $this->product([], 100);
@@ -384,10 +384,11 @@ class ShopTest extends TestCase
         $this->getJson("/api/admin/reports?from={$day}&to={$day}")->assertOk()
             ->assertJsonPath('totals.revenue', 150)
             ->assertJsonPath('payments.cash', ['orders' => 1, 'revenue' => 10])
-            ->assertJsonPath('payments.khqr', ['orders' => 3, 'revenue' => 90]) // older sales with the second bank too
+            ->assertJsonPath('payments.aba', ['orders' => 2, 'revenue' => 50])
+            ->assertJsonPath('payments.acleda', ['orders' => 1, 'revenue' => 40])
             ->assertJsonPath('payments.unpaid', ['orders' => 1, 'revenue' => 50])
             ->assertJsonPath('payments.other.orders', 0)
-            ->assertJsonPath('daily.0.cash', 10)->assertJsonPath('daily.0.khqr', 90)
+            ->assertJsonPath('daily.0.cash', 10)->assertJsonPath('daily.0.aba', 50)->assertJsonPath('daily.0.acleda', 40)
             ->assertJsonPath('daily.0.unpaid', 50);
     }
 
@@ -441,7 +442,7 @@ class ShopTest extends TestCase
         $this->assertCount(8, $invoices); // heading, two invoices, total: the cancelled one is left out
         $this->assertSame(['=2+2', '012345678'], [$invoices[5][2], $invoices[5][3]]);
         $this->assertEquals([3, 30, 1, 29, 12, 17], array_slice($invoices[7], 8));
-        $this->assertEquals([2, 0, 19, 10, 29], array_slice($rows('ប្រចាំថ្ងៃ')[6], 1));
+        $this->assertEquals([2, 0, 19, 0, 10, 29], array_slice($rows('ប្រចាំថ្ងៃ')[6], 1));
         $this->assertEquals([1, '=1+1', 3, 30, 12, 18], $rows('ទំនិញលក់ដាច់')[5]);
         $this->assertEquals([1, $product->category->name, 3, 30, 12, 18], $rows('ប្រភេទលក់ដាច់')[5]);
         $this->assertStringContainsString('29', json_encode($rows('សង្ខេប')));
@@ -483,7 +484,7 @@ class ShopTest extends TestCase
 
         $day = today()->format('Y-m-d');
         $this->getJson("/api/admin/reports?from={$day}&to={$day}")
-            ->assertJsonPath('payments.cash.revenue', 0)->assertJsonPath('payments.khqr.revenue', 20);
+            ->assertJsonPath('payments.cash.revenue', 0)->assertJsonPath('payments.acleda.revenue', 20);
         $this->assertSame(8, $product->fresh()->stock);
 
         $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk();
@@ -763,6 +764,9 @@ class ShopTest extends TestCase
 
     /** A made-up KHQR code with a correct checksum. */
     private const KHQR = '00020101021130490013testkhqr@test01150000000000000010209Test Bank5204581453031165802KH5909TEST SHOP6009Siem Reap63044030';
+
+    /** The same for a person's account, without a merchant number. */
+    private const KHQR_ACLEDA = '00020101021129400013testkhqr@aclb01090120000000206ACLEDA390800042CCY5204599953031165802KH5909TEST SHOP6010Phnom Penh63041E7E';
 
     private function orderPayload(Product $product, array $extra = [], int $qty = 2): array
     {
@@ -1138,11 +1142,14 @@ class ShopTest extends TestCase
         $form = ['shop_name' => 'Muoy Shop', 'exchange_rate' => 4100];
         // Only an owner may say where the money goes, and only with a real code.
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['settings']]));
-        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => self::KHQR])->assertOk()->assertJsonPath('shop_khqr', '');
+        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => self::KHQR, 'shop_khqr_acleda' => self::KHQR_ACLEDA])->assertOk()
+            ->assertJsonPath('shop_khqr', '')->assertJsonPath('shop_khqr_acleda', '');
         $this->get("/api/admin/orders/{$order->id}/khqr")->assertNotFound();
         $this->actingAs(User::factory()->create(['role' => 'owner']));
         $this->putJson('/api/admin/settings', $form + ['shop_khqr' => substr(self::KHQR, 0, -1).'1'])->assertJsonValidationErrors('shop_khqr');
-        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => self::KHQR])->assertOk()->assertJsonPath('shop_khqr', self::KHQR);
+        $this->putJson('/api/admin/settings', $form + ['shop_khqr' => self::KHQR])->assertOk()->assertJsonPath('shop_khqr', '1')->assertJsonPath('shop_khqr_acleda', '');
+        // The account numbers stay on the server.
+        $this->assertStringNotContainsString('testkhqr', $this->getJson('/api/shop')->assertOk()->content());
 
         $khqr = Khqr::forOrder($order);
         $before = Khqr::read(self::KHQR);
@@ -1154,12 +1161,26 @@ class ShopTest extends TestCase
         $riel = Khqr::read(Khqr::forOrder($order)['code']);
         $this->assertSame(['116', '26700'], [$riel['53'], $riel['54']]);
         $this->assertSame([$before['30'], $before['59'], $before['60']], [$fields['30'], $fields['59'], $fields['60']]);
-        $this->assertSame(['TEST SHOP', '000000000000001'], [$khqr['name'], $khqr['merchant']]);
+        $this->assertSame(['TEST SHOP', 'Merchant ID 000000000000001'], [$khqr['name'], $khqr['note']]);
 
         // The till shows the same card for any amount, to every account that sells.
         $this->get('/api/admin/khqr?amount=3.25')->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->assertSame('13300', Khqr::read(Khqr::forAmount(3.25)['code'])['54']);
         $this->getJson('/api/admin/khqr?amount=0')->assertJsonValidationErrors('amount');
+
+        // The second bank, and the currency chosen there and then: the setting is riel by now.
+        $this->get('/api/admin/khqr?amount=3.25&bank=acleda')->assertNotFound();
+        $this->putJson('/api/admin/settings', $form + ['shop_khqr_acleda' => self::KHQR_ACLEDA])->assertOk()->assertJsonPath('shop_khqr_acleda', '1');
+        foreach (['aba', 'acleda'] as $bank) {
+            foreach (['840' => '3.25', '116' => '13300'] as $currency => $amount) {
+                $this->get("/api/admin/khqr?amount=3.25&bank={$bank}&currency={$currency}")->assertOk()->assertHeader('Content-Type', 'image/png');
+                $this->get("/api/admin/orders/{$order->id}/khqr?bank={$bank}&currency={$currency}")->assertOk();
+                $fields = Khqr::read(Khqr::forAmount(3.25, $bank, (string) $currency)['code']);
+                $this->assertSame([(string) $currency, $amount, $bank === 'aba'], [$fields['53'], $fields['54'], isset($fields['30'])]);
+            }
+        }
+        $this->assertSame('ACLEDA', Khqr::forAmount(3.25, 'acleda')['note']);
+        $this->getJson('/api/admin/khqr?amount=1&bank=cash&currency=1')->assertJsonValidationErrors(['bank', 'currency']);
 
         $picture = $this->get("/api/admin/orders/{$order->id}/khqr")->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
         $this->assertSame([907, 1280], array_slice(getimagesizefromstring($picture), 0, 2));

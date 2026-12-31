@@ -14,7 +14,7 @@ class ShopController extends Controller
     public function shop(): JsonResponse
     {
         return response()->json([
-            'settings' => Setting::values(),
+            'settings' => Setting::shown(),
             'categories' => Category::query()
                 ->withCount(['products' => fn ($q) => $q->where('is_visible', true)])
                 ->orderBy('sort_order')->orderBy('id')

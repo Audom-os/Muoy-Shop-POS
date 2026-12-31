@@ -6,7 +6,7 @@ use App\Models\Order;
 use App\Models\Setting;
 
 /**
- * The shop's own KHQR code, the one on its card, with the amount of an order written into it.
+ * The shop's own KHQR codes, the ones on its cards, with the amount of an order written into them.
  * Nobody tells us whether it was paid: staff look in the bank app before they accept.
  * The text is a list of fields (EMV): two digits of name, two digits of length, the value.
  */
@@ -18,6 +18,9 @@ class Khqr
     public const DOLLAR = '840';
 
     public const RIEL = '116';
+
+    /** The shop's codes: how a sale names the bank, and the setting with the text. */
+    public const BANKS = ['aba' => 'shop_khqr', 'acleda' => 'shop_khqr_acleda'];
 
     /** The fields by name, or null when this is not the text of a KHQR code. */
     public static function read(string $text): ?array
@@ -34,22 +37,22 @@ class Khqr
     /**
      * What the customer scans for this order: null without a code in the settings.
      *
-     * @return array{code: string, currency: string, riel: int, usd: float, name: string, merchant: string}|null
+     * @return array{code: string, currency: string, riel: int, usd: float, name: string, note: string}|null
      */
-    public static function forOrder(Order $order): ?array
+    public static function forOrder(Order $order, string $bank = 'aba', ?string $currency = null): ?array
     {
-        return self::forAmount($order->total, $order->id);
+        return self::forAmount($order->total, $bank, $currency, $order->id);
     }
 
-    /** The same for any amount in dollars. $number: keeps codes made in the same moment apart. */
-    public static function forAmount(float $usd, int $number = 0): ?array
+    /** The same for any amount in dollars. Without a currency: the one in the settings. $number: keeps codes made in the same moment apart. */
+    public static function forAmount(float $usd, string $bank = 'aba', ?string $currency = null, int $number = 0): ?array
     {
         $settings = Setting::values();
         // Rounded to 100 riel, as everywhere on the website.
         $riel = (int) round($usd * (int) $settings['exchange_rate'] / 100) * 100;
-        $currency = $settings['khqr_currency'];
+        $currency ??= $settings['khqr_currency'];
         $amount = $currency === self::RIEL ? (string) $riel : sprintf('%.2f', $usd);
-        $made = self::withAmount($settings['shop_khqr'], $amount, $currency, now()->getTimestampMs() + $number % 1000);
+        $made = self::withAmount($settings[self::BANKS[$bank]], $amount, $currency, now()->getTimestampMs() + $number % 1000);
 
         return $made ? $made + ['currency' => $currency, 'riel' => $riel, 'usd' => $usd] : null;
     }
@@ -60,7 +63,9 @@ class Khqr
         if ((float) $amount <= 0 || ! $fields = self::read($text)) {
             return null;
         }
-        $account = self::split($fields['30'] ?? $fields['29']) ?? [];
+        // 30: a merchant, who has a number. 29: a person's account, at the bank named in it.
+        $merchant = self::split($fields['30'] ?? '')['01'] ?? '';
+        $note = $merchant !== '' ? "Merchant ID {$merchant}" : (self::split($fields['29'] ?? '')['02'] ?? '');
         // 12: for one payment. 99: when it was made and when it ends.
         $fields = ['01' => '12', '53' => $currency, '54' => $amount,
             '99' => self::field('00', $made).self::field('01', $made + self::VALID_HOURS * 3600 * 1000)] + $fields;
@@ -71,7 +76,7 @@ class Khqr
         }
         $code .= '6304';
 
-        return ['code' => $code.self::sum($code), 'name' => $fields['59'], 'merchant' => $account['01'] ?? ''];
+        return ['code' => $code.self::sum($code), 'name' => $fields['59'], 'note' => $note];
     }
 
     private static function field(string $name, string|int $value): string

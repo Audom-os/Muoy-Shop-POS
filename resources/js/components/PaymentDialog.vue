@@ -1,12 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
-import { changeFor, khr, PAYMENTS, riel, usd } from '../format';
+import { changeFor, KHQR_SETTINGS, khr, PAYMENTS, riel, usd } from '../format';
 import { cart, customerDiscount, discount, discountOk, extraDiscount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
 import Icon from './Icon.vue';
+import KhqrCode from './KhqrCode.vue';
 import Modal from './Modal.vue';
 
 const emit = defineEmits(['close', 'paid']);
@@ -15,9 +16,8 @@ const error = ref('');
 const busy = ref(false);
 const choosing = ref(false);
 
-// The shop's code takes money from any bank's app.
-const code = computed(() => (form.mode === 'aba' && shop.settings.shop_khqr && total.value > 0 ? `/api/admin/khqr?amount=${total.value}` : null));
-const codeFailed = ref(false);
+// Either code takes money from any bank's app: the choice is where the money goes.
+const code = computed(() => (shop.settings[KHQR_SETTINGS[form.mode]] && total.value > 0 ? `/api/admin/khqr?bank=${form.mode}&amount=${total.value}` : null));
 
 const modes = [...Object.entries(PAYMENTS), ['debt', 'ជំពាក់']];
 const typed = computed(() => form.usd !== '' || form.khr !== '');
@@ -82,7 +82,7 @@ async function pay() {
             <p v-if="extraDiscount" class="num flex justify-between font-medium text-good"><span>{{ customerDiscount ? 'បញ្ចុះថែម' : 'បានបញ្ចុះតម្លៃ' }} {{ cart.extra }}%</span><span>−{{ usd(extraDiscount) }}</span></p>
             <p v-if="!discountOk" class="text-[15px] text-bad" role="alert">បញ្ចុះតម្លៃលើស 100%</p>
 
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <label v-for="[key, text] in modes" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.mode === key ? 'border-ink bg-ink text-white' : 'border-line'">
                     <input v-model="form.mode" type="radio" :value="key" class="sr-only">{{ text }}
                 </label>
@@ -116,10 +116,7 @@ async function pay() {
             <p v-if="error" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ error }}</p>
             <button class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short || !discountOk">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
         </form>
-        <div v-if="code" class="max-md:-order-1">
-            <p v-if="codeFailed" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">បង្ហាញ QR មិនបាន។ សូមប្រើ QR លើតុ ឬសាកម្ដងទៀត។</p>
-            <img v-else :src="code" :alt="`KHQR ${usd(total)}`" width="907" height="1280" class="mx-auto h-auto w-full max-w-80 border border-line bg-mist" @error="codeFailed = true">
-        </div>
+        <KhqrCode v-if="code" :url="code" :total="total" class="max-md:-order-1" />
         </div>
     </Modal>
     <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
