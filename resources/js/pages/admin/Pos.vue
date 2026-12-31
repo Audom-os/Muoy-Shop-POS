@@ -7,6 +7,7 @@ import Icon from '../../components/Icon.vue';
 import LocalNotice from '../../components/LocalNotice.vue';
 import LoadMore from '../../components/LoadMore.vue';
 import Modal from '../../components/Modal.vue';
+import NewProductDialog from '../../components/NewProductDialog.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
 import PromoNote from '../../components/PromoNote.vue';
 import ProductTile from '../../components/ProductTile.vue';
@@ -28,6 +29,7 @@ const cartOpen = ref(false); // phones only: the cart covers the products
 const paying = ref(false);
 const choosing = ref(false); // the customer
 const listing = ref(false); // the drafts
+const adding = ref(false); // an item the search did not find
 const sale = ref(null); // the sale just finished
 // The change to give back is only shown here.
 watch(sale, (now) => { holdPage.value = Boolean(now); });
@@ -50,6 +52,21 @@ async function scan() {
         } else if (page.value && !loading.value && !page.value.data.length) {
             toast(`រកមិនឃើញកូដ «${code}»`, true);
         }
+    } catch (e) {
+        toastError(e);
+    }
+}
+
+/** The new item goes straight into the cart, as if it had been scanned. */
+async function added(sku) {
+    adding.value = false;
+    if (filters.search) filters.search = ''; // this loads the list again
+    else load();
+    toast('បានបន្ថែមទំនិញថ្មី');
+    loadShop().catch(() => {});
+    try {
+        const [product] = (await api.get('admin/products', { sku })).data;
+        if (product) addToCart(product);
     } catch (e) {
         toastError(e);
     }
@@ -87,7 +104,7 @@ function next() {
 }
 
 function keys(event) {
-    if (paying.value || choosing.value || listing.value || sale.value) return;
+    if (paying.value || choosing.value || listing.value || adding.value || sale.value) return;
     if (event.key === 'F2') {
         event.preventDefault();
         searchBox.value?.focus();
@@ -132,7 +149,11 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                 </div>
                 <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-4">
                     <p v-if="!page" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
-                    <p v-else-if="!page.data.length" class="py-20 text-center text-soft">រកមិនឃើញទំនិញទេ</p>
+                    <div v-else-if="!page.data.length" class="mx-auto max-w-sm space-y-3 py-16 text-center">
+                        <p class="text-lg wrap-anywhere">{{ filters.search.trim() ? `រកមិនឃើញ «${filters.search.trim()}»` : 'មិនទាន់មានទំនិញទេ' }}</p>
+                        <button v-if="filters.category && filters.search.trim()" type="button" class="btn btn-line w-full" @click="filters.category = ''"><Icon name="search" />រកក្នុងប្រភេទទាំងអស់</button>
+                        <button v-if="may('products')" type="button" class="btn btn-dark w-full" @click="adding = true"><Icon name="plus" />បន្ថែមទំនិញថ្មី</button>
+                    </div>
                     <div v-else class="tile-grid">
                         <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="inCart(p.id)?.quantity" below-zero @add="addToCart" />
                     </div>
@@ -196,6 +217,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             </aside>
         </div>
         <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
+        <NewProductDialog v-if="adding" :typed="filters.search.trim()" :category="filters.category" @close="adding = false" @saved="added" />
         <Modal v-if="listing" title="Drafts" @close="listing = false">
             <p v-if="!drafts.length" class="py-6 text-center text-soft">គ្មាន Draft ទេ</p>
             <DraftList class="-mx-5 -my-5" @pick="resume" />
