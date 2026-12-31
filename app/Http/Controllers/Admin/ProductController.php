@@ -40,10 +40,8 @@ class ProductController extends Controller
             ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
             ->when($data['promotion'] ?? null, fn ($q, $id) => $q->where('promotion_id', $id));
         $grouped = $request->boolean('grouped');
-        $page = ($grouped ? Product::onePerGroup($matching, hidden: true) : $matching)
-            // The colour in front has stock when any that matches has.
-            ->when($data['first'] ?? null, fn ($q) => $q->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END'))
-            ->orderByDesc($grouped ? 'newest_id' : 'id')
+        $page = ($grouped ? Product::onePerGroup($matching, hidden: true)->orderByDesc('newest_id') : $matching
+            ->when($data['first'] ?? null, fn ($q) => $q->orderByRaw('CASE WHEN stock > 0 THEN 0 ELSE 1 END'))->latest('id'))
             ->with(['category:id,name,icon', 'promotion'])->paginate($data['per_page'] ?? 15)
             ->through(fn (Product $p) => $p->setAttribute('selling_price', $p->sellingPrice()));
 

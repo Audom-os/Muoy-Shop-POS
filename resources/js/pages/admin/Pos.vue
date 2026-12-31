@@ -1,7 +1,6 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import api from '../../api';
-import ColourDialog from '../../components/ColourDialog.vue';
 import CustomerPicker from '../../components/CustomerPicker.vue';
 import DraftList from '../../components/DraftList.vue';
 import Icon from '../../components/Icon.vue';
@@ -15,7 +14,6 @@ import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
-import { itemFacts } from '../../itemFacts';
 import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
 import { addToCart, cart, changeQuantity, clearCart, count, customerDiscount, discountOk, drafts, extraDiscount, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
@@ -23,7 +21,7 @@ import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
 const waiting = useNewOrders();
-const filters = reactive({ search: '', category: '', per_page: 48, first: 'stocked', grouped: 1 });
+const filters = reactive({ search: '', category: '', per_page: 48, first: 'stocked' });
 const { page, loading, load, more } = usePage('admin/products', filters);
 const searchBox = ref(null);
 const list = ref(null);
@@ -32,7 +30,6 @@ const paying = ref(false);
 const choosing = ref(false); // the customer
 const listing = ref(false); // the drafts
 const adding = ref(false); // an item the search did not find
-const colouring = ref(null); // the item whose colour is being chosen
 const sale = ref(null); // the sale just finished
 // The change to give back is only shown here.
 watch(sale, (now) => { holdPage.value = Boolean(now); });
@@ -42,17 +39,6 @@ if (!shop.ready) loadShop().catch(toastError);
 
 // A new search or category starts at the top of the list again.
 watch(page, (now) => { if (now?.current_page === 1 && !now.quiet) list.value?.scrollTo(0, 0); });
-
-/** One tile stands for all colours of an item, so those with several ask which one. A barcode already says it. */
-const quantityOf = (product) => itemFacts(product).all.reduce((sum, c) => sum + (inCart(c.id)?.quantity ?? 0), 0);
-function tapped(product) {
-    if (product.colours.length > 1) colouring.value = product;
-    else addToCart(product);
-}
-function pickColour(colour) {
-    addToCart({ ...colour, promotion: colouring.value.promotion }); // the same for every colour
-    colouring.value = null;
-}
 
 /** A barcode scanner types the code and presses Enter. */
 async function scan() {
@@ -118,7 +104,7 @@ function next() {
 }
 
 function keys(event) {
-    if (paying.value || choosing.value || listing.value || adding.value || colouring.value || sale.value) return;
+    if (paying.value || choosing.value || listing.value || adding.value || sale.value) return;
     if (event.key === 'F2') {
         event.preventDefault();
         searchBox.value?.focus();
@@ -169,7 +155,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                         <button v-if="may('products')" type="button" class="btn btn-dark w-full" @click="adding = true"><Icon name="plus" />បន្ថែមទំនិញថ្មី</button>
                     </div>
                     <div v-else class="tile-grid">
-                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="quantityOf(p)" @add="tapped" />
+                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="inCart(p.id)?.quantity" below-zero @add="addToCart" />
                     </div>
                     <LoadMore :page="page" :loading="loading" @more="more" />
                 </div>
@@ -231,7 +217,6 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             </aside>
         </div>
         <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
-        <ColourDialog v-if="colouring" :product="colouring" @close="colouring = null" @pick="pickColour" />
         <NewProductDialog v-if="adding" :typed="filters.search.trim()" :category="filters.category" @close="adding = false" @saved="added" />
         <Modal v-if="listing" title="Drafts" @close="listing = false">
             <p v-if="!drafts.length" class="py-6 text-center text-soft">គ្មាន Draft ទេ</p>

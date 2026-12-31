@@ -187,12 +187,6 @@ class ShopTest extends TestCase
         // A filter chooses the colour in front; the others still come along.
         $this->getJson('/api/admin/products?grouped=1&stock=out')->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $gold->id)->assertJsonCount(2, 'data.0.colours');
         $this->getJson('/api/admin/products?grouped=1&search=G-1')->assertJsonPath('data.0.id', $gold->id);
-        // The till: what can be handed over comes first, and a scanned code is still one colour.
-        $silver->moveStock(-4, 'sale');
-        $this->assertSame([$plain->id, $silver->id], array_column($this->getJson('/api/admin/products?grouped=1&first=stocked')->json('data'), 'id'));
-        $gold->refresh()->moveStock(1, 'in');
-        $this->assertSame([$gold->id, $plain->id], array_column($this->getJson('/api/admin/products?grouped=1&first=stocked')->json('data'), 'id'));
-        $this->getJson('/api/admin/products?sku=g-1')->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $gold->id);
         // The website does not count what is hidden.
         $this->getJson('/api/shop/products')->assertJsonPath('data.0.options_count', 1);
 
