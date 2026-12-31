@@ -14,9 +14,7 @@ const STATUSES = { '': 'ចេញវិក្កយបត្រហើយ', new: 
 const asked = () => (route.query.status === 'new' ? 'new' : '');
 const filters = reactive({ search: '', status: asked() });
 watch(() => route.query.status, () => { filters.status = asked(); });
-const { page, loading, load, reload } = usePage('admin/orders', filters);
-// A new order appears without a refresh.
-watch(waiting, reload);
+const { page, loading, load } = usePage('admin/orders', filters);
 </script>
 
 <template>

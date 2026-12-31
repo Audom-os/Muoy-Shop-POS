@@ -10,6 +10,7 @@ import PaymentChoice from '../../components/PaymentChoice.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, khr, usd } from '../../format';
 import { grabQuote, shopPlace } from '../../grab';
+import { onLive } from '../../live';
 import { payOnWebsite, paywayMethods } from '../../payway';
 import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
 import { loadShop, shop, toastError } from '../../store';
@@ -26,6 +27,7 @@ const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => 
 let key = newKey();
 
 refresh().catch(toastError);
+onLive('shop', () => refresh().catch(() => {}));
 // A page left open since before the shop was on the map would not know the fee.
 if (shop.ready && !shopPlace()) loadShop().catch(() => {});
 

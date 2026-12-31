@@ -12,6 +12,7 @@ import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
+import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
 import { addToCart, cart, changeQuantity, clearCart, count, drafts, holdCart, inCart, lineTotal, openDraft, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
@@ -27,11 +28,14 @@ const paying = ref(false);
 const choosing = ref(false); // the customer
 const listing = ref(false); // the drafts
 const sale = ref(null); // the sale just finished
+// The change to give back is only shown here.
+watch(sale, (now) => { holdPage.value = Boolean(now); });
+onBeforeUnmount(() => { holdPage.value = false; });
 
 if (!shop.ready) loadShop().catch(toastError);
 
 // A new search or category starts at the top of the list again.
-watch(page, (now) => { if (now?.current_page === 1) list.value?.scrollTo(0, 0); });
+watch(page, (now) => { if (now?.current_page === 1 && !now.quiet) list.value?.scrollTo(0, 0); });
 
 /** A barcode scanner types the code and presses Enter. */
 async function scan() {

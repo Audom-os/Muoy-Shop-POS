@@ -1,7 +1,20 @@
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
-/** Lives outside the page, so the cart survives a visit to another admin page. */
-export const cart = reactive({ items: [], discount: '', customer: null });
+/** Lives outside the page and in the tab's own storage, so the cart survives other admin pages and a reload. */
+const CART = 'muoy-pos-cart';
+const EMPTY = { items: [], discount: '', customer: null };
+function open() {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(CART));
+        return Array.isArray(saved?.items) ? saved : {};
+    } catch {
+        return {};
+    }
+}
+export const cart = reactive({ ...EMPTY, ...open() });
+watch(cart, () => {
+    try { sessionStorage.setItem(CART, JSON.stringify(cart)); } catch { /* it lasts until the page is closed */ }
+}, { flush: 'sync' });
 
 const cents = (n) => Math.round((Number(n) || 0) * 100);
 

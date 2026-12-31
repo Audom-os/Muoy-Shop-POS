@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import api from '../../api';
 import Pager from '../../components/Pager.vue';
 import ProductCard from '../../components/ProductCard.vue';
+import { onLive } from '../../live';
 import { shop } from '../../store';
 
 const route = useRoute();
@@ -25,21 +26,23 @@ const go = (changes) => {
     router.push({ name: 'shop', query: Object.fromEntries(Object.entries(query).filter(([, v]) => v)) });
 };
 
-async function load() {
+async function load(quiet = false) {
     const mine = ++latest;
-    failed.value = false;
+    if (!quiet) failed.value = false;
     try {
         const { category: id, search, sort, sale, page: number } = route.query;
         const data = await api.get('shop/products', { category: id, search, sort, sale, page: number });
         if (mine === latest) page.value = data;
     } catch {
-        if (mine === latest) failed.value = true;
+        if (mine === latest && !quiet) failed.value = true;
     }
 }
 
 watch(() => route.query, () => {
     if (route.name === 'shop') load();
 }, { immediate: true });
+
+onLive('shop', () => { if (route.name === 'shop' && page.value) load(true); });
 
 function turn(number) {
     go({ page: number });
@@ -73,7 +76,7 @@ const chip = (on) => ['shrink-0 rounded-lg border px-4 py-2 text-[15px] transiti
 
         <div v-if="failed" class="py-24 text-center">
             <p>មិនអាចផ្ទុកទំនិញបានទេ។</p>
-            <button type="button" class="btn btn-dark mt-4" @click="load">ព្យាយាមម្ដងទៀត</button>
+            <button type="button" class="btn btn-dark mt-4" @click="load()">ព្យាយាមម្ដងទៀត</button>
         </div>
         <p v-else-if="!page" class="py-24 text-center text-soft">កំពុងផ្ទុក…</p>
         <div v-else-if="!page.data.length" class="py-24 text-center">

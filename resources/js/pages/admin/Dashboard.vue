@@ -5,11 +5,13 @@ import BarChart from '../../components/BarChart.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import SaleCard from '../../components/SaleCard.vue';
 import { khr, usd } from '../../format';
+import { onLive } from '../../live';
 import { may } from '../../store';
 
 const data = ref(null);
 const error = ref('');
 api.get('admin/dashboard').then((d) => { data.value = d; }).catch((e) => { error.value = e.message; });
+onLive('admin', () => api.get('admin/dashboard').then((d) => { data.value = d; }).catch(() => {}));
 </script>
 
 <template>

@@ -9,6 +9,7 @@ use App\Models\Sale;
 use App\Models\User;
 use App\Support\Khqr;
 use App\Support\KhqrCard;
+use App\Support\LiveStamp;
 use App\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,10 @@ class OrderController extends Controller
     {
         $told = $bot->enabled() && User::query()->where('is_active', true)->whereNotNull('telegram_chat_id')->exists();
 
-        return response()->json(['count' => $told ? 0 : Order::query()->where('status', 'new')->count()]);
+        return response()->json([
+            'count' => $told ? 0 : Order::query()->where('status', 'new')->count(),
+            'stamp' => LiveStamp::admin(), // tells open pages that there is something new
+        ]);
     }
 
     public function show(Order $order): JsonResponse

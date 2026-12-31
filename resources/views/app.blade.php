@@ -10,6 +10,7 @@
     <meta property="og:description" content="{{ $description }}">
     <meta property="og:image" content="{{ $image }}">
     <meta property="og:url" content="{{ url()->current() }}">
+    <meta name="app-version" content="{{ \App\Support\LiveStamp::app() }}">
     <meta name="theme-color" content="#0b0b0c">
     <link rel="icon" type="image/png" href="/images/favicon.png">
     @vite('resources/js/app.js')

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\LiveController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\ShopController;
@@ -21,6 +22,9 @@ use Illuminate\Support\Facades\Route;
  * The JSON API lives here, not in routes/api.php, because the Vue app is on
  * the same domain and signs in with the normal Laravel session + CSRF cookie.
  */
+// Without «web», for the same reason as the photos below.
+Route::get('api/live', LiveController::class)->withoutMiddleware('web');
+
 Route::prefix('api')->group(function () {
     // Customer website (public)
     Route::get('shop', [ShopController::class, 'shop']);

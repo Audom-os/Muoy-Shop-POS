@@ -4,6 +4,7 @@ import api from '../../api';
 import BarChart from '../../components/BarChart.vue';
 import Icon from '../../components/Icon.vue';
 import { CHANNELS, daysAgo, isoDay, khr, PAYMENTS, shortDay, usd } from '../../format';
+import { onLive } from '../../live';
 import { may, toast, toastError } from '../../store';
 
 const today = isoDay();
@@ -33,6 +34,13 @@ watch(range, async () => {
         if (mine === latest) loading.value = false;
     }
 }, { immediate: true });
+
+onLive('admin', async () => {
+    const mine = latest;
+    if (loading.value || !range.from || !range.to) return;
+    const result = await api.get('admin/reports', { ...range }).catch(() => null);
+    if (result && mine === latest) data.value = result;
+});
 
 const exporting = ref(false);
 async function exportExcel() {

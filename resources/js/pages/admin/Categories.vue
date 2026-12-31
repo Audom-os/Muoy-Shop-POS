@@ -7,6 +7,7 @@ import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { ICONS } from '../../format';
+import { onLive } from '../../live';
 import { loadShop, toast, toastError } from '../../store';
 
 const list = ref(null);
@@ -17,6 +18,7 @@ const busy = ref(false);
 
 const load = () => api.get('admin/categories').then((c) => { list.value = c; }).catch(toastError);
 load();
+onLive('admin', () => api.get('admin/categories').then((c) => { list.value = c; }).catch(() => {}));
 
 function edit(c) {
     Object.assign(form, c ? { id: c.id, name: c.name, icon: c.icon, sort_order: c.sort_order } : { id: null, name: '', icon: 'other', sort_order: (list.value?.length ?? 0) + 1 });

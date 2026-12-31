@@ -67,6 +67,34 @@ class ShopTest extends TestCase
         $this->getJson('/api/shop')->assertOk()->assertJsonPath('categories.0.products_count', 1);
     }
 
+    public function test_open_pages_hear_about_anything_new_without_a_reload(): void
+    {
+        $product = $this->product();
+        $this->getJson('/api/admin/orders/waiting')->assertUnauthorized();
+        $shop = fn () => $this->getJson('/api/live')->assertOk()->json('shop');
+        $response = $this->getJson('/api/live')->assertOk()->assertJsonCount(2);
+        // The CDN may only keep an answer without cookies.
+        $this->assertSame([], $response->headers->getCookies());
+        $this->assertStringContainsString('s-maxage=10', $response->headers->get('Cache-Control'));
+        $this->get('/')->assertSee('<meta name="app-version" content="'.$response->json('app').'">', false);
+
+        $before = $shop();
+        $this->assertSame($before, $shop());
+        $product->moveStock(-1, 'sale'); // within the same second
+        $this->assertNotSame($before, $sold = $shop());
+        Setting::updateOrCreate(['key' => 'phone'], ['value' => '012 000 111']);
+        $this->assertNotSame($sold, $set = $shop());
+
+        $this->signIn();
+        $admin = fn () => $this->getJson('/api/admin/orders/waiting')->assertOk()->json('stamp');
+        $before = $admin();
+        $this->assertSame($before, $admin());
+        Customer::create(['name' => 'ដារ៉ា', 'phone' => '012 345 678']);
+        $this->assertNotSame($before, $admin());
+        // A customer of the shop is nothing for the website.
+        $this->assertSame($set, $shop());
+    }
+
     public function test_hidden_products_are_not_on_the_website(): void
     {
         $product = $this->product(['is_visible' => false]);

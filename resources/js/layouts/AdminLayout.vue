@@ -6,6 +6,7 @@ import Icon from '../components/Icon.vue';
 import LocalNotice from '../components/LocalNotice.vue';
 import { ROLES } from '../format';
 import { useNewOrders } from '../newOrders';
+import { clearCart } from '../posCart';
 import { adminHome, auth, loadShop, mayOpen, shop, toastError } from '../store';
 
 const route = useRoute();
@@ -29,6 +30,7 @@ async function logout() {
     try {
         await api.post('logout');
         auth.user = null;
+        clearCart();
         // Full reload: Laravel issues a fresh session and CSRF cookie.
         location.assign('/admin/login');
     } catch (e) {

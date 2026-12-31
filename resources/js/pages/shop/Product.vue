@@ -7,6 +7,7 @@ import Icon from '../../components/Icon.vue';
 import ProductCard from '../../components/ProductCard.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { khr, usd } from '../../format';
+import { onLive } from '../../live';
 import { vReveal } from '../../reveal';
 import { setTitle } from '../../router';
 import { add, inCart } from '../../shopCart';
@@ -44,6 +45,18 @@ async function load(id) {
     }
 }
 watch(() => route.params.id, (id) => { if (route.name === 'product') load(id); }, { immediate: true });
+
+// New prices and stock, with the same colour and photo still in view.
+onLive('shop', async () => {
+    const { id } = route.params;
+    if (!product.value) return;
+    const data = await api.get(`shop/products/${id}`).catch(() => null);
+    if (!data || id !== route.params.id) return;
+    options.value = data.options;
+    related.value = data.related;
+    if (shown.value >= data.product.images.length) shown.value = 0;
+    product.value = data.product;
+});
 
 // The address follows the colour, so a shared link opens the colour that was being viewed.
 const pick = (id) => router.replace({ name: 'product', params: { id }, state: { sameItem: true } });

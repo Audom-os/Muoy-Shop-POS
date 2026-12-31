@@ -8,6 +8,7 @@ import Modal from '../../components/Modal.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
 import { dateTime, deliveryText, isPayway, khr, mapUrl, ORDER_PAYMENTS, PAYMENTS, usd } from '../../format';
+import { onLive } from '../../live';
 import { checkOrders } from '../../newOrders';
 import { shop, toast, toastError } from '../../store';
 import { telegramTo } from '../../telegram';
@@ -26,6 +27,11 @@ const expected = computed(() => (order.value.payment === 'cod' ? 'cod' : isPaywa
 const due = computed(() => Math.round((order.value.total + Number(fee.value || 0)) * 100) / 100);
 
 api.get(`admin/orders/${route.params.id}`).then((o) => { order.value = o; method.value = expected.value; }).catch((e) => { error.value = e.message; });
+// Somebody else, or the Telegram bot, may settle it meanwhile. An open window is left alone.
+onLive('admin', async () => {
+    const now = order.value && await api.get(`admin/orders/${order.value.id}`).catch(() => null);
+    if (now && !dialog.value && !busy.value) order.value = now;
+});
 
 const unpaid = computed(() => order.value.status === 'new' || order.value.sale?.status === 'unpaid');
 const short = (item) => order.value.status === 'new' && (!item.product || item.product.stock < item.quantity);

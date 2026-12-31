@@ -8,6 +8,7 @@ import Modal from '../../components/Modal.vue';
 import Receipt from '../../components/Receipt.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
 import { CHANNELS, dateTime, khr, PAYMENTS, paymentText, usd } from '../../format';
+import { onLive } from '../../live';
 import { addressText, may, shop, toast, toastError } from '../../store';
 
 const route = useRoute();
@@ -18,6 +19,11 @@ const method = ref('cash');
 const busy = ref(false);
 
 api.get(`admin/sales/${route.params.id}`).then((s) => { sale.value = s; if (PAYMENTS[s.payment_method]) method.value = s.payment_method; }).catch((e) => { error.value = e.message; });
+// Somebody else, or the Telegram bot, may settle it meanwhile. An open window is left alone.
+onLive('admin', async () => {
+    const now = sale.value && await api.get(`admin/sales/${sale.value.id}`).catch(() => null);
+    if (now && !dialog.value && !busy.value) sale.value = now;
+});
 
 function editMethod() {
     method.value = PAYMENTS[sale.value.payment_method] ? sale.value.payment_method : '';

@@ -3,14 +3,15 @@ import { computed, ref } from 'vue';
 import api from '../../api';
 import Icon from '../../components/Icon.vue';
 import ProductCard from '../../components/ProductCard.vue';
+import { onLive } from '../../live';
 import { vReveal } from '../../reveal';
 import { shop } from '../../store';
 
 const rows = ref({ featured: [], sale: [], latest: [] });
 const state = ref('loading');
 
-async function load() {
-    state.value = 'loading';
+async function load(quiet = false) {
+    if (!quiet) state.value = 'loading';
     try {
         const [featured, sale, latest] = await Promise.all([
             api.get('shop/products', { featured: true, per_page: 8 }),
@@ -20,10 +21,11 @@ async function load() {
         rows.value = { featured: featured.data, sale: sale.data, latest: latest.data };
         state.value = 'ready';
     } catch {
-        state.value = 'error';
+        if (!quiet) state.value = 'error';
     }
 }
 load();
+onLive('shop', () => load(state.value === 'ready'));
 
 const sections = computed(() => [
     { title: 'ទំនិញពេញនិយម', items: rows.value.featured, to: { name: 'shop' } },
@@ -50,7 +52,7 @@ const sections = computed(() => [
         <p v-if="state === 'loading'" class="py-20 text-center text-soft">កំពុងផ្ទុក…</p>
         <div v-else-if="state === 'error'" class="py-20 text-center">
             <p>មិនអាចផ្ទុកទំនិញបានទេ។</p>
-            <button type="button" class="btn btn-dark mt-4" @click="load">ព្យាយាមម្ដងទៀត</button>
+            <button type="button" class="btn btn-dark mt-4" @click="load()">ព្យាយាមម្ដងទៀត</button>
         </div>
         <p v-else-if="!sections.length" class="py-20 text-center text-soft">ហាងកំពុងរៀបចំទំនិញ។ សូមត្រឡប់មកវិញឆាប់ៗ។</p>
         <section v-for="s in sections" :key="s.title" class="mt-16">
