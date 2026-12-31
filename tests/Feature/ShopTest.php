@@ -528,6 +528,28 @@ class ShopTest extends TestCase
         $this->deleteJson("/api/admin/categories/{$category->id}")->assertUnprocessable();
     }
 
+    public function test_photos_can_live_in_the_database(): void
+    {
+        config(['filesystems.disks.uploads.driver' => 'database']);
+        Storage::forgetDisk('uploads');
+        $this->signIn();
+        $path = $this->postJson('/api/admin/uploads', ['image' => UploadedFile::fake()->image('a.jpg', 900, 600)])->assertCreated()->json('path');
+        $thumb = '/uploads/thumbs/'.pathinfo($path, PATHINFO_FILENAME).'.jpg';
+
+        foreach ([$path, $thumb] as $url) {
+            $photo = $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+            $this->assertNotFalse(getimagesizefromstring($photo->content()));
+            $this->assertStringContainsString('immutable', $photo->headers->get('Cache-Control'));
+            $this->assertEmpty($photo->headers->getCookies());
+        }
+        $this->get('/uploads/products/missing.jpg')->assertNotFound();
+
+        $product = $this->product(['images' => [$path]]);
+        $this->deleteJson("/api/admin/products/{$product->id}")->assertNoContent();
+        $this->get($path)->assertNotFound();
+        $this->get($thumb)->assertNotFound();
+    }
+
     public function test_category_shows_a_photo_of_its_products(): void
     {
         $this->signIn();

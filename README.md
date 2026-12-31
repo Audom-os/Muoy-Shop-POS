@@ -89,8 +89,23 @@ DB_PASSWORD=
 php artisan shop:copy-to-tidb
 ```
 
-ព័ត៌មានភ្ជាប់នៅក្នុង `.env` (`TIDB_*`)។ បើ TiDB មានការលក់ដែលម៉ាស៊ីននេះគ្មាន វាឈប់ដោយមិនប៉ះទិន្នន័យ។
-ដើម្បីឱ្យកម្មវិធីប្រើ TiDB ផ្ទាល់៖ `DB_CONNECTION=tidb`។ ប្រើ database តែមួយសម្រាប់លក់ កុំលក់លើទាំងពីរព្រមគ្នា។
+ព័ត៌មានភ្ជាប់នៅក្នុង `.env` (`TIDB_*`)។ រូបថតទំនិញក៏ត្រូវបានផ្ញើទៅដែរ (តែរូបដែលនៅខ្វះ)។
+បើ TiDB មានទិន្នន័យថ្មីជាងម៉ាស៊ីននេះ វាឈប់ដោយមិនប៉ះអ្វីទេ។
+ប្រើ database តែមួយសម្រាប់លក់ កុំលក់លើទាំងពីរព្រមគ្នា។
+
+## ដាក់លើ Vercel
+
+`Dockerfile` និង `vercel.json` ប្រាប់ Vercel ឱ្យដំណើរការ Laravel ជា container។ Database និងរូបថតនៅ TiDB។
+រាល់ពេល push ទៅ `main` Vercel ដាក់កំណែថ្មីដោយខ្លួនឯង។
+
+Vercel → Settings → Environment Variables ត្រូវមាន៖ `APP_KEY`, `APP_URL`, `TIDB_HOST`, `TIDB_PORT`, `TIDB_DATABASE`, `TIDB_USERNAME`, `TIDB_PASSWORD`។
+`APP_KEY` បង្កើតដោយ `php artisan key:generate --show`។
+
+បើមាន migration ថ្មី រត់លើ TiDB មុន push៖
+
+```sh
+php artisan migrate --database=tidb --force
+```
 
 ## GitHub
 

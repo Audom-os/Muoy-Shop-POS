@@ -9,9 +9,10 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
-#[Signature('shop:copy-to-tidb {--force : Replace the online data even when it has sales that are not here}')]
-#[Description('Copy the shop data on this computer to TiDB Cloud, replacing what is there')]
+#[Signature('shop:copy-to-tidb {--force : Replace the online data even when it is newer than here}')]
+#[Description('Copy the shop data and photos on this computer to TiDB Cloud, replacing what is there')]
 class CopyToTidb extends Command
 {
     /** Parents before children. Sign-ins, cache and queue stay behind. */
@@ -30,11 +31,14 @@ class CopyToTidb extends Command
         Artisan::call('migrate', ['--database' => 'tidb', '--force' => true], $this->output);
         $online = DB::connection('tidb');
 
-        $onlyOnline = $online->table('sales')->pluck('invoice_no')->diff($here->table('sales')->pluck('invoice_no'));
-        if ($onlyOnline->isNotEmpty() && ! $this->option('force')) {
-            $this->error("TiDB has {$onlyOnline->count()} sale(s) that are not on this computer, from {$onlyOnline->first()}. Nothing was changed.");
+        // Once the shop sells online, that is the real data and this copy would wipe it out.
+        foreach (array_diff(self::TABLES, ['sale_items', 'settings']) as $table) {
+            $newest = $online->table($table)->max('updated_at');
+            if ($newest > $here->table($table)->max('updated_at') && ! $this->option('force')) {
+                $this->error("TiDB has newer {$table} ({$newest}) than this computer. Nothing was changed.");
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
         }
 
         // All or nothing: a dropped connection leaves the online data as it was.
@@ -56,7 +60,34 @@ class CopyToTidb extends Command
 
         $this->table(['Table', 'Rows'], array_map(fn ($t) => [$t, $online->table($t)->count()], self::TABLES));
 
-        return self::SUCCESS;
+        return $this->copyPhotos($online) ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** A photo never changes under the same name, so only the missing ones are sent. Safe to run again after a break. */
+    private function copyPhotos(Connection $online): bool
+    {
+        $disk = Storage::build(['driver' => 'local', 'root' => public_path('uploads')]);
+        $have = $online->table('stored_files')->pluck('size', 'path');
+        $missing = collect([...$disk->files('products'), ...$disk->files('thumbs')])
+            ->reject(fn ($path) => ($have[$path] ?? null) === $disk->size($path))->values();
+
+        $bar = $this->output->createProgressBar($missing->count());
+        foreach ($missing->chunk(12) as $paths) {
+            $online->table('stored_files')->upsert($paths->map(fn ($path) => [
+                'path' => $path, 'mime' => $disk->mimeType($path), 'size' => $disk->size($path),
+                'contents' => $disk->get($path), 'created_at' => now(),
+            ])->values()->all(), 'path');
+            $bar->advance($paths->count());
+        }
+        $bar->finish();
+        $this->newLine();
+
+        $sums = $online->table('stored_files')->selectRaw('path, MD5(contents) AS sum')->whereIn('path', $missing->take(-200))->pluck('sum', 'path');
+        $wrong = $sums->filter(fn ($sum, $path) => $sum !== md5($disk->get($path)))->count();
+        $this->info("Photos: {$missing->count()} sent, {$online->table('stored_files')->count()} online.");
+        $wrong && $this->error("{$wrong} photo(s) arrived damaged.");
+
+        return $wrong === 0;
     }
 
     private function createDatabase(): void

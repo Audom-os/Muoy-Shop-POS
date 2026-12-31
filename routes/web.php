@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SpaController;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +66,10 @@ Route::prefix('api')->group(function () {
 
     Route::any('{any}', fn () => abort(404))->where('any', '.*');
 });
+
+// Without «web»: a photo sent with a session cookie could not be kept by browsers and the CDN.
+Route::get('uploads/{path}', PhotoController::class)->withoutMiddleware('web')
+    ->where('path', '(products|thumbs)/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)');
 
 Route::get('product/{product}', [SpaController::class, 'product'])->whereNumber('product');
 Route::get('{any?}', [SpaController::class, 'index'])->where('any', '.*');

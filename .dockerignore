@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+node_modules
+vendor
+tests
+public/build
+public/hot
+public/storage
+public/uploads
+bootstrap/cache/*.php
+storage/app
+storage/logs
+storage/framework
+ABA PayWay
+*.sqlite
+*.md

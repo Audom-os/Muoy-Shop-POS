@@ -39,8 +39,9 @@ return [
         ],
 
         // Product photos. Kept directly under public/ so no storage:link is needed.
+        // UPLOADS_DRIVER=database keeps them in the stored_files table, for hosts such as Vercel that throw files away.
         'uploads' => [
-            'driver' => 'local',
+            'driver' => env('UPLOADS_DRIVER', 'local'),
             'root' => public_path('uploads'),
             'url' => '/uploads',
             'visibility' => 'public',
