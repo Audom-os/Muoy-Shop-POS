@@ -24,6 +24,7 @@ class ProductController extends Controller
             'sku' => 'nullable|string|max:50',
             'category' => 'nullable|integer',
             'stock' => 'nullable|in:low,out',
+            'promo' => 'nullable|boolean',
             'per_page' => 'nullable|integer|between:1,50',
         ]);
 
@@ -34,6 +35,7 @@ class ProductController extends Controller
                 ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
                 ->when(($data['stock'] ?? null) === 'low', fn ($q) => $q->whereColumn('stock', '<=', 'low_stock'))
                 ->when(($data['stock'] ?? null) === 'out', fn ($q) => $q->where('stock', '<=', 0))
+                ->when($request->boolean('promo'), fn ($q) => $q->where('buy2get1', true))
                 ->latest('id')
                 ->paginate($data['per_page'] ?? 15)
         );
@@ -183,6 +185,7 @@ class ProductController extends Controller
             ...$this->imageRules('images'),
             'is_visible' => 'required|boolean',
             'is_featured' => 'required|boolean',
+            'buy2get1' => 'sometimes|boolean',
         ], ['variant.present' => 'ទំព័រនេះចាស់ហើយ សូម Refresh រួចកែម្ដងទៀត']);
         $data['variant'] ??= null;
         $data['name'] = Product::fullName($data['name'], $data['variant']);
@@ -198,11 +201,11 @@ class ProductController extends Controller
         ];
     }
 
-    /** All colours of one item keep the same title and category. */
+    /** All colours of one item keep the same title, category and promotion. */
     private function shareTitle(Product $product): void
     {
         foreach ($product->colours()->whereKeyNot($product->id)->get() as $colour) {
-            $colour->update(['name' => Product::fullName($product->title(), $colour->variant), 'category_id' => $product->category_id]);
+            $colour->update(['name' => Product::fullName($product->title(), $colour->variant), 'category_id' => $product->category_id, 'buy2get1' => $product->buy2get1]);
         }
     }
 

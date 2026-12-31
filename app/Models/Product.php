@@ -17,10 +17,10 @@ class Product extends Model
     // Stock is left out on purpose: it only changes through moveStock().
     protected $fillable = [
         'category_id', 'name', 'variant', 'sku', 'description', 'cost', 'price', 'sale_price',
-        'low_stock', 'images', 'is_visible', 'is_featured',
+        'low_stock', 'images', 'is_visible', 'is_featured', 'buy2get1',
     ];
 
-    protected $attributes = ['stock' => 0, 'low_stock' => 3];
+    protected $attributes = ['stock' => 0, 'low_stock' => 3, 'buy2get1' => false];
 
     protected function casts(): array
     {
@@ -33,6 +33,7 @@ class Product extends Model
             'images' => 'array',
             'is_visible' => 'boolean',
             'is_featured' => 'boolean',
+            'buy2get1' => 'boolean', // the same for every colour of an item
         ];
     }
 
@@ -150,6 +151,8 @@ class Product extends Model
             'sale_price' => $this->sale_price,
             'images' => $this->images ?? [],
             'in_stock' => $this->stock > 0,
+            'buy2get1' => $this->buy2get1,
+            'family' => $this->group_id ?? $this->id,
             'category' => ['id' => $this->category->id, 'name' => $this->category->name, 'icon' => $this->category->icon],
         ];
     }

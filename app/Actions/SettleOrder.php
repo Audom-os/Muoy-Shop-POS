@@ -27,10 +27,10 @@ class SettleOrder
             }
 
             $sale = ($this->record)([
-                'items' => $items->map->only(['product_id', 'quantity', 'unit_price'])->all(),
+                'items' => $items->map->only(['product_id', 'quantity', 'free_quantity', 'unit_price'])->all(),
                 'discount' => $locked->discount,
                 // Their number can be written differently in the list of customers.
-                'customer_id' => $locked->discount > 0 ? Customer::withDiscount($locked->name, $locked->phone)?->id : null,
+                'customer_id' => $locked->discount_percent > 0 ? Customer::withDiscount($locked->name, $locked->phone)?->id : null,
                 'customer_name' => $locked->name,
                 'customer_phone' => $locked->phone,
                 'customer_address' => $locked->address,

@@ -1,4 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue';
+import { freePieces } from './promo';
 
 /** Lives outside the page and in the tab's own storage, so the cart survives other admin pages and a reload. */
 const CART = 'muoy-pos-cart';
@@ -18,7 +19,9 @@ watch(cart, () => {
 
 const cents = (n) => Math.round((Number(n) || 0) * 100);
 
-export const lineTotal = (item) => (cents(item.price) * item.quantity) / 100;
+/** Buy 2, get 1 free: what is free in the cart now. */
+export const promo = computed(() => freePieces(cart.items));
+export const lineTotal = (item, free = promo.value.free) => (cents(item.price) * (item.quantity - (free.get(item.id) ?? 0))) / 100;
 export const count = computed(() => cart.items.reduce((n, i) => n + i.quantity, 0));
 export const subtotal = computed(() => cart.items.reduce((sum, i) => sum + cents(lineTotal(i)), 0) / 100);
 export const total = computed(() => (cents(subtotal.value) - cents(cart.discount)) / 100);
@@ -41,7 +44,10 @@ function keep(list) {
     try { localStorage.setItem(STORE, JSON.stringify(list)); } catch { /* they last until the page is closed */ }
 }
 
-export const draftTotal = (draft) => (draft.items.reduce((sum, i) => sum + cents(lineTotal(i)), 0) - cents(draft.discount)) / 100;
+export function draftTotal(draft) {
+    const { free } = freePieces(draft.items);
+    return (draft.items.reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) - cents(draft.discount)) / 100;
+}
 
 export function holdCart() {
     if (!cart.items.length) return;
@@ -67,7 +73,7 @@ export function addToCart(product) {
         item.stock = product.stock;
         item.quantity++;
     } else {
-        cart.items.push({ id: product.id, name: product.name, price: product.sale_price ?? product.price, stock: product.stock, quantity: 1 });
+        cart.items.push({ id: product.id, name: product.name, price: product.sale_price ?? product.price, stock: product.stock, quantity: 1, promo: product.buy2get1, family: product.group_id ?? product.id });
     }
 }
 

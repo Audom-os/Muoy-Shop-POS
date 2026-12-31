@@ -104,7 +104,7 @@ async function act(action, data, done) {
                     <ProductImage :src="i.product?.images?.[0]" class="w-14 shrink-0 rounded-lg" />
                     <span class="min-w-0 flex-1">
                         <span class="block">{{ i.product_name }}</span>
-                        <span class="num block text-[15px] text-soft">{{ usd(i.unit_price) }} × {{ i.quantity }}</span>
+                        <span class="num block text-[15px] text-soft">{{ usd(i.unit_price) }} × {{ i.quantity }}<template v-if="i.free_quantity"> (ថែម {{ i.free_quantity }})</template></span>
                         <span v-if="short(i)" class="num block text-sm font-medium text-bad">{{ i.product ? `ស្តុកមាន ${i.product.stock}` : 'ទំនិញត្រូវបានលុប' }}</span>
                     </span>
                     <b class="num">{{ usd(i.line_total) }}</b>

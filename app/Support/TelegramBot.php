@@ -233,7 +233,7 @@ class TelegramBot
     {
         $lines = [];
         foreach ($order->items->take(self::MAX_LINES) as $item) {
-            $lines[] = sprintf('• %s × %d = $%.2f', mb_strimwidth($item->product_name, 0, 90, '…'), $item->quantity, $item->line_total);
+            $lines[] = sprintf('• %s × %d%s = $%.2f', mb_strimwidth($item->product_name, 0, 90, '…'), $item->quantity, $item->free_quantity ? " (ថែម {$item->free_quantity})" : '', $item->line_total);
             if ($warn && ($item->product?->stock ?? 0) < $item->quantity) {
                 $lines[] = '   ⚠️ '.($item->product ? "ស្តុកមាន {$item->product->stock}" : 'ទំនិញត្រូវបានលុប');
             }

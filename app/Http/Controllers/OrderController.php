@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
+use App\Support\BuyTwoGetOne;
 use App\Support\GrabFee;
 use App\Support\Numbering;
 use App\Support\TelegramBot;
@@ -65,7 +66,7 @@ class OrderController extends Controller
             return response()->json($sent->toPublicArray());
         }
 
-        $lines = $this->lines($data['items']);
+        [$lines, $promoted] = $this->lines($data['items']);
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         if (abs($subtotal - (float) $data['subtotal']) > 0.004) {
             throw ValidationException::withMessages(['items' => 'តម្លៃទំនិញទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
@@ -73,7 +74,8 @@ class OrderController extends Controller
 
         $delivery = $this->delivery($data, $settings);
         $percent = Customer::withDiscount($data['name'], $data['phone'])->discount ?? 0;
-        $discount = round($subtotal * $percent / 100, 2);
+        // Items on a promotion are not discounted a second time.
+        $discount = round(array_sum(array_column(array_filter($lines, fn ($line) => ! $promoted[$line['product_id']]), 'line_total')) * $percent / 100, 2);
         if ($discount < (float) ($data['discount'] ?? 0) - 0.02) {
             throw ValidationException::withMessages(['discount' => 'ការបញ្ចុះតម្លៃទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
         }
@@ -161,12 +163,22 @@ class OrderController extends Controller
         }
     }
 
-    /** Priced from the shop list. Refuses what cannot be bought, without telling how many are left. */
+    /**
+     * Priced from the shop list. Refuses what cannot be bought, without telling how many are left.
+     *
+     * @return array{array<int, array>, array<int, bool>} the lines, and by product id whether it is on the promotion
+     */
     private function lines(array $items): array
     {
         $products = Product::query()->where('is_visible', true)->findMany(array_column($items, 'product_id'))->keyBy('id');
 
-        return array_map(function (array $item) use ($products) {
+        $promoted = $products->map->buy2get1->all();
+        $counted = array_filter(array_column($items, 'quantity', 'product_id'), fn ($id) => $promoted[$id] ?? false, ARRAY_FILTER_USE_KEY);
+        $free = BuyTwoGetOne::free(collect($counted)->map(fn ($quantity, $id) => [
+            'family' => $products[$id]->group_id ?? $id, 'price' => $products[$id]->sellingPrice(), 'quantity' => (int) $quantity,
+        ])->all());
+
+        $lines = array_map(function (array $item) use ($products, $free) {
             $product = $products->get($item['product_id']);
             $problem = match (true) {
                 $product === null => 'ទំនិញមួយក្នុងកន្ត្រកលែងលក់ហើយ',
@@ -183,8 +195,11 @@ class OrderController extends Controller
                 'product_name' => $product->name,
                 'unit_price' => $product->sellingPrice(),
                 'quantity' => (int) $item['quantity'],
-                'line_total' => round($product->sellingPrice() * $item['quantity'], 2),
+                'free_quantity' => $free[$product->id] ?? 0,
+                'line_total' => round($product->sellingPrice() * ($item['quantity'] - ($free[$product->id] ?? 0)), 2),
             ];
         }, $items);
+
+        return [$lines, $promoted];
     }
 }

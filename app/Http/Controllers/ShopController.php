@@ -37,7 +37,7 @@ class ShopController extends Controller
             ->search($data['search'] ?? null)
             ->when($data['category'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->when($request->boolean('featured'), fn ($q) => $q->where('is_featured', true))
-            ->when($request->boolean('sale'), fn ($q) => $q->whereNotNull('sale_price'));
+            ->when($request->boolean('sale'), fn ($q) => $q->where(fn ($q) => $q->whereNotNull('sale_price')->orWhere('buy2get1', true)));
 
         $query = Product::onePerGroup($matching)->with('category');
         match ($data['sort'] ?? 'new') {

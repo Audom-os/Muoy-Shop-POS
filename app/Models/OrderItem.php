@@ -13,7 +13,7 @@ class OrderItem extends Model
 
     protected function casts(): array
     {
-        return ['unit_price' => 'float', 'line_total' => 'float', 'quantity' => 'integer'];
+        return ['unit_price' => 'float', 'line_total' => 'float', 'quantity' => 'integer', 'free_quantity' => 'integer'];
     }
 
     public function product(): BelongsTo

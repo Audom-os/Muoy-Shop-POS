@@ -8,13 +8,14 @@ import LocalNotice from '../../components/LocalNotice.vue';
 import LoadMore from '../../components/LoadMore.vue';
 import Modal from '../../components/Modal.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
+import PromoNote from '../../components/PromoNote.vue';
 import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
 import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, changeQuantity, clearCart, count, drafts, holdCart, inCart, lineTotal, openDraft, subtotal, total } from '../../posCart';
+import { addToCart, cart, changeQuantity, clearCart, count, drafts, holdCart, inCart, lineTotal, openDraft, promo, subtotal, total } from '../../posCart';
 import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
@@ -167,6 +168,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                 <ul v-else class="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
                     <li v-for="i in cart.items" :key="i.id" class="px-4 py-3">
                         <p class="flex justify-between gap-3 text-[15px]"><span>{{ i.name }}</span><b class="num shrink-0">{{ usd(lineTotal(i)) }}</b></p>
+                        <PromoNote :item="i" :promo="promo" />
                         <div class="mt-2 flex items-center gap-1">
                             <button type="button" class="icon-btn border border-line" :aria-label="i.quantity > 1 ? `បន្ថយ ${i.name}` : `ដក ${i.name} ចេញ`" @click="changeQuantity(i, -1)"><Icon :name="i.quantity > 1 ? 'minus' : 'trash'" class="size-4" /></button>
                             <span class="num w-10 text-center text-lg font-medium">{{ i.quantity }}</span>

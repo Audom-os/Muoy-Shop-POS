@@ -73,7 +73,7 @@ const isNew = computed(() => progress.value === 'new');
             <section class="panel mt-6 p-5 sm:p-6">
                 <h2 class="mb-3 text-lg">ការបញ្ជាទិញរបស់អ្នក</h2>
                 <ul class="space-y-2">
-                    <li v-for="(i, n) in order.items" :key="n" class="num flex justify-between gap-4"><span>{{ i.product_name }} <span class="text-soft">× {{ i.quantity }}</span></span><span>{{ usd(i.line_total) }}</span></li>
+                    <li v-for="(i, n) in order.items" :key="n" class="num flex justify-between gap-4"><span>{{ i.product_name }} <span class="text-soft">× {{ i.quantity }}<template v-if="i.free_quantity"> (ថែម {{ i.free_quantity }})</template></span></span><span>{{ usd(i.line_total) }}</span></li>
                 </ul>
                 <dl class="num mt-4 space-y-1 border-t border-line pt-4">
                     <div v-if="order.discount" class="flex justify-between gap-4 text-good"><dt>បញ្ចុះតម្លៃ {{ order.discount_percent }}%</dt><dd>−{{ usd(order.discount) }}</dd></div>

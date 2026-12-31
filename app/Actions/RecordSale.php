@@ -24,6 +24,7 @@ class RecordSale
             $lines = array_map(function (array $item) use ($products) {
                 $product = $products[$item['product_id']];
                 $price = round((float) $item['unit_price'], 2);
+                $free = min((int) ($item['free_quantity'] ?? 0), (int) $item['quantity']);
 
                 return [
                     'product_id' => $product->id,
@@ -31,7 +32,8 @@ class RecordSale
                     'unit_price' => $price,
                     'unit_cost' => $product->cost,
                     'quantity' => (int) $item['quantity'],
-                    'line_total' => round($price * $item['quantity'], 2),
+                    'free_quantity' => $free, // of the quantity
+                    'line_total' => round($price * ($item['quantity'] - $free), 2),
                 ];
             }, $data['items']);
 

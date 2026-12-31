@@ -7,11 +7,12 @@ import ProductImage from '../../components/ProductImage.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import StockDialog from '../../components/StockDialog.vue';
 import { usd } from '../../format';
+import { PROMO } from '../../promo';
 import { may, shop } from '../../store';
 import { usePage } from '../../usePage';
 
 const route = useRoute();
-const fromLink = () => ({ category: Number(route.query.category) || '', stock: route.query.stock ?? '' });
+const fromLink = () => ({ category: Number(route.query.category) || '', stock: route.query.stock ?? '', promo: false });
 const filters = reactive({ search: '', ...fromLink(), per_page: 24 });
 // The menu link opens this same page without filters.
 watch(() => route.query, () => { if (route.name === 'products') Object.assign(filters, { search: '' }, fromLink()); });
@@ -26,7 +27,7 @@ function stockSaved() {
 
 <template>
     <div class="space-y-4">
-        <div class="panel grid grid-cols-2 gap-3 p-4 lg:grid-cols-[1fr_auto_auto_auto]">
+        <div class="panel grid grid-cols-2 gap-3 p-4 lg:grid-cols-[1fr_auto_auto_auto_auto]">
             <div class="max-lg:col-span-2"><SearchBox v-model="filters.search" placeholder="ឈ្មោះ ឬកូដទំនិញ" aria-label="ស្វែងរកទំនិញ" /></div>
             <select v-model="filters.category" class="field" aria-label="ប្រភេទ">
                 <option value="">ប្រភេទទាំងអស់</option>
@@ -35,6 +36,7 @@ function stockSaved() {
             <select v-model="filters.stock" class="field" aria-label="ស្តុក">
                 <option value="">ស្តុកទាំងអស់</option><option value="low">ជិតអស់</option><option value="out">អស់ស្តុក</option>
             </select>
+            <button type="button" class="btn max-lg:col-span-2" :class="filters.promo ? 'btn-dark' : 'btn-line'" :aria-pressed="filters.promo" @click="filters.promo = !filters.promo">{{ PROMO }}</button>
             <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink max-lg:col-span-2"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
         </div>
 
@@ -46,6 +48,7 @@ function stockSaved() {
                     <span class="relative block">
                         <ProductImage :src="p.images?.[0]" :icon="p.category.icon" class="aspect-4/3! w-full" />
                         <span v-if="!p.is_visible" class="absolute top-2 left-2 rounded bg-ink px-2 py-0.5 text-sm text-white">លាក់ពី Website</span>
+                        <span v-if="p.buy2get1" class="absolute bottom-2 left-2 rounded bg-bad px-2 py-0.5 text-sm text-white">{{ PROMO }}</span>
                     </span>
                     <span class="flex flex-1 flex-col px-3 pt-3">
                         <span class="line-clamp-2 text-[15px] leading-relaxed font-medium group-hover:underline group-hover:underline-offset-4">{{ p.name }}</span>

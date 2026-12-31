@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue';
 import api from '../api';
 import { changeFor, khr, PAYMENTS, riel, usd } from '../format';
-import { cart, total } from '../posCart';
+import { cart, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
@@ -42,7 +42,7 @@ async function pay() {
     const cash = form.mode === 'cash' ? { received_usd: typed.value ? form.usd || 0 : total.value, received_khr: form.khr || 0 } : {};
     try {
         const sale = await api.post('admin/sales', {
-            items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })),
+            items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity, free_quantity: promo.value.free.get(i.id) ?? 0, unit_price: i.price })),
             discount: cart.discount || 0,
             ...(cart.customer ? { customer_id: cart.customer.id } : { customer_name: form.name, customer_phone: form.phone }),
             channel: 'shop',

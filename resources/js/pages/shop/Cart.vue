@@ -6,11 +6,13 @@ import FormField from '../../components/FormField.vue';
 import GrabFee from '../../components/GrabFee.vue';
 import Icon from '../../components/Icon.vue';
 import MapField from '../../components/MapField.vue';
+import PromoNote from '../../components/PromoNote.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, COURIERS, khr, usd } from '../../format';
 import { grabQuote, shopPlace } from '../../grab';
 import { onLive } from '../../live';
-import { cart, lineTotal, MAX_QUANTITY, refresh, remove, subtotal } from '../../shopCart';
+import { PROMO } from '../../promo';
+import { cart, discountable, lineTotal, MAX_QUANTITY, promo, refresh, remove, subtotal } from '../../shopCart';
 import { loadShop, shop, toastError } from '../../store';
 import { telegramOrder } from '../../telegram';
 
@@ -49,7 +51,7 @@ const feeText = computed(() => {
 });
 // The shop gives some customers a discount. It is found by their name and phone number together.
 const percent = ref(0);
-const discount = computed(() => Math.round(subtotal.value * percent.value) / 100);
+const discount = computed(() => Math.round(discountable.value * percent.value) / 100);
 let timer;
 let asked = 0;
 function askDiscount() {
@@ -125,6 +127,7 @@ async function order() {
                     <div class="flex min-w-0 flex-1 flex-col">
                         <RouterLink :to="{ name: 'product', params: { id: i.id } }" class="line-clamp-2 leading-relaxed hover:underline">{{ i.name }}</RouterLink>
                         <p class="num text-[15px] text-soft">{{ usd(i.price) }}</p>
+                        <PromoNote :item="i" :promo="promo" />
                         <p v-if="!i.available" class="text-[15px] font-medium text-bad">អស់ស្តុក ឬលែងលក់ — សូមដកចេញ</p>
                         <div class="mt-auto flex flex-wrap items-center gap-x-3 pt-2">
                             <div class="flex items-center rounded-lg border border-line">
@@ -183,7 +186,8 @@ async function order() {
 
                 <dl class="num space-y-1 border-t border-line pt-4">
                     <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(subtotal) }}</dd></div>
-                    <div v-if="percent" class="flex justify-between font-medium text-good"><dt>បញ្ចុះតម្លៃ {{ percent }}%</dt><dd>−{{ usd(discount) }}</dd></div>
+                    <div v-if="discount" class="flex justify-between font-medium text-good"><dt>បញ្ចុះតម្លៃ {{ percent }}%</dt><dd>−{{ usd(discount) }}</dd></div>
+                    <p v-if="percent && discountable < subtotal" class="text-sm text-soft">ទំនិញ «{{ PROMO }}» មិនបញ្ចុះ {{ percent }}% ទៀតទេ</p>
                     <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ feeText }}</dd></div>
                     <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(total) }}</dd></div>
                     <div class="text-right text-soft">{{ khr(total) }}</div>

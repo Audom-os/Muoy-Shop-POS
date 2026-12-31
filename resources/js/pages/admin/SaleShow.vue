@@ -87,7 +87,7 @@ async function print(narrow) {
             <div class="table-wrap -mx-4">
                 <table class="table">
                     <thead><tr><th>ទំនិញ</th><th class="r">ចំនួន</th><th class="r">តម្លៃ</th><th class="r">សរុប</th></tr></thead>
-                    <tbody><tr v-for="i in sale.items" :key="i.id"><td>{{ i.product_name }}</td><td class="r">{{ i.quantity }}</td><td class="r">{{ usd(i.unit_price) }}</td><td class="r">{{ usd(i.line_total) }}</td></tr></tbody>
+                    <tbody><tr v-for="i in sale.items" :key="i.id"><td>{{ i.product_name }}</td><td class="r">{{ i.quantity }}<span v-if="i.free_quantity" class="block text-sm text-soft">ថែម {{ i.free_quantity }}</span></td><td class="r">{{ usd(i.unit_price) }}</td><td class="r">{{ usd(i.line_total) }}</td></tr></tbody>
                 </table>
             </div>
 

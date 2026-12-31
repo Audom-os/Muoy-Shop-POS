@@ -21,7 +21,7 @@ const change = computed(() => changeFor(props.sale.total, props.sale.received_us
         <ul class="my-2 space-y-1 border-y border-dashed border-ink py-2">
             <li v-for="i in sale.items" :key="i.id">
                 {{ i.product_name }}
-                <span class="flex justify-between"><span>{{ i.quantity }} × {{ usd(i.unit_price) }}</span><span>{{ usd(i.line_total) }}</span></span>
+                <span class="flex justify-between"><span>{{ i.quantity }} × {{ usd(i.unit_price) }}<template v-if="i.free_quantity"> (ថែម {{ i.free_quantity }})</template></span><span>{{ usd(i.line_total) }}</span></span>
             </li>
         </ul>
 

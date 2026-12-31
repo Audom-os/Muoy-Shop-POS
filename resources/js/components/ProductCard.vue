@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { usd } from '../format';
+import { PROMO } from '../promo';
 import { vReveal } from '../reveal';
 import ProductImage from './ProductImage.vue';
 
@@ -17,6 +18,7 @@ const name = computed(() => (props.product.options_count > 1 ? props.product.tit
             <span v-else-if="product.sale_price != null" class="absolute top-2.5 left-2.5 rounded bg-bad px-2 py-0.5 text-sm font-medium text-white">
                 -{{ Math.round((1 - product.sale_price / product.price) * 100) }}%
             </span>
+            <span v-if="product.buy2get1" class="absolute bottom-2.5 left-2.5 rounded bg-ink px-2 py-0.5 text-sm font-medium text-white">{{ PROMO }}</span>
         </div>
         <p class="mt-3 line-clamp-2 text-[15px] leading-relaxed group-hover:underline group-hover:underline-offset-4">{{ name }}</p>
         <p v-if="product.options_count > 1" class="num text-sm text-soft">មាន {{ product.options_count }} ពណ៌ / ម៉ូដ</p>
