@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
+use App\Support\Numbering;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -65,13 +66,13 @@ class OrderController extends Controller
         try {
             $order = DB::transaction(function () use ($data, $lines, $subtotal, $fee) {
                 $order = Order::create([
+                    'order_no' => Numbering::next('ORD', 'orders', 'order_no'),
                     ...collect($data)->only(['request_key', 'name', 'area', 'address', 'payment', 'note']),
                     'phone' => preg_replace('/[ \-]/', '', $data['phone']),
                     'subtotal' => $subtotal,
                     'delivery_fee' => $fee,
                     'total' => round($subtotal + (float) $fee, 2),
                 ]);
-                $order->update(['order_no' => sprintf('ORD-%05d', $order->id)]);
                 $order->items()->createMany($lines);
 
                 return $order;

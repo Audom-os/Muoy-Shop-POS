@@ -471,6 +471,16 @@ class ShopTest extends TestCase
         $this->postJson("/api/admin/products/{$product->id}/stock", ['type' => 'adjust', 'quantity' => 5])->assertOk()->assertJsonPath('stock', 5);
     }
 
+    public function test_invoice_numbers_follow_each_other_when_the_database_skips_ids(): void
+    {
+        $product = $this->product();
+        $this->signIn();
+        $this->postJson('/api/admin/sales', $this->salePayload($product, [], 1))->assertJsonPath('invoice_no', 'INV-00001');
+        // What TiDB does now and then, and the invoice it left behind.
+        Sale::forceCreate(['id' => 8028, 'invoice_no' => 'INV-00002'] + Sale::first()->only(['channel', 'payment_method', 'status', 'subtotal', 'total', 'cost_total', 'sold_at']));
+        $this->postJson('/api/admin/sales', $this->salePayload($product, [], 1))->assertJsonPath('id', 8029)->assertJsonPath('invoice_no', 'INV-00003');
+    }
+
     public function test_discount_cannot_exceed_subtotal(): void
     {
         $this->signIn();

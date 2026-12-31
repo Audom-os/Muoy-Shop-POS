@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Setting;
+use App\Support\Numbering;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +45,7 @@ class RecordSale
             $cash = $this->cashReceived($data, $total);
 
             $sale = Sale::create($cash + [
+                'invoice_no' => Numbering::next('INV', 'sales', 'invoice_no'),
                 'customer_id' => $this->customer($data)?->id,
                 'user_id' => $userId,
                 'channel' => $data['channel'],
@@ -56,7 +58,6 @@ class RecordSale
                 'note' => $data['note'] ?? null,
                 'sold_at' => empty($data['sold_on']) ? now() : Carbon::parse($data['sold_on'])->setTimeFrom(now()),
             ]);
-            $sale->update(['invoice_no' => sprintf('INV-%05d', $sale->id)]);
             $sale->items()->createMany($lines);
 
             foreach ($lines as $line) {

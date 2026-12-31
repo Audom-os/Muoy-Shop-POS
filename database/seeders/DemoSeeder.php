@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Support\Numbering;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -98,7 +99,7 @@ class DemoSeeder extends Seeder
             'cost_total' => array_sum(array_map(fn ($l) => $l['unit_cost'] * $l['quantity'], $lines)),
             'sold_at' => $soldAt,
         ]);
-        $sale->update(['invoice_no' => sprintf('INV-%05d', $sale->id)]);
+        $sale->update(['invoice_no' => Numbering::next('INV', 'sales', 'invoice_no')]);
         $sale->items()->createMany(array_values($lines));
         foreach ($lines as $key => $line) {
             $products[$key]->moveStock(-$line['quantity'], 'sale', $sale->invoice_no);
