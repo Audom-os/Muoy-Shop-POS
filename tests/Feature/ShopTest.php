@@ -600,6 +600,26 @@ class ShopTest extends TestCase
         $this->deleteJson("/api/admin/categories/{$category->id}")->assertUnprocessable();
     }
 
+    public function test_the_promotion_is_switched_from_the_list_for_every_colour(): void
+    {
+        $this->signIn();
+        $white = $this->product(['name' => 'មួក – ស', 'variant' => 'ស']);
+        $black = $this->product(['name' => 'មួក – ខ្មៅ', 'variant' => 'ខ្មៅ']);
+        $black->joinGroupOf($white);
+        $black->save();
+        $other = $this->product();
+        $on = fn () => array_map(fn ($p) => $p->fresh()->buy2get1, [$white, $black, $other]);
+
+        $this->putJson("/api/admin/products/{$black->id}/promo", ['buy2get1' => true])->assertOk()->assertJsonPath('buy2get1', true);
+        $this->assertSame([true, true, false], $on());
+        $this->assertSame('មួក – ស', $white->fresh()->name);
+        $this->putJson("/api/admin/products/{$white->id}/promo", ['buy2get1' => false])->assertOk();
+        $this->assertSame([false, false, false], $on());
+
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['stock']]));
+        $this->putJson("/api/admin/products/{$white->id}/promo", ['buy2get1' => true])->assertForbidden();
+    }
+
     public function test_a_product_can_be_made_in_several_colours_at_once(): void
     {
         $this->signIn();

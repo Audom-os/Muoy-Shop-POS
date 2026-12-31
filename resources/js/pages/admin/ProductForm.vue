@@ -156,8 +156,12 @@ function stockSaved(product) {
                     <FormField v-slot="{ id: f }" label="តម្លៃលក់" :error="errors.price"><input :id="f" v-model="form.price" type="number" min="0" step="0.01" class="field num" required></FormField>
                 </div>
                 <FormField v-slot="{ id: f }" label="តម្លៃបញ្ចុះ" :error="errors.sale_price" hint="ទុកទទេ ប្រសិនបើមិនបញ្ចុះតម្លៃ"><input :id="f" v-model="form.sale_price" type="number" min="0" step="0.01" class="field num"></FormField>
-                <label class="flex gap-3"><input v-model="form.buy2get1" type="checkbox" class="mt-1 size-5 shrink-0 accent-ink"><span>Promotion៖ <b>{{ PROMO }}</b><span class="block text-sm text-soft">ភ្ញៀវយក 3 បង់តែ 2 ពណ៌ណាក៏បាន។ បញ្ចុះតម្លៃ % របស់អតិថិជន មិនដកលើទំនិញនេះទេ។</span></span></label>
                 <p v-if="profit !== null" class="num rounded-lg px-3 py-2 text-[15px]" :class="profit < 0 ? 'bg-bad-bg text-bad' : 'bg-mist'">{{ profit < 0 ? 'ខាត' : 'ចំណេញ' }} {{ usd(Math.abs(profit)) }} ក្នុងមួយ</p>
+            </section>
+
+            <section class="panel space-y-3 p-5">
+                <h2 class="text-lg">Promotion</h2>
+                <label class="flex gap-3"><input v-model="form.buy2get1" type="checkbox" class="mt-1 size-5 shrink-0 accent-ink"><span><b>{{ PROMO }}</b><span class="block text-sm text-soft">ភ្ញៀវយក 3 បង់តែ 2 ពណ៌ណាក៏បាន។ បញ្ចុះតម្លៃ % របស់អតិថិជន មិនដកលើទំនិញនេះទេ។</span></span></label>
             </section>
 
             <section class="panel space-y-4 p-5">

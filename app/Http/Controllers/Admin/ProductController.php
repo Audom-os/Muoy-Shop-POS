@@ -129,6 +129,18 @@ class ProductController extends Controller
         return response()->json($product);
     }
 
+    /** Buy 2, get 1 free on or off, straight from the list. It counts for all colours of the item. */
+    public function promo(Request $request, Product $product): JsonResponse
+    {
+        $data = $request->validate(['buy2get1' => 'required|boolean']);
+        DB::transaction(function () use ($product, $data) {
+            $product->update($data);
+            $this->shareTitle($product);
+        });
+
+        return response()->json($product);
+    }
+
     public function destroy(Product $product): Response
     {
         $images = $product->images ?? [];

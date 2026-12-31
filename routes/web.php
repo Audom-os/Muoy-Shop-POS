@@ -69,6 +69,7 @@ Route::prefix('api')->group(function () {
             Route::middleware('allow:products')->group(function () {
                 Route::post('uploads', [ProductController::class, 'upload']);
                 Route::apiResource('products', ProductController::class)->except('index');
+                Route::put('products/{product}/promo', [ProductController::class, 'promo']);
                 Route::apiResource('categories', CategoryController::class)->except('show');
             });
             Route::middleware('allow:stock')->group(function () {
