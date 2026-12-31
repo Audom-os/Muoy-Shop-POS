@@ -84,6 +84,12 @@ class OrderController extends Controller
         return response()->json($order->toPublicArray(), 201);
     }
 
+    /** Lets the customer's page follow what the shop does with the order. */
+    public function show(string $key): JsonResponse
+    {
+        return response()->json(Order::query()->with(['items', 'sale'])->where('request_key', $key)->firstOrFail()->toPublicArray());
+    }
+
     /** Priced from the shop list. Refuses what cannot be bought, without telling how many are left. */
     private function lines(array $items): array
     {

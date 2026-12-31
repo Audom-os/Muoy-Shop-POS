@@ -614,6 +614,11 @@ class ShopTest extends TestCase
         // The same tap sent twice is one order.
         $this->postJson('/api/shop/orders', $payload)->assertOk()->assertJsonPath('order_no', $answer['order_no']);
         $this->assertSame(1, Order::count());
+        // The customer's page follows the order with its own key.
+        $follow = "/api/shop/orders/{$payload['request_key']}";
+        $this->getJson($follow)->assertOk()->assertJsonPath('progress', 'new');
+        $this->getJson('/api/shop/orders/'.Str::uuid())->assertNotFound();
+        $this->getJson('/api/shop/orders/1')->assertNotFound();
         // Nothing is sold yet.
         $this->assertSame(0, Sale::count());
         $this->assertSame(10, $product->refresh()->stock);
@@ -624,6 +629,7 @@ class ShopTest extends TestCase
         $this->getJson("/api/admin/orders/{$order->id}")->assertOk()->assertJsonPath('items.0.product.stock', 10)->assertJsonMissingPath('request_key');
         $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertOk()->assertJsonPath('status', 'done');
 
+        $this->getJson($follow)->assertJsonPath('progress', 'paid')->assertJsonMissingPath('sale');
         $sale = Sale::first();
         $this->assertSame(['website', 'aba', 'paid', 16.0], [$sale->channel, $sale->payment_method, $sale->status, $sale->total]);
         $this->assertSame(8, $product->refresh()->stock);
@@ -644,7 +650,8 @@ class ShopTest extends TestCase
         [$first, $second] = Order::orderBy('id')->get()->all();
 
         $this->signIn();
-        $this->postJson("/api/admin/orders/{$first->id}/accept", ['payment_method' => 'cod'])->assertOk()->assertJsonPath('sale.status', 'unpaid');
+        $this->postJson("/api/admin/orders/{$first->id}/accept", ['payment_method' => 'cod', 'delivery_fee' => 2.5])->assertOk()->assertJsonPath('sale.status', 'unpaid')->assertJsonPath('total', 22.5);
+        $this->assertSame(['confirmed', 20.0], [$first->fresh()->progress(), Sale::first()->total]);
         $this->postJson("/api/admin/orders/{$second->id}/cancel")->assertOk()->assertJsonPath('status', 'cancelled');
         $this->assertSame(1, Sale::count());
         $this->assertSame(8, $product->refresh()->stock);

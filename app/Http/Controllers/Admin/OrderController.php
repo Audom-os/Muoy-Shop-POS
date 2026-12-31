@@ -44,12 +44,20 @@ class OrderController extends Controller
     /** Turns the order into a sale: paid now, or cash on delivery still to be received. */
     public function accept(Request $request, Order $order, RecordSale $record): JsonResponse
     {
-        $data = $request->validate(['payment_method' => ['required', Rule::in([...Sale::PAYMENTS, 'cod'])]]);
+        $data = $request->validate([
+            'payment_method' => ['required', Rule::in([...Sale::PAYMENTS, 'cod'])],
+            'delivery_fee' => 'nullable|numeric|between:0,1000', // when the website could not tell it yet
+        ]);
 
         DB::transaction(function () use ($request, $order, $data, $record) {
             $locked = $this->lockNew($order);
             $items = $locked->items;
             abort_if($items->contains('product_id', null), 422, 'ទំនិញមួយក្នុងការបញ្ជាទិញនេះត្រូវបានលុបចេញពីបញ្ជី។ សូមលក់តាម POS រួចបោះបង់ការបញ្ជាទិញនេះ។');
+
+            if ($locked->delivery_fee === null && isset($data['delivery_fee'])) {
+                $fee = round((float) $data['delivery_fee'], 2);
+                $locked->fill(['delivery_fee' => $fee, 'total' => round($locked->subtotal + $fee, 2)]);
+            }
 
             $sale = $record([
                 'items' => $items->map->only(['product_id', 'quantity', 'unit_price'])->all(),

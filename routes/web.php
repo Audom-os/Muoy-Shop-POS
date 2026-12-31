@@ -26,6 +26,7 @@ Route::prefix('api')->group(function () {
     Route::get('shop/products/{product}', [ShopController::class, 'product'])->whereNumber('product');
     Route::get('shop/cart', [OrderController::class, 'cart']);
     Route::post('shop/orders', [OrderController::class, 'store'])->middleware('throttle:5,1,orders');
+    Route::get('shop/orders/{key}', [OrderController::class, 'show'])->whereUuid('key')->middleware('throttle:60,1,order-status');
 
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('me', [AuthController::class, 'me']);

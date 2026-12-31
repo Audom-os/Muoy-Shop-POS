@@ -41,10 +41,20 @@ class Order extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** What the customer who placed it gets back. */
+    /** new, confirmed (still to pay), paid or cancelled: the order and its sale seen as one. */
+    public function progress(): string
+    {
+        return match (true) {
+            $this->status === 'cancelled' || $this->sale?->status === 'cancelled' => 'cancelled',
+            $this->status === 'new' => 'new',
+            default => $this->sale?->status === 'paid' ? 'paid' : 'confirmed',
+        };
+    }
+
+    /** For the customer who placed it. Only their browser knows the request key, which opens it again. */
     public function toPublicArray(): array
     {
-        return $this->only(['order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note'])
-            + ['items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'line_total'])];
+        return $this->only(['request_key', 'order_no', 'name', 'phone', 'area', 'address', 'payment', 'subtotal', 'delivery_fee', 'total', 'note'])
+            + ['progress' => $this->progress(), 'items' => $this->items->map->only(['product_name', 'unit_price', 'quantity', 'line_total'])];
     }
 }
