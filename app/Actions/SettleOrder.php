@@ -39,7 +39,7 @@ class SettleOrder
                 'customer_id' => $locked->discount_percent > 0 ? Customer::withDiscount($locked->name, $locked->phone)?->id : null,
                 'customer_name' => $locked->name,
                 'customer_phone' => $locked->phone,
-                'customer_address' => $locked->address,
+                'customer_address' => in_array($locked->address, [Order::ON_THE_MAP, Order::AT_THE_SHOP], true) ? null : $locked->address,
                 'channel' => 'website',
                 'payment_method' => $paymentMethod,
                 'status' => $paymentMethod === 'cod' ? 'unpaid' : 'paid',

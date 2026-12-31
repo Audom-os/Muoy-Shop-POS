@@ -938,6 +938,14 @@ class ShopTest extends TestCase
         // A pin without Grab keeps the shop's own fee. Another province needs an address, and never Grab.
         $send(['delivery' => null] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('delivery_fee', null)->assertJsonPath('latitude', 13.387);
         $send(['area' => 'province'] + $pin)->assertJsonValidationErrors('address');
+        // Without Grab and without an address the customer comes to the shop: nothing to deliver, and no address to remember.
+        Setting::updateOrCreate(['key' => 'delivery_siem_reap'], ['value' => '1.5']);
+        $this->travel(2)->minutes();
+        $send([])->assertCreated()->assertJsonPath('delivery_fee', 1.5);
+        $fetched = $send(['address' => ''])->assertCreated()->assertJsonPath('delivery_fee', 0)->assertJsonPath('address', Order::AT_THE_SHOP)->json('order_no');
+        $this->signIn();
+        $this->postJson("/api/admin/orders/{$fetched}/accept", ['payment_method' => 'cash'])->assertOk();
+        $this->assertNull(Customer::firstWhere('phone', '012345678')->address);
         $send(['area' => 'province', 'address' => 'ភ្នំពេញ'] + $pin)->assertCreated()->assertJsonPath('delivery', null)->assertJsonPath('latitude', null);
     }
 

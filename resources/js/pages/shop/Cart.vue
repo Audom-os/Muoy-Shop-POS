@@ -30,11 +30,13 @@ onLive('shop', () => refresh().catch(() => {}));
 // A page left open since before the shop was on the map would not know the fee.
 if (shop.ready && !shopPlace()) loadShop().catch(() => {});
 
-// In town the customer marks the place on a map, and can have Grab bring it for a fee by distance.
+// In town Grab can bring it, for a fee by distance: then the customer marks the place on a map.
+// Otherwise they write an address, or leave it empty and fetch the order at the shop.
 const place = ref(null);
 const grab = ref(false);
 const courier = ref('jt'); // to another province
 const inTown = computed(() => form.area === 'siem_reap');
+const atShop = computed(() => inTown.value && !grab.value && !form.address.trim());
 const quote = computed(() => (inTown.value && grab.value ? grabQuote(place.value) : null));
 function price(key) {
     const value = shop.settings[`delivery_${key}`];
@@ -42,9 +44,10 @@ function price(key) {
 }
 const fee = computed(() => {
     if (inTown.value && grab.value) return quote.value && !quote.value.tooFar ? quote.value.usd : null;
-    return price(inTown.value ? form.area : courier.value);
+    return atShop.value ? 0 : price(inTown.value ? form.area : courier.value);
 });
 const feeText = computed(() => {
+    if (atShop.value) return 'មកយកនៅហាង';
     if (fee.value !== null) return fee.value ? usd(fee.value) : 'ឥតគិតថ្លៃ';
     return inTown.value && grab.value && shopPlace() && !place.value ? 'ជ្រើសទីតាំងលើផែនទី' : 'ហាងនឹងប្រាប់';
 });
@@ -75,8 +78,8 @@ function change(item, by) {
 }
 
 async function order() {
-    if (inTown.value && !place.value && (grab.value || !form.address.trim())) {
-        errors.value = { latitude: grab.value ? 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី' : 'សូមជ្រើសទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន' };
+    if (inTown.value && grab.value && !place.value) {
+        errors.value = { latitude: 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី' };
         document.getElementById('place')?.scrollIntoView({ block: 'center' });
         return;
     }
@@ -86,8 +89,7 @@ async function order() {
     try {
         const done = await api.post('shop/orders', {
             ...form, request_key: key, subtotal: subtotal.value, discount: discount.value,
-            ...(inTown.value && place.value ? { latitude: place.value.lat, longitude: place.value.lng } : {}),
-            ...(inTown.value && grab.value ? { delivery: 'grab', delivery_fee: fee.value } : {}),
+            ...(inTown.value && grab.value ? { delivery: 'grab', delivery_fee: fee.value, latitude: place.value.lat, longitude: place.value.lng } : {}),
             ...(inTown.value ? {} : { delivery: courier.value, delivery_fee: fee.value }),
             items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity })),
         });
@@ -160,16 +162,16 @@ async function order() {
                         <span class="min-w-0 flex-1"><b class="block font-medium">Delivery by Grab</b><span class="block text-sm" :class="grab ? 'text-white/75' : 'text-soft'">គិតថ្លៃតាមចម្ងាយពីហាង</span></span>
                         <b v-if="quote && !quote.tooFar" class="num">{{ usd(quote.usd) }}</b>
                     </label>
-                    <div id="place">
+                    <div v-if="grab" id="place">
                         <p class="label">ទីតាំងទទួលទំនិញ</p>
                         <MapField v-model="place" :from="shopPlace()" title="ទីតាំងទទួលទំនិញ">
-                            <template #default="{ place: at }"><GrabFee v-if="grab && grabQuote(at)" :quote="grabQuote(at)" /></template>
+                            <template #default="{ place: at }"><GrabFee v-if="grabQuote(at)" :quote="grabQuote(at)" /></template>
                         </MapField>
                         <GrabFee v-if="quote" :quote="quote" class="mt-2" />
-                        <p v-else-if="grab && place" class="mt-2 text-[15px] text-soft">ហាងនឹងប្រាប់ថ្លៃដឹក បន្ទាប់ពីទទួលការបញ្ជាទិញ។</p>
+                        <p v-else-if="place" class="mt-2 text-[15px] text-soft">ហាងនឹងប្រាប់ថ្លៃដឹក បន្ទាប់ពីទទួលការបញ្ជាទិញ។</p>
                         <p v-if="errors.latitude && !place" class="mt-1 text-sm text-bad" role="alert">{{ errors.latitude }}</p>
                     </div>
-                    <FormField v-slot="{ id }" label="ផ្ទះលេខ ឬចំណុចសម្គាល់ (មិនចាំបាច់)" :error="errors.address"><input :id="id" v-model="form.address" class="field" maxlength="255" placeholder="ឧ. ផ្ទះលេខ 25 ជិតផ្សារ"></FormField>
+                    <FormField v-slot="{ id }" :label="grab ? 'ផ្ទះលេខ ឬចំណុចសម្គាល់ (មិនចាំបាច់)' : 'អាសយដ្ឋាន (មិនចាំបាច់)'" :hint="grab ? '' : 'ទុកទទេ បើអ្នកមកយកនៅហាង'" :error="errors.address"><input :id="id" v-model="form.address" class="field" maxlength="255" placeholder="ឧ. ផ្ទះលេខ 25 ជិតផ្សារ"></FormField>
                 </template>
                 <fieldset v-if="!inTown">
                     <legend class="label">ដឹកតាម</legend>

@@ -45,8 +45,8 @@ class OrderController extends Controller
             'name' => 'required|string|max:100',
             'phone' => ['required', 'string', 'regex:/^\+?\d[\d \-]{7,18}$/'],
             'area' => ['required', Rule::in(Order::AREAS)],
-            // In town a pin on the map says enough. A courier to another province needs the address in words.
-            'address' => ['nullable', Rule::requiredIf($request->input('area') !== 'siem_reap' || ! $request->filled('latitude')), 'string', 'max:255'],
+            // In town a pin on the map says enough, and without either the customer comes to the shop. A courier to another province needs the address in words.
+            'address' => ['nullable', Rule::requiredIf($request->input('area') !== 'siem_reap'), 'string', 'max:255'],
             'delivery' => ['nullable', Rule::in(['grab', ...array_keys(Order::COURIERS)])],
             'latitude' => 'nullable|required_if:delivery,grab|required_with:longitude|numeric|between:9,15', // Cambodia
             'longitude' => 'nullable|required_with:latitude|numeric|between:102,108',
@@ -60,7 +60,7 @@ class OrderController extends Controller
         ], [
             'name.required' => 'សូមបំពេញឈ្មោះ',
             'phone.*' => 'សូមបំពេញលេខទូរស័ព្ទឱ្យត្រឹមត្រូវ',
-            'address.required' => $request->input('area') === 'siem_reap' ? 'សូមជ្រើសទីតាំងលើផែនទី ឬសរសេរអាសយដ្ឋាន' : 'សូមបំពេញអាសយដ្ឋានដឹកជញ្ជូន',
+            'address.required' => 'សូមបំពេញអាសយដ្ឋានដឹកជញ្ជូន',
             'latitude.*' => 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី',
             'longitude.*' => 'សូមជ្រើសទីតាំងទទួលទំនិញលើផែនទី',
         ]);
@@ -90,7 +90,7 @@ class OrderController extends Controller
                     ...collect($data)->only(['request_key', 'name', 'area', 'note']),
                     'payment' => Setting::payOnline() ? 'khqr' : 'telegram', // the code on the website, or agreed with the shop in the chat
                     ...$delivery,
-                    'address' => $data['address'] ?? 'ទីតាំងលើផែនទី',
+                    'address' => $data['address'] ?? (isset($data['latitude']) ? Order::ON_THE_MAP : Order::AT_THE_SHOP),
                     'phone' => preg_replace('/[ \-]/', '', $data['phone']),
                     'subtotal' => $subtotal,
                     'discount_percent' => $percent,
@@ -153,7 +153,8 @@ class OrderController extends Controller
             return ['delivery' => $courier, 'delivery_fee' => $price($courier)];
         }
 
-        $plain = ['delivery_fee' => $price('siem_reap')];
+        $atShop = ! isset($data['address']) && ! isset($data['latitude']);
+        $plain = ['delivery_fee' => $atShop ? 0 : $price('siem_reap')];
         if (! isset($data['latitude'])) {
             return $plain;
         }

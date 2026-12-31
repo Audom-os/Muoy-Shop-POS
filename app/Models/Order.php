@@ -15,6 +15,11 @@ class Order extends Model
     /** Who can bring an order to another province. What each one costs is the setting "delivery_<key>". */
     public const COURIERS = ['jt' => 'J&T', 'vireak' => 'វីរៈប៊ុនថាំ'];
 
+    /** Written as the address when there is none in words: a pin says it, or the customer comes to the shop. */
+    public const ON_THE_MAP = 'ទីតាំងលើផែនទី';
+
+    public const AT_THE_SHOP = 'មកយកនៅហាង';
+
     /** For how long the KHQR code on the website can be paid. Then the customer asks for a new one. */
     public const PAY_MINUTES = 15;
 
