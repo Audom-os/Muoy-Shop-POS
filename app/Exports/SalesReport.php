@@ -83,6 +83,7 @@ class SalesReport
         $days = $this->days();
         $this->invoices();
         $this->products();
+        $this->categories();
         $this->summary($summary, $days);
         $this->book->setActiveSheetIndex(0);
 
@@ -229,6 +230,19 @@ class SalesReport
             ...($this->seesCost ? [round($p->revenue - $p->profit, 2), (float) $p->profit] : []),
         ]);
         $this->table('ទំនិញលក់ដាច់', 'ទំនិញលក់ដាច់ (មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ)', $columns, $rows);
+    }
+
+    private function categories(): void
+    {
+        $columns = [
+            ['ល.រ', 8, 'no'], ['ប្រភេទ', 36, 'text'], ['ចំនួនលក់', 14, 'int'], ['ចំណូល', 17, 'usd'],
+            ...($this->seesCost ? [['ថ្លៃដើម', 17, 'usd'], ['ចំណេញ', 17, 'usd']] : []),
+        ];
+        $rows = collect($this->report['categories'])->values()->map(fn ($c, $i) => [
+            $i + 1, $c->name, (int) $c->qty, (float) $c->revenue,
+            ...($this->seesCost ? [round($c->revenue - $c->profit, 2), (float) $c->profit] : []),
+        ]);
+        $this->table('ប្រភេទលក់ដាច់', 'ប្រភេទលក់ដាច់ (មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ)', $columns, $rows);
     }
 
     /**

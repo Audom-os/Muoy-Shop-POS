@@ -383,6 +383,32 @@ class ShopTest extends TestCase
             ->assertJsonPath('daily.0.unpaid', 50);
     }
 
+    public function test_report_ranks_the_best_items_and_categories_by_money_or_pieces(): void
+    {
+        $this->signIn();
+        $ring = $this->product(['name' => 'ចិញ្ចៀន', 'cost' => 4, 'category_id' => Category::create(['name' => 'ចិញ្ចៀន', 'icon' => 'ring'])->id, 'images' => ['/uploads/products/r.jpg']]);
+        $hats = Category::create(['name' => 'មួក', 'icon' => 'hat'])->id;
+        $hat = $this->product(['name' => 'មួក ក', 'cost' => 1, 'category_id' => $hats]);
+        $cap = $this->product(['name' => 'មួក ខ', 'cost' => 1, 'category_id' => $hats]);
+        foreach ([[$ring, 2, 10], [$hat, 5, 2], [$cap, 1, 3]] as [$product, $pieces, $price]) {
+            $this->postJson('/api/admin/sales', $this->salePayload($product, [], $pieces, $price))->assertCreated();
+        }
+        $url = '/api/admin/reports?from='.today()->toDateString().'&to='.today()->toDateString();
+
+        $byMoney = $this->getJson($url)->assertOk()->assertJsonPath('products.0.image', '/uploads/products/r.jpg')
+            ->assertJsonPath('categories.0', ['qty' => 2, 'revenue' => 20, 'profit' => 12, 'name' => 'ចិញ្ចៀន']);
+        $this->assertSame(['ចិញ្ចៀន', 'មួក ក', 'មួក ខ'], $byMoney->json('products.*.name'));
+        $byPieces = $this->getJson($url.'&by=qty')->assertOk()->assertJsonPath('categories.0', ['qty' => 6, 'revenue' => 13, 'profit' => 7, 'name' => 'មួក']);
+        $this->assertSame(['មួក ក', 'ចិញ្ចៀន', 'មួក ខ'], $byPieces->json('products.*.name'));
+        $this->getJson($url.'&by=name')->assertUnprocessable();
+
+        // Sold goods stay in the report when the product is deleted.
+        $hat->delete();
+        $this->assertEqualsCanonicalizing(['ចិញ្ចៀន', 'មួក', 'ទំនិញដែលបានលុប'], $this->getJson($url)->json('categories.*.name'));
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['reports']]));
+        $this->assertStringNotContainsString('profit', $this->getJson($url)->assertOk()->content());
+    }
+
     public function test_report_downloads_as_excel(): void
     {
         $this->signIn();
@@ -401,7 +427,7 @@ class ShopTest extends TestCase
         };
 
         $book = $open();
-        $this->assertSame(['សង្ខេប', 'ប្រចាំថ្ងៃ', 'វិក្កយបត្រ', 'ទំនិញលក់ដាច់'], $book->getSheetNames());
+        $this->assertSame(['សង្ខេប', 'ប្រចាំថ្ងៃ', 'វិក្កយបត្រ', 'ទំនិញលក់ដាច់', 'ប្រភេទលក់ដាច់'], $book->getSheetNames());
         $rows = fn ($name) => $book->getSheetByName($name)->toArray(null, true, false);
         $invoices = $rows('វិក្កយបត្រ');
         $this->assertCount(8, $invoices); // heading, two invoices, total: the cancelled one is left out
@@ -409,6 +435,7 @@ class ShopTest extends TestCase
         $this->assertEquals([3, 30, 1, 29, 12, 17], array_slice($invoices[7], 8));
         $this->assertEquals([2, 0, 19, 10, 29], array_slice($rows('ប្រចាំថ្ងៃ')[6], 1));
         $this->assertEquals([1, '=1+1', 3, 30, 12, 18], $rows('ទំនិញលក់ដាច់')[5]);
+        $this->assertEquals([1, $product->category->name, 3, 30, 12, 18], $rows('ប្រភេទលក់ដាច់')[5]);
         $this->assertStringContainsString('29', json_encode($rows('សង្ខេប')));
 
         // Without the cost permission there is no cost or profit anywhere in the file.

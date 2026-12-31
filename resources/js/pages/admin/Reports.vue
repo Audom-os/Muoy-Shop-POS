@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import api from '../../api';
 import BarChart from '../../components/BarChart.vue';
 import Icon from '../../components/Icon.vue';
+import TopList from '../../components/TopList.vue';
 import { CHANNELS, daysAgo, isoDay, khr, shortDay, usd } from '../../format';
 import { onLive } from '../../live';
 import { may, toast, toastError } from '../../store';
@@ -17,7 +18,7 @@ const presets = [
     ['ខែមុន', isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)), isoDay(new Date(now.getFullYear(), now.getMonth(), 0))],
     ['ឆ្នាំនេះ', `${today.slice(0, 4)}-01-01`, today],
 ];
-const range = reactive({ from: presets[3][1], to: today });
+const range = reactive({ from: presets[3][1], to: today, by: 'revenue' });
 const data = ref(null);
 const loading = ref(false);
 let latest = 0;
@@ -124,6 +125,15 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                     <p v-if="money.other.orders" class="num border-t border-line px-5 py-3 text-[15px] text-soft">វិធីបង់ផ្សេងៗ (ទិន្នន័យចាស់)៖ {{ usd(money.other.revenue) }} · {{ money.other.orders }} វិក្កយបត្រ</p>
                 </section>
 
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 class="text-lg">លក់ដាច់ជាងគេ</h2><p class="text-sm text-soft">មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ</p></div>
+                    <div class="flex gap-2"><button v-for="[key, text] in [['revenue', 'តាមចំណូល'], ['qty', 'តាមចំនួន']]" :key="key" type="button" class="btn px-4" :class="range.by === key ? 'btn-dark' : 'btn-line'" :aria-pressed="range.by === key" @click="range.by = key">{{ text }}</button></div>
+                </div>
+                <div class="grid items-start gap-5 lg:grid-cols-2">
+                    <TopList title="Top ទំនិញ" :rows="data.products" :by="data.by" photos :profit="may('cost')" />
+                    <TopList title="Top ប្រភេទ" :rows="data.categories" :by="data.by" :profit="may('cost')" />
+                </div>
+
                 <section class="panel p-5">
                     <h2 class="mb-2 text-lg">ចំណូលតាមថ្ងៃ</h2>
                     <BarChart :days="data.daily" />
@@ -145,22 +155,11 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                     </div>
                 </section>
 
-                <div class="grid items-start gap-5 lg:grid-cols-[1.7fr_1fr]">
-                    <section class="panel">
-                        <h2 class="px-5 pt-5 text-lg">ទំនិញលក់ដាច់</h2>
-                        <p class="px-5 text-sm text-soft">មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ</p>
-                        <div class="table-wrap">
-                            <table class="table"><thead><tr><th>ទំនិញ</th><th class="r">ចំនួន</th><th class="r">ចំណូល</th><th v-if="may('cost')" class="r">ចំណេញ</th></tr></thead>
-                                <tbody><tr v-for="p in data.products" :key="p.name"><td>{{ p.name }}</td><td class="r">{{ p.qty }}</td><td class="r">{{ usd(p.revenue) }}</td><td v-if="may('cost')" class="r">{{ usd(p.profit) }}</td></tr></tbody>
-                            </table>
-                        </div>
+                <div class="grid items-start gap-5 lg:grid-cols-2">
+                    <section v-for="[title, rows] in [['លក់តាម', channelRows], ['បង់តាម', paymentRows]]" :key="title" class="panel pb-2">
+                        <h2 class="px-5 pt-5 pb-1 text-lg">{{ title }}</h2>
+                        <table class="table"><tbody><tr v-for="r in rows" :key="r.name"><td class="pl-5!">{{ r.name }}</td><td class="r text-soft">{{ r.orders }}</td><td class="r pr-5! font-medium">{{ usd(r.revenue) }}</td></tr></tbody></table>
                     </section>
-                    <div class="space-y-5">
-                        <section v-for="[title, rows] in [['លក់តាម', channelRows], ['បង់តាម', paymentRows]]" :key="title" class="panel pb-2">
-                            <h2 class="px-5 pt-5 pb-1 text-lg">{{ title }}</h2>
-                            <table class="table"><tbody><tr v-for="r in rows" :key="r.name"><td class="pl-5!">{{ r.name }}</td><td class="r text-soft">{{ r.orders }}</td><td class="r pr-5! font-medium">{{ usd(r.revenue) }}</td></tr></tbody></table>
-                        </section>
-                    </div>
                 </div>
             </template>
         </div>

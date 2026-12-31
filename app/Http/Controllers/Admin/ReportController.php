@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -39,7 +40,7 @@ class ReportController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        return response()->json($this->report(...$this->range($request), products: 20));
+        return response()->json($this->report(...$this->range($request), by: $this->by($request), products: 20));
     }
 
     /** The same report as an Excel file, with every invoice and product. */
@@ -54,7 +55,7 @@ class ReportController extends Controller
             ->distinct()->count('sale_items.product_name');
 
         $file = tempnam(sys_get_temp_dir(), 'report');
-        (new SalesReport($this->report($from, $to) + ['without_cost' => $withoutCost], $sales, $from, $to,
+        (new SalesReport($this->report($from, $to, $this->by($request)) + ['without_cost' => $withoutCost], $sales, $from, $to,
             $request->user()->allows('cost'), $request->user()->name))->save($file);
 
         $days = $from->isSameDay($to) ? $from->format('Y-m-d') : "{$from->format('Y-m-d')}_{$to->format('Y-m-d')}";
@@ -78,21 +79,45 @@ class ReportController extends Controller
         return [$from, $to];
     }
 
-    private function report(Carbon $from, Carbon $to, ?int $products = null): array
+    /** The best sellers come first by money or by pieces. */
+    private function by(Request $request): string
+    {
+        return $request->validate(['by' => 'nullable|in:revenue,qty'])['by'] ?? 'revenue';
+    }
+
+    /** Pieces, money and profit of the goods sold, best first; what they are grouped by is still to be added. */
+    private function sold(Carbon $from, Carbon $to, string $by): Builder
+    {
+        return $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')->where('sales.status', '!=', 'cancelled'), $from, $to)
+            ->selectRaw('SUM(sale_items.quantity) as qty, SUM(sale_items.line_total) as revenue, SUM(sale_items.line_total - sale_items.unit_cost * sale_items.quantity) as profit')
+            ->withCasts(['qty' => 'integer', 'revenue' => 'float', 'profit' => 'float'])
+            ->orderByDesc($by)->orderByDesc($by === 'qty' ? 'revenue' : 'qty')->orderBy('name');
+    }
+
+    private function bestProducts(Carbon $from, Carbon $to, string $by, ?int $limit): Collection
+    {
+        $rows = $this->sold($from, $to, $by)->selectRaw('sale_items.product_name as name, MAX(sale_items.product_id) as product_id')
+            ->groupBy('sale_items.product_name')->when($limit, fn ($q) => $q->limit($limit))->get();
+        $photos = $limit ? Product::query()->findMany($rows->pluck('product_id')->filter(), ['id', 'images'])->keyBy('id') : collect();
+
+        return $rows->each(fn ($row) => $row->setAttribute('image', $photos->get($row->product_id)?->images[0] ?? null));
+    }
+
+    private function report(Carbon $from, Carbon $to, string $by, ?int $products = null): array
     {
         $sales = fn () => $this->between(Sale::query()->active(), $from, $to);
 
         return [
+            'by' => $by,
             'totals' => $this->totals($from, $to),
             'daily' => $this->daily($from, $to),
             'channels' => $sales()->selectRaw('channel as name, COUNT(*) as orders, SUM(total) as revenue')
                 ->groupBy('channel')->orderByDesc('revenue')->withCasts(['revenue' => 'float'])->get(),
             'payments' => $this->payments($from, $to),
-            'products' => $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->where('sales.status', '!=', 'cancelled'), $from, $to)
-                ->selectRaw('sale_items.product_name as name, SUM(sale_items.quantity) as qty, SUM(sale_items.line_total) as revenue, SUM(sale_items.line_total - sale_items.unit_cost * sale_items.quantity) as profit')
-                ->groupBy('sale_items.product_name')->orderByDesc('revenue')
-                ->withCasts(['qty' => 'integer', 'revenue' => 'float', 'profit' => 'float'])->when($products, fn ($q) => $q->limit($products))->get(),
+            'products' => $this->bestProducts($from, $to, $by, $products),
+            'categories' => $this->sold($from, $to, $by)
+                ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+                ->selectRaw("COALESCE(categories.name, 'ទំនិញដែលបានលុប') as name")->groupBy('categories.id', 'categories.name')->get(),
         ];
     }
 
