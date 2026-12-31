@@ -41,12 +41,16 @@ class SettleOrder
             $locked->update(['status' => 'done', 'sale_id' => $sale->id, 'user_id' => $userId]);
         });
 
-        $this->bot->tellCustomer($order->fresh());
+        $settled = $order->fresh();
+        $this->bot->removeKhqr($settled);
+        $this->bot->tellCustomer($settled);
     }
 
     public function cancel(Order $order, int $userId): void
     {
         DB::transaction(fn () => $this->lockNew($order)->update(['status' => 'cancelled', 'user_id' => $userId]));
+
+        $this->bot->removeKhqr($order->fresh());
     }
 
     private function lockNew(Order $order): Order

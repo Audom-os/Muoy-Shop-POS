@@ -99,7 +99,8 @@ class TelegramController extends Controller
         $this->bot->call('sendMessage', ['chat_id' => data_get($connection, 'user_chat_id'), 'text' => match (true) {
             ! $this->staff((string) data_get($connection, 'user.id')) => 'សូមចុច «ភ្ជាប់ Telegram» ក្នុង Admin → ការកំណត់ ជាមុនសិន។',
             ! data_get($connection, 'rights.can_reply') => 'សូមអនុញ្ញាតឱ្យ bot ឆ្លើយសារ (Reply to messages) ដើម្បីផ្ញើសារបញ្ជាក់ទៅភ្ញៀវ។',
-            default => '✅ រួចរាល់។ ពេលអ្នកទទួលការបញ្ជាទិញ សារបញ្ជាក់នឹងផ្ញើទៅភ្ញៀវក្នុងនាមគណនីរបស់អ្នក។',
+            default => '✅ រួចរាល់។ ពេលអ្នកទទួលការបញ្ជាទិញ សារបញ្ជាក់នឹងផ្ញើទៅភ្ញៀវក្នុងនាមគណនីរបស់អ្នក។'
+                .(data_get($connection, 'rights.can_delete_sent_messages') || data_get($connection, 'rights.can_delete_all_messages') ? ' QR បង់ប្រាក់នឹងលុបដោយស្វ័យប្រវត្តិ។' : ' ដើម្បីឱ្យ QR បង់ប្រាក់លុបចេញពី chat សូមអនុញ្ញាត bot ឱ្យលុបសារដែលវាបានផ្ញើ (Delete sent messages)។'),
         }]);
     }
 

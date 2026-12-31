@@ -37,6 +37,20 @@ class KhqrCard
         return ob_get_clean();
     }
 
+    /** The same card without a code, for when nobody should pay any more. */
+    public static function closed(string $word, string $order): string
+    {
+        $card = imagecreatefrompng(resource_path('khqr/card.png'));
+        imagepalettetotruecolor($card);
+        self::write($card, $word, 'bold', 90, 600, imagecolorallocate($card, 23, 104, 60));
+        self::write($card, $order, 'medium', 30, 680, imagecolorallocate($card, 90, 90, 90));
+
+        ob_start();
+        imagepng($card);
+
+        return ob_get_clean();
+    }
+
     private static function code(\GdImage $card, string $text, int $black): void
     {
         // L, like the shop's own card: bigger dots, and the mark in the middle hides only 2% of them.

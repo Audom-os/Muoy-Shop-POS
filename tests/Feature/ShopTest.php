@@ -814,12 +814,18 @@ class ShopTest extends TestCase
         config(['services.telegram.token' => '123:abc']);
         Http::preventStrayRequests();
         $owner = '77';
+        $mayDelete = true;
         Http::fake([
             '*/getBusinessConnection' => function () use (&$owner) {
                 return Http::response(['ok' => true, 'result' => ['id' => 'conn-1', 'is_enabled' => true, 'user' => ['id' => (int) $owner]]]);
             },
+            '*/sendPhoto' => Http::response(['ok' => true, 'result' => ['message_id' => 901]]),
+            '*/deleteBusinessMessages' => function () use (&$mayDelete) {
+                return Http::response(['ok' => $mayDelete], $mayDelete ? 200 : 400);
+            },
             'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
         ]);
+        $calls = fn (string $method) => Http::recorded(fn ($r) => str_ends_with($r->url(), "/{$method}"))->map(fn ($pair) => $pair[0])->values();
         $confirmed = fn () => Http::recorded(fn ($r) => isset($r['business_connection_id'], $r['text']))->map(fn ($pair) => $pair[0]->data())->values();
         $secret = ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramBot::class)->secret()];
         $hear = fn (string $from, string $text) => $this->postJson('/api/telegram', ['business_message' => ['business_connection_id' => 'conn-1', 'from' => ['id' => (int) $from], 'chat' => ['id' => 555, 'type' => 'private'], 'text' => $text]], $secret)->assertOk();
@@ -847,6 +853,7 @@ class ShopTest extends TestCase
         $this->assertStringContainsString('conn-1', $asked()[0]->body());
         $this->assertStringContainsString('$20.00 (82,000 ៛)', $asked()[0]->body());
         $this->assertCount(0, $confirmed());
+        $this->assertCount(0, $calls('deleteBusinessMessages'));
         $this->getJson("/api/admin/orders/{$order->id}")->assertJsonPath('customer_message', null)->assertJsonMissingPath('telegram_chat_id');
 
         $answer = $this->postJson("/api/admin/orders/{$order->id}/accept", ['payment_method' => 'aba'])->assertOk()->json();
@@ -854,12 +861,27 @@ class ShopTest extends TestCase
         $this->assertCount(1, $confirmed());
         $this->assertSame(['conn-1', '555', $answer['customer_message']], [$confirmed()[0]['business_connection_id'], $confirmed()[0]['chat_id'], $confirmed()[0]['text']]);
         $this->assertStringContainsString(Sale::sole()->invoice_no, $answer['customer_message']);
+        // The code goes away, so that nobody pays twice.
+        $this->assertSame(['business_connection_id' => 'conn-1', 'message_ids' => [901]], $calls('deleteBusinessMessages')->sole()->data());
+        $this->assertNull($order->refresh()->khqr_message_id);
+        $this->assertCount(0, $calls('editMessageMedia'));
 
         // An order that was not sent in Telegram is accepted all the same, and staff can send the text by hand.
         $this->postJson('/api/shop/orders', $this->orderPayload($this->product()))->assertCreated();
         $second = Order::latest('id')->first();
         $this->postJson("/api/admin/orders/{$second->id}/accept", ['payment_method' => 'cod'])->assertOk()->assertJsonPath('customer_told_at', null);
         $this->assertCount(1, $confirmed());
+        $this->assertCount(1, $calls('deleteBusinessMessages'));
+
+        // Without the right to delete, the picture is replaced by one without a code. Cancelling does the same.
+        $mayDelete = false;
+        $this->postJson('/api/shop/orders', $this->orderPayload($this->product()))->assertCreated();
+        $third = Order::latest('id')->first();
+        $hear('555', "{$third->order_no} {$third->phone}");
+        $this->assertSame(901, $third->refresh()->khqr_message_id);
+        $this->postJson("/api/admin/orders/{$third->id}/cancel")->assertOk()->assertJsonMissingPath('khqr_message_id');
+        $this->assertTrue($calls('editMessageMedia')->sole()->hasFile('card'));
+        $this->assertNull($third->refresh()->khqr_message_id);
     }
 
     public function test_the_shops_khqr_code_carries_the_amount_of_an_order(): void

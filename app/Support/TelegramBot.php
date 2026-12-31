@@ -70,7 +70,7 @@ class TelegramBot
         }
 
         try {
-            Http::connectTimeout(3)->timeout(10)->attach('photo', KhqrCard::png($khqr), $order->order_no.'.png')->post($this->url('sendPhoto'), [
+            $sent = Http::connectTimeout(3)->timeout(10)->attach('photo', KhqrCard::png($khqr), $order->order_no.'.png')->post($this->url('sendPhoto'), [
                 'business_connection_id' => $order->telegram_connection,
                 'chat_id' => $order->telegram_chat_id,
                 'caption' => implode("\n", [
@@ -84,8 +84,46 @@ class TelegramBot
                     'បង់រួច សូមផ្ញើរូបបញ្ជាក់មកទីនេះ។',
                 ]),
             ])->throw();
+            $order->update(['khqr_message_id' => $sent->json('result.message_id')]);
         } catch (RequestException|ConnectionException) {
             logger()->warning('Telegram did not send the KHQR code of '.$order->order_no);
+        }
+    }
+
+    /** Takes the KHQR code out of the customer's chat once the order is settled, so that nobody pays it again. */
+    public function removeKhqr(Order $order): void
+    {
+        if (! $this->enabled() || ! $order->khqr_message_id) {
+            return;
+        }
+
+        try {
+            $this->call('deleteBusinessMessages', ['business_connection_id' => $order->telegram_connection, 'message_ids' => [$order->khqr_message_id]]);
+            $order->update(['khqr_message_id' => null]);
+        } catch (RequestException) {
+            $this->closeKhqr($order); // the shop did not allow deleting, or the picture is older than 48 hours
+        } catch (ConnectionException) {
+            logger()->warning('Telegram did not delete the KHQR code of '.$order->order_no);
+        }
+    }
+
+    /** Puts a card without a code in place of the KHQR picture. Changing a message needs no right to delete. */
+    private function closeKhqr(Order $order): void
+    {
+        $paid = $order->sale?->status === 'paid';
+
+        try {
+            Http::connectTimeout(3)->timeout(10)
+                ->attach('card', KhqrCard::closed($paid ? 'PAID' : 'CLOSED', $order->order_no), $order->order_no.'.png')
+                ->post($this->url('editMessageMedia'), [
+                    'business_connection_id' => $order->telegram_connection,
+                    'chat_id' => $order->telegram_chat_id,
+                    'message_id' => $order->khqr_message_id,
+                    'media' => json_encode(['type' => 'photo', 'media' => 'attach://card', 'caption' => ($paid ? '✅ បានបង់រួច' : 'QR នេះលែងប្រើហើយ')." · {$order->order_no}"]),
+                ])->throw();
+            $order->update(['khqr_message_id' => null]);
+        } catch (RequestException|ConnectionException) {
+            logger()->warning('Telegram did not remove the KHQR code of '.$order->order_no);
         }
     }
 
@@ -160,7 +198,8 @@ class TelegramBot
         };
 
         return [
-            'text' => $this->text($order)."\n\n".$end,
+            'text' => $this->text($order)."\n\n".$end
+                .($order->status !== 'new' && $order->khqr_message_id ? "\n⚠️ QR នៅក្នុង chat ភ្ញៀវ។ សូមលុបវាដោយដៃ។" : ''),
             'reply_markup' => ['inline_keyboard' => $keyboard],
             'link_preview_options' => ['is_disabled' => true],
         ];

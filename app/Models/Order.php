@@ -22,7 +22,7 @@ class Order extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection'];
+    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id'];
 
     protected function casts(): array
     {
