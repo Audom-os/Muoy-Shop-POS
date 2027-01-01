@@ -26,10 +26,11 @@ const change = computed(() => (props.sale.in_riel
             <li v-for="i in sale.items" :key="i.id">
                 {{ i.product_name }}
                 <span class="flex justify-between"><span>{{ i.quantity }} × {{ money.text(i.unit_price) }}<template v-if="i.free_quantity"> (ថែម {{ i.free_quantity }})</template></span><span>{{ money.text(i.line_total) }}</span></span>
+                <span v-if="i.discount > 0" class="flex justify-between"><span>បញ្ចុះតម្លៃ</span><span>-{{ money.text(i.discount) }}</span></span>
             </li>
         </ul>
 
-        <p v-if="sale.discount > 0" class="flex justify-between"><span>បញ្ចុះតម្លៃ</span><span>-{{ money.text(sale.discount) }}</span></p>
+        <p v-if="money.onAll > 0" class="flex justify-between"><span>{{ money.onItems ? 'បញ្ចុះសរុប' : 'បញ្ចុះតម្លៃ' }}</span><span>-{{ money.text(money.onAll) }}</span></p>
         <p v-if="money.rounding" class="flex justify-between"><span>បង្គត់</span><span>{{ riel(money.rounding) }}</span></p>
         <p class="flex justify-between text-base font-bold"><span>សរុប</span><span>{{ money.total }}</span></p>
         <p v-if="money.other" class="text-right">{{ money.other }}</p>

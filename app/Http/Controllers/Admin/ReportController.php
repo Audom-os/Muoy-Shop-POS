@@ -89,7 +89,7 @@ class ReportController extends Controller
     private function sold(Carbon $from, Carbon $to, string $by): Builder
     {
         return $this->between(SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')->where('sales.status', '!=', 'cancelled'), $from, $to)
-            ->selectRaw('SUM(sale_items.quantity) as qty, SUM(sale_items.line_total) as revenue, SUM(sale_items.line_total - sale_items.unit_cost * sale_items.quantity) as profit')
+            ->selectRaw('SUM(sale_items.quantity) as qty, SUM(sale_items.line_total - sale_items.discount) as revenue, SUM(sale_items.line_total - sale_items.discount - sale_items.unit_cost * sale_items.quantity) as profit')
             ->withCasts(['qty' => 'integer', 'revenue' => 'float', 'profit' => 'float'])
             ->orderByDesc($by)->orderByDesc($by === 'qty' ? 'revenue' : 'qty')->orderBy('name');
     }

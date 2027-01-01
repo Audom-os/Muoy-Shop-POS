@@ -92,17 +92,23 @@ async function print(narrow) {
                 <div class="text-right"><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ paymentText(sale) }}</dd><dd class="no-print text-soft">លក់តាម {{ CHANNELS[sale.channel] }}</dd></div>
             </dl>
 
-            <div class="table-wrap -mx-4">
-                <table class="table">
+            <div class="table-wrap -mx-4 max-sm:-mx-2">
+                <table class="table max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
                     <thead><tr><th>ទំនិញ</th><th class="r">ចំនួន</th><th class="r">តម្លៃ</th><th class="r">សរុប</th></tr></thead>
-                    <tbody><tr v-for="i in sale.items" :key="i.id"><td>{{ i.product_name }}</td><td class="r">{{ i.quantity }}<span v-if="i.free_quantity" class="block text-sm text-soft">ថែម {{ i.free_quantity }}</span></td><td class="r">{{ money.text(i.unit_price) }}</td><td class="r">{{ money.text(i.line_total) }}</td></tr></tbody>
+                    <tbody>
+                        <template v-for="i in sale.items" :key="i.id">
+                            <tr :class="i.discount > 0 && '*:border-b-0! *:pb-0!'"><td>{{ i.product_name }}</td><td class="r">{{ i.quantity }}<span v-if="i.free_quantity" class="block text-sm text-soft">ថែម {{ i.free_quantity }}</span></td><td class="r">{{ money.text(i.unit_price) }}</td><td class="r">{{ money.text(i.line_total) }}</td></tr>
+                            <tr v-if="i.discount > 0" class="text-soft *:pt-0!"><td colspan="3">បញ្ចុះតម្លៃ</td><td class="r">-{{ money.text(i.discount) }}</td></tr>
+                        </template>
+                    </tbody>
                 </table>
             </div>
 
             <dl class="num ml-auto max-w-72 space-y-1 border-t border-ink pt-4">
                 <template v-if="sale.discount > 0">
                     <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ money.text(sale.subtotal) }}</dd></div>
-                    <div class="flex justify-between"><dt>បញ្ចុះតម្លៃ</dt><dd>-{{ money.text(sale.discount) }}</dd></div>
+                    <div v-if="money.onItems" class="flex justify-between"><dt>បញ្ចុះលើទំនិញ</dt><dd>-{{ money.text(money.onItems) }}</dd></div>
+                    <div v-if="money.onAll > 0" class="flex justify-between"><dt>{{ money.onItems ? 'បញ្ចុះសរុប' : 'បញ្ចុះតម្លៃ' }}</dt><dd>-{{ money.text(money.onAll) }}</dd></div>
                 </template>
                 <div v-if="money.rounding" class="flex justify-between"><dt>បង្គត់</dt><dd>{{ riel(money.rounding) }}</dd></div>
                 <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ money.total }}</dd></div>

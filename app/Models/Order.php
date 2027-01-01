@@ -105,7 +105,7 @@ class Order extends Model
     private function invoice(): ?array
     {
         return $this->progress() !== 'paid' ? null : $this->sale->only(['invoice_no', 'sold_at', 'status', 'payment_method', 'in_riel', 'exchange_rate', 'discount', 'total'])
-            + ['customer' => ['name' => $this->name], 'items' => $this->sale->items->map->only(['id', 'product_name', 'unit_price', 'quantity', 'free_quantity', 'line_total'])];
+            + ['customer' => ['name' => $this->name], 'items' => $this->sale->items->map->only(['id', 'product_name', 'unit_price', 'quantity', 'free_quantity', 'line_total', 'discount'])];
     }
 
     /** For the customer who placed it. Only their browser knows the request key, which opens it again. */

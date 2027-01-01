@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
 import { changeFor, dateTime, KHQR_SETTINGS, khr, PAYMENTS, riel, startRiel, usd } from '../format';
-import { cart, customerDiscount, discount, discountOk, extraDiscount, linesDiscount, promo, total } from '../posCart';
+import { cart, customerDiscount, discount, discountOk, extraDiscount, lineDiscount, linesDiscount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
@@ -76,7 +76,7 @@ async function pay(payment = null) {
     const cash = form.mode === 'cash' ? { received_usd: typed.value ? form.usd || 0 : total.value, received_khr: form.khr || 0 } : {};
     try {
         const sale = await api.post('admin/sales', {
-            items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity, free_quantity: promo.value.free.get(i.id) ?? 0, unit_price: i.price })),
+            items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity, free_quantity: promo.value.free.get(i.id) ?? 0, unit_price: i.price, discount: lineDiscount(i) })),
             discount: discount.value,
             ...(cart.customer ? { customer_id: cart.customer.id } : { customer_name: form.name, customer_phone: form.phone }),
             channel: 'shop',

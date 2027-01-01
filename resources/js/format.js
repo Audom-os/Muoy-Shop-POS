@@ -14,10 +14,12 @@ export const khr = (value, at) => riel(toRiel(value, at));
  */
 export function invoiceMoney(sale) {
     const at = sale.exchange_rate ?? rate();
-    if (!sale.in_riel) return { text: usd, total: usd(sale.total), other: khr(sale.total, at), rounding: 0 };
+    const onItems = Math.round((sale.items ?? []).reduce((all, i) => all + Number(i.discount ?? 0), 0) * 100) / 100;
+    const off = { onItems, onAll: Math.round((Number(sale.discount ?? 0) - onItems) * 100) / 100 }; // the discounts of single items, and the rest
+    if (!sale.in_riel) return { ...off, text: usd, total: usd(sale.total), other: khr(sale.total, at), rounding: 0 };
     const exact = (value) => Math.round(Number(value ?? 0) * at);
-    const sum = sale.items ? sale.items.reduce((all, i) => all + exact(i.line_total), 0) - exact(sale.discount) : 0;
-    return { text: (value) => riel(exact(value)), total: khr(sale.total, at), other: '', rounding: sale.items ? toRiel(sale.total, at) - sum : 0 };
+    const sum = sale.items ? sale.items.reduce((all, i) => all + exact(i.line_total) - exact(i.discount), 0) - exact(off.onAll) : 0;
+    return { ...off, text: (value) => riel(exact(value)), total: khr(sale.total, at), other: '', rounding: sale.items ? toRiel(sale.total, at) - sum : 0 };
 }
 
 /** Change for cash paid in dollars and riel. Negative means still short. */

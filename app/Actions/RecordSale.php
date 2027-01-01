@@ -35,12 +35,14 @@ class RecordSale
                     'quantity' => (int) $item['quantity'],
                     'free_quantity' => $free, // of the quantity
                     'line_total' => round($price * ($item['quantity'] - $free), 2),
+                    'discount' => round((float) ($item['discount'] ?? 0), 2), // part of the discount of the sale
                 ];
             }, $data['items']);
 
             $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
             $discount = round((float) ($data['discount'] ?? 0), 2);
-            if ($discount > $subtotal) {
+            $onItems = round(array_sum(array_column($lines, 'discount')), 2);
+            if ($discount > $subtotal || $onItems > $discount || array_filter($lines, fn ($l) => $l['discount'] > $l['line_total'])) {
                 throw ValidationException::withMessages(['discount' => 'បញ្ចុះតម្លៃមិនអាចលើសតម្លៃសរុបទេ']);
             }
 

@@ -15,6 +15,6 @@ class SaleItem extends Model
 
     protected function casts(): array
     {
-        return ['unit_price' => 'float', 'unit_cost' => 'float', 'line_total' => 'float', 'quantity' => 'integer', 'free_quantity' => 'integer'];
+        return ['unit_price' => 'float', 'unit_cost' => 'float', 'line_total' => 'float', 'discount' => 'float', 'quantity' => 'integer', 'free_quantity' => 'integer'];
     }
 }

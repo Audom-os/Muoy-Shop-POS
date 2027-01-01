@@ -606,6 +606,21 @@ class ShopTest extends TestCase
             ->assertJsonValidationErrorFor('discount');
     }
 
+    public function test_a_sale_keeps_what_came_off_each_item(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+        $send = fn (float $item, float $all) => $this->postJson('/api/admin/sales', ['items' => [['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 10, 'discount' => $item]], 'discount' => $all] + $this->salePayload($product));
+
+        $send(1.5, 2.5)->assertCreated()->assertJsonPath('items.0.line_total', 10)->assertJsonPath('items.0.discount', 1.5)->assertJsonPath('discount', 2.5)->assertJsonPath('total', 7.5);
+        $this->getJson('/api/admin/reports?from='.today()->toDateString().'&to='.today()->toDateString())->assertJsonPath('totals.discount', 2.5)->assertJsonPath('products.0.revenue', 8.5);
+
+        // More than the item costs, or more than the discount of the sale it is part of.
+        $send(11, 11)->assertJsonValidationErrorFor('discount');
+        $send(2, 1)->assertJsonValidationErrorFor('discount');
+        $this->assertSame(1, Sale::count());
+    }
+
     public function test_cancel_returns_stock_once_and_leaves_reports(): void
     {
         $this->signIn();

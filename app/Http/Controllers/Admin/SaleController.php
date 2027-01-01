@@ -50,7 +50,8 @@ class SaleController extends Controller
             'items.*.quantity' => 'required|integer|between:1,100000',
             'items.*.free_quantity' => 'nullable|integer|min:0', // a promotion that gives pieces for free
             'items.*.unit_price' => 'required|numeric|between:0,9999999',
-            'discount' => 'nullable|numeric|min:0',
+            'items.*.discount' => 'nullable|numeric|min:0', // off this item alone
+            'discount' => 'nullable|numeric|min:0', // off the sale, with what came off its items
             'customer_id' => 'nullable|integer|exists:customers,id', // chosen from the list
             'customer_name' => 'nullable|string|max:150',
             'customer_phone' => 'nullable|string|max:30',
