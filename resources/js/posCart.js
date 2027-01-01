@@ -113,11 +113,13 @@ export function addToCart(product) {
     }
 }
 
-/** Exactly this many pieces; none takes the item out of the cart. */
-export function setQuantity(product, quantity) {
+/** Exactly this many pieces with this discount; none takes the item out of the cart. */
+export function setQuantity(product, quantity, off = {}) {
     if (quantity > 0 && !inCart(product.id)) addToCart(product);
     const item = inCart(product.id);
-    if (item) changeQuantity(item, quantity - item.quantity);
+    if (!item) return;
+    Object.assign(item, off);
+    changeQuantity(item, quantity - item.quantity);
 }
 
 export function changeQuantity(item, by) {

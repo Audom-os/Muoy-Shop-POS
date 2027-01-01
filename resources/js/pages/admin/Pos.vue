@@ -86,7 +86,7 @@ function tapped(product) {
 }
 
 function counted(list) {
-    for (const [product, quantity] of list) setQuantity(product, quantity);
+    for (const line of list) setQuantity(...line);
     asked.value = null;
 }
 
