@@ -19,6 +19,7 @@ const presets = [
     ['ឆ្នាំនេះ', `${today.slice(0, 4)}-01-01`, today],
 ];
 const range = reactive({ from: today, to: today, by: 'revenue' });
+const picked = ref('ថ្ងៃនេះ'); // by name: on 1 January today, this month and this year are the same dates
 const data = ref(null);
 const loading = ref(false);
 let latest = 0;
@@ -78,9 +79,9 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
 <template>
     <div class="space-y-5">
         <div class="grid grid-cols-3 items-center gap-2 sm:flex sm:flex-wrap">
-            <button v-for="[text, from, to] in presets" :key="text" type="button" class="btn px-2 sm:px-4" :class="range.from === from && range.to === to ? 'btn-dark' : 'btn-line'" @click="Object.assign(range, { from, to })">{{ text }}</button>
+            <button v-for="[text, from, to] in presets" :key="text" type="button" class="btn px-2 sm:px-4" :class="picked === text ? 'btn-dark' : 'btn-line'" :aria-pressed="picked === text" @click="picked = text; Object.assign(range, { from, to })">{{ text }}</button>
             <div class="col-span-3 grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap lg:ml-auto">
-                <input v-model="range.from" type="date" class="field sm:w-auto" :max="range.to" aria-label="ពីថ្ងៃ"><span class="max-sm:hidden">–</span><input v-model="range.to" type="date" class="field sm:w-auto" :min="range.from" aria-label="ដល់ថ្ងៃ">
+                <input v-model="range.from" type="date" @input="picked = null" class="field sm:w-auto" :max="range.to" aria-label="ពីថ្ងៃ"><span class="max-sm:hidden">–</span><input v-model="range.to" type="date" @input="picked = null" class="field sm:w-auto" :min="range.from" aria-label="ដល់ថ្ងៃ">
                 <button type="button" class="btn btn-line border-ink px-4 max-sm:col-span-2" :disabled="exporting || !data?.totals.orders" @click="exportExcel"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'ទាញយក Excel' }}</button>
             </div>
         </div>
