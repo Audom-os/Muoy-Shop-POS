@@ -69,7 +69,7 @@ Order ថ្មីពី Website រោទ៍ 10 វិនាទី លើកុ
 
 Admin → ទំនិញ → «បោះពុម្ពស្លាក Barcode» (ឬរូបម៉ាស៊ីនបោះពុម្ពលើទំនិញនីមួយៗ)។ ជ្រើសទំនិញ ចំនួន ទំហំស្លាក (50×30, 40×30, 30×20 … ឬកំណត់ខ្លួនឯង) រួចបោះពុម្ព។ ម៉ាស៊ីននីមួយៗចាំការកំណត់របស់វា។
 
-- **Y50P (`DP_Y50P_…`)** ប្រើភាសា YPL (`labelLanguages.js` យកតាម [yplib](https://github.com/slastra/yplib), MIT)។ App Android ភ្ជាប់តាម Bluetooth ឬខ្សែ USB។ Chrome ឬ Edge ភ្ជាប់ត្រង់តាម Bluetooth។
+- **Y50P (`DP_Y50P_…`)** ប្រើភាសា YPL (`labelLanguages.js` យកតាម [yplib](https://github.com/slastra/yplib), MIT) ឬភាសា `10 FF …` របស់ស៊េរី DP_ ពីអ្នកផលិតដដែល។ ទំព័រស្លាកសួរម៉ាស៊ីន ហើយប៊ូតុង «សាករកភាសា» ចេញស្លាកមានលេខ 1–5 ដើម្បីដឹងថាភាសាណាត្រូវ។ App Android ភ្ជាប់តាម Bluetooth ឬខ្សែ USB។ Chrome ឬ Edge ភ្ជាប់ត្រង់តាម Bluetooth។
 - **Xprinter និងម៉ាស៊ីនស្លាកផ្សេង** ប្រើភាសា TSPL តាម App។
 - ម៉ាស៊ីនផ្សេងទៀត ប្រើផ្ទាំងបោះពុម្ពរបស់ browser។
 

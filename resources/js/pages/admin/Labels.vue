@@ -5,8 +5,9 @@ import { findCode, findItems, openCatalogue, ready } from '../../catalogue';
 import Icon from '../../components/Icon.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import SearchBox from '../../components/SearchBox.vue';
-import { canBluetooth, findDevice, printLabels, speaks } from '../../labelPrinter';
-import { KINDS, SIZES, choose, chosen, draw, fontsReady, label, needsQr, priceOn, setSize } from '../../labels';
+import { FAMILY } from '../../labelLanguages';
+import { canBluetooth, findDevice, printLabels, speaks, tryLanguages } from '../../labelPrinter';
+import { KINDS, SIZES, choose, chosen, draw, drawNumber, fontsReady, label, needsQr, priceOn, setSize } from '../../labels';
 import { asks, openBluetooth, printsItself, printsLabels } from '../../phoneApp';
 import { shop, toast, toastError } from '../../store';
 
@@ -75,7 +76,9 @@ if (printsLabels) {
     onBeforeUnmount(() => document.removeEventListener('visibilitychange', again));
 } else if (!['ble', 'system'].includes(label.to)) label.to = canBluetooth ? 'ble' : 'system';
 if (label.to === 'ble' && !canBluetooth) label.to = 'system';
-const use = (to, name) => Object.assign(label, { to, toName: name, language: speaks(name) });
+const use = (to, name) => { if (label.to !== to) Object.assign(label, { to, toName: name, language: speaks(name), sure: false }); };
+const setModel = (language) => Object.assign(label, { language, sure: false });
+const family = computed(() => label.to === 'ble' || label.language !== 'tspl' || speaks(label.toName) === 'ypl'); // a Y50P or alike
 async function connect(all) {
     try {
         label.toName = await findDevice(all);
@@ -87,14 +90,39 @@ async function connect(all) {
 const busy = ref(false);
 const out = ref(0);
 const goal = ref(0);
-const answered = ref(null); // whether the printer understood us the last time; null: not known
 let stop = false;
+// A Y50P may speak one of several languages: labels with a number on them show which.
+const unknown = ref(false); // it did not say which
+const trying = ref(0);
+const tried = ref(false);
+const nothing = ref(false);
+const said = ref('');
+async function findLanguage() {
+    if (busy.value) return;
+    busy.value = true;
+    [tried.value, nothing.value, trying.value] = [false, false, 1];
+    try {
+        await fontsReady();
+        said.value = await tryLanguages(drawNumber, { to: label.to, tried: (n) => { trying.value = n; } });
+        tried.value = true;
+    } catch (e) {
+        if (e.name !== 'NotFoundError') toastError(e);
+    } finally {
+        busy.value = false;
+        trying.value = 0;
+    }
+}
+function itWas(language) {
+    Object.assign(label, { language, sure: true });
+    tried.value = unknown.value = false;
+    toast('ចាំហើយ។ ឥឡូវបោះពុម្ពស្លាកបាន');
+}
 const sheet = ref([]); // pictures for the browser's own print window
 async function print(list) {
     if (busy.value || !list.length) return;
     if (!label.to) return toast('សូមជ្រើសម៉ាស៊ីនស្លាកសិន', true);
-    const language = label.to === 'ble' ? 'ypl' : label.language;
-    if (label.to !== 'system' && language === 'ypl' && label.width > 50) return toast('ម៉ាស៊ីននេះប្រើស្លាកទទឹងធំបំផុត 50 mm', true);
+    const { language, sure } = label;
+    if (label.to !== 'system' && family.value && label.width > 50) return toast('ម៉ាស៊ីននេះប្រើស្លាកទទឹងធំបំផុត 50 mm', true);
     busy.value = true;
     [stop, out.value, goal.value] = [false, 0, list.reduce((n, c) => n + count(c), 0)];
     try {
@@ -106,8 +134,10 @@ async function print(list) {
             window.print();
             return;
         }
-        const spoke = await printLabels(list.map((c) => ({ picture: () => draw(c.product), count: count(c) })), { to: label.to, name: label.toName, language, kind: label.kind, printed: (n) => { out.value = n; }, stopped: () => stop });
-        answered.value = language === 'ypl' || spoke ? spoke : null;
+        const spoken = await printLabels(list.map((c) => ({ picture: () => draw(c.product), count: count(c) })), { to: label.to, family: family.value, sure: sure && language !== 'tspl', language, kind: label.kind, printed: (n) => { out.value = n; }, stopped: () => stop });
+        unknown.value = !spoken;
+        if (!spoken) return toast('ម៉ាស៊ីនមិនប្រាប់ភាសារបស់វាទេ។ សូមចុច «សាករកភាសា»', true);
+        label.language = spoken;
         toast(stop ? `បានឈប់។ ចេញ ${out.value} ស្លាក` : `បានបោះពុម្ព ${out.value} ស្លាក`);
     } catch (e) {
         if (e.name !== 'NotFoundError') toastError(out.value ? new Error(`${e.message} (ផ្ញើបាន ${out.value} ក្នុង ${goal.value})`) : e);
@@ -217,7 +247,7 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
                     </div>
                     <fieldset v-if="label.to">
                         <legend class="mb-2 text-[15px] font-medium">ម៉ូដែល</legend>
-                        <div class="grid grid-cols-2 gap-2"><label v-for="[language, text] in [['ypl', 'Y50P'], ['tspl', 'Xprinter / ផ្សេង']]" :key="language" class="justify-center px-1! text-center" :class="box(label.language === language)"><input v-model="label.language" type="radio" name="language" :value="language" class="sr-only">{{ text }}</label></div>
+                        <div class="grid grid-cols-2 gap-2"><label v-for="[language, text] in [['ypl', 'Y50P'], ['tspl', 'Xprinter / ផ្សេង']]" :key="language" class="justify-center px-1! text-center" :class="box((label.language === 'tspl') === (language === 'tspl'))"><input type="radio" name="language" :checked="(label.language === 'tspl') === (language === 'tspl')" class="sr-only" @change="setModel(language)">{{ text }}</label></div>
                     </fieldset>
                 </template>
                 <template v-else>
@@ -231,15 +261,19 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
                     </div>
                     <p v-else class="text-[15px] text-soft">ក្នុងផ្ទាំងបោះពុម្ព សូមជ្រើសម៉ាស៊ីនស្លាក និងក្រដាស <span class="num">{{ label.width }} × {{ label.height }} mm</span>។</p>
                 </template>
-                <p v-if="answered === false" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ម៉ាស៊ីនស្លាកមិនឆ្លើយតបទេ។ បើស្លាកចេញមកទទេ <template v-if="label.to !== 'ble'">សូមប្ដូរ «ម៉ូដែល» ខាងលើ ឬ</template>បិទ App ផ្សេងដែលកំពុងភ្ជាប់វា រួចសាកម្ដងទៀត។</p>
-                <details v-if="!old" class="text-[15px]" :open="answered === false">
-                    <summary class="min-h-9 cursor-pointer font-medium">ស្លាកចេញមកទទេ គ្មានអក្សរ?</summary>
-                    <ol class="list-decimal space-y-1 pl-5 text-soft">
-                        <li>យកក្រចកកោសលើមុខស្លាក។ ខាងដែលចេញស្នាមខ្មៅ ត្រូវបែរទៅក្បាលបោះពុម្ព។ បើវាបែរខុស សូមត្រឡប់ដុំក្រដាស។</li>
-                        <li>កោសទាំងសងខាងមិនចេញខ្មៅ៖ នោះមិនមែនក្រដាសកម្ដៅ (Thermal) ទេ សូមប្ដូរក្រដាស។</li>
-                        <li v-if="printsLabels">ម៉ាស៊ីនឈ្មោះ <span class="num">DP_Y50P…</span> ត្រូវជ្រើសម៉ូដែល Y50P។ Xprinter ត្រូវជ្រើស «Xprinter / ផ្សេង»។</li>
-                    </ol>
-                </details>
+                <div v-if="!old && label.to && label.to !== 'system' && family" class="space-y-3 rounded-lg p-3 text-[15px]" :class="unknown || !label.sure ? 'bg-warn-bg' : 'border border-line'">
+                    <template v-if="tried">
+                        <p class="font-medium">លេខណាចេញអក្សរលើស្លាក?</p>
+                        <div class="grid grid-cols-5 gap-2"><button v-for="(language, i) in FAMILY" :key="language" type="button" class="btn btn-dark num px-0! text-xl" @click="itWas(language)">{{ i + 1 }}</button></div>
+                        <button type="button" class="btn btn-line w-full" @click="nothing = true">ទទេទាំងអស់</button>
+                        <p v-if="nothing">សូមកោសមុខស្លាកដោយក្រចក៖ ខាងដែលចេញស្នាមខ្មៅ ត្រូវបែរទៅក្បាលបោះពុម្ព។ បើត្រឹមត្រូវហើយ សូមថតអេក្រង់នេះផ្ញើមកអ្នកធ្វើ App។</p>
+                        <p v-if="nothing" class="num text-sm break-all text-soft">{{ label.toName }} · {{ said }}</p>
+                    </template>
+                    <template v-else>
+                        <p><b class="font-medium">ស្លាកចេញមកទទេ គ្មានអក្សរ?</b> ម៉ាស៊ីនប្រភេទនេះមានភាសាច្រើន។ ចុចខាងក្រោម វាចេញស្លាក {{ FAMILY.length }} មានលេខ រួចប្រាប់ថាលេខណាចេញអក្សរ។ ធ្វើតែម្ដងគត់។</p>
+                        <button type="button" class="btn btn-line w-full" :disabled="busy" @click="findLanguage"><Icon name="print" />{{ trying ? `កំពុងសាក ${trying} / ${FAMILY.length}…` : 'សាករកភាសា' }}</button>
+                    </template>
+                </div>
                 <details v-if="!old" class="text-[15px]">
                     <summary class="min-h-9 cursor-pointer font-medium">អក្សរមិនចំកណ្ដាលស្លាក?</summary>
                     <div v-for="[key, text] in [['right', 'រំកិលទៅស្ដាំ'], ['down', 'រំកិលចុះក្រោម']]" :key="key" class="mt-2 flex items-center gap-2">

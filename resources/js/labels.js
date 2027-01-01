@@ -2,6 +2,7 @@ import makeQr from 'qrcode-generator';
 import { reactive, watch } from 'vue';
 import { code128 } from './code128';
 import { usd } from './format';
+import { FAMILY } from './labelLanguages';
 import { shop } from './store';
 
 /**
@@ -24,7 +25,8 @@ const clean = (l) => ({
     down: whole(l?.down, -10, 10, 0),
     to: typeof l?.to === 'string' ? l.to : '',
     toName: typeof l?.toName === 'string' ? l.toName : '',
-    language: ['ypl', 'tspl'].includes(l?.language) ? l.language : 'ypl',
+    language: l?.language === 'tspl' || FAMILY.includes(l?.language) ? l.language : 'ypl', // tspl: any other printer, not a Y50P
+    sure: l?.sure === true, // the language was seen on paper
 });
 function kept() {
     try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return clean(); }
@@ -143,6 +145,27 @@ export function draw(product) {
         for (const [style, line] of text) { write(style, line, beside ? from : width / 2, y, beside ? 'left' : 'center'); y += style.tall; }
     }
 
+    return blackWhite(canvas, pen);
+}
+
+/** A big number on a small label, to see which language a printer understands. It also fits on bigger paper. */
+export function drawNumber(n) {
+    const width = Math.min(240, label.width * DOTS), height = Math.min(160, label.height * DOTS);
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const pen = canvas.getContext('2d', { willReadFrequently: true });
+    pen.fillStyle = '#fff';
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = '#000';
+    pen.fillRect(8, 8, width - 16, 6);
+    pen.fillRect(8, height - 14, width - 16, 6);
+    pen.textAlign = 'center';
+    pen.font = `700 ${Math.round(height * 0.75)}px ${FONT}`;
+    pen.fillText(String(n), width / 2, height * 0.77);
+    return blackWhite(canvas, pen);
+}
+
+function blackWhite(canvas, pen) {
+    const { width, height } = canvas;
     // The printer knows no grey.
     const picture = pen.getImageData(0, 0, width, height);
     const rows = Array.from({ length: height }, () => new Uint8Array(width));

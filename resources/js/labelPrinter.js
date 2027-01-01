@@ -1,4 +1,4 @@
-import { tspl, ypl, yplState, YPL_STATE } from './labelLanguages';
+import { FAMILY, LUCK_MODEL, one, tspl, yplState, YPL_MODEL, YPL_STATE } from './labelLanguages';
 import { asks, printsLabels } from './phoneApp';
 
 /** The ways to a label printer. Each is a line: send(bytes), ask(bytes) for what the printer answers, and close(). */
@@ -78,6 +78,17 @@ async function browserLine() {
     };
 }
 
+const letters = (bytes) => String.fromCharCode(...bytes).replace(/[^\x20-\x7e]+/g, ' ').trim().slice(0, 40);
+const numbers = (bytes) => [...bytes].slice(0, 24).map((b) => b.toString(16).padStart(2, '0')).join(' ');
+/** Asks the printer who it is, in both ways it may understand. Prints nothing. language: what it answered in, or empty. */
+async function meet(line) {
+    let said = await line.ask(YPL_STATE);
+    if (yplState(said) === null) said = await line.ask(YPL_STATE); // the first words after connecting may get lost
+    if (yplState(said) !== null) return { language: 'ypl', said: `Y ${letters(await line.ask(YPL_MODEL))}` };
+    const name = await line.ask(LUCK_MODEL);
+    return { language: letters(name).length > 1 ? 'luck' : '', said: `${numbers(said) || '-'} / ${numbers(name) || '-'} ${letters(name)}`.trim() };
+}
+
 /** Waits until the printer has done what it was sent. One that never answers is trusted. */
 async function ready(line) {
     for (const end = Date.now() + 20000; !line.silent;) {
@@ -98,16 +109,42 @@ async function ready(line) {
 
 export const speaks = (name) => (/Y50|^DP[_-]|KNAON|YP11|A50/i.test(name) ? 'ypl' : 'tspl');
 
+/** One label, and the time it takes to come out. */
+async function put(line, language, label, kind) {
+    if (language === 'ypl') await ready(line);
+    await line.send(one(language, label, kind));
+    if (language !== 'ypl') await wait(700 + label.height * 4);
+}
+
+/** Prints a label with a number on it in every language a Y50P may speak. Gives what the printer said about itself. */
+export async function tryLanguages(pictureOf, { to, tried }) {
+    const line = printsLabels ? appLine(to) : await browserLine();
+    try {
+        const { said } = await meet(line);
+        for (const [i, language] of FAMILY.entries()) {
+            tried(i + 1);
+            await put(line, language, pictureOf(i + 1), 'gap').catch((e) => { if (e.message === PROBLEMS.unreachable) throw e; });
+            await wait(1200); // what was not understood must not run into the next
+        }
+        return said;
+    } finally {
+        await line.close().catch(() => {});
+    }
+}
+
 /**
  * Prints each of labels: { picture(), count }. printed(n) hears how many came out; stopped() says whether to go on.
- * to: a printer of the app, or 'ble'; name: what it is called.
- * Gives whether the printer answered in YPL. One that did not may have fed empty paper: it does that with words it does not know.
+ * to: a printer of the app, or 'ble'; family: it is a Y50P or alike; sure: its language was seen on paper.
+ * Gives the language, or an empty text when nothing was printed because the printer does not say which one it speaks.
  */
-export async function printLabels(labels, { to, name = '', language, kind, printed, stopped }) {
+export async function printLabels(labels, { to, family, sure, language, kind, printed, stopped }) {
     const line = printsLabels ? appLine(to) : await browserLine();
     let done = 0;
     try {
-        if (language === 'tspl' && speaks(name) === 'ypl' && yplState(await line.ask(YPL_STATE)) !== null) language = 'ypl'; // chosen by mistake
+        if (family && !sure) {
+            language = (await meet(line)).language;
+            if (!language) return '';
+        }
         for (const { picture, count } of labels) {
             if (language === 'tspl') {
                 if (stopped()) break;
@@ -115,15 +152,14 @@ export async function printLabels(labels, { to, name = '', language, kind, print
                 printed(done += count);
                 continue;
             }
-            const bytes = ypl(picture(), kind);
+            const label = picture();
             for (let i = 0; i < count && !stopped(); i++) {
-                await ready(line);
-                await line.send(bytes);
+                await put(line, language, label, kind);
                 printed(done += 1);
             }
         }
         if (done && language === 'ypl') await ready(line); // the paper may have ended with the last one
-        return Boolean(line.spoke);
+        return language;
     } finally {
         await line.close().catch(() => {});
     }
