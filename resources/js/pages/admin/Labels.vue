@@ -201,7 +201,7 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
 
             <section class="panel space-y-4 p-4 sm:p-5">
                 <h2 class="text-lg">ម៉ាស៊ីនស្លាក</h2>
-                <p v-if="old" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">App លើទូរស័ព្ទនេះចាស់បន្តិច មិនទាន់ភ្ជាប់ម៉ាស៊ីនស្លាកបានទេ។ សូមដំឡើង App ថ្មី។</p>
+                <p v-if="old" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">App លើទូរស័ព្ទនេះចាស់បន្តិច មិនទាន់ភ្ជាប់ម៉ាស៊ីនស្លាកបានទេ។ សូមចុច ម៉ឺនុយ → «Update App»។</p>
                 <template v-else-if="printsLabels">
                     <div class="space-y-2">
                         <label v-for="p in printers?.printers" :key="p.id" :class="box(label.to === p.id)"><input type="radio" name="to" class="sr-only" :checked="label.to === p.id" @change="use(p.id, p.name)"><Icon name="print" /><span class="min-w-0 flex-1 truncate">{{ p.name }}</span><span class="text-sm opacity-70">{{ p.by === 'usb' ? 'ខ្សែ USB' : 'Bluetooth' }}</span></label>

@@ -213,7 +213,7 @@ class ShopTest extends TestCase
             ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'], ['GET', '/api/admin/catalogue'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
             ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['POST', '/api/account/telegram'], ['DELETE', '/api/account/telegram'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
-            ['GET', '/api/admin/khqr'], ['GET', '/api/admin/khqr/payment'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
+            ['GET', '/api/admin/khqr'], ['GET', '/api/admin/khqr/payment'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['GET', '/api/admin/orders/pulse'], ['POST', '/api/admin/orders/seen'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
         ];
     }
 
@@ -1239,6 +1239,29 @@ class ShopTest extends TestCase
         $this->assertSame(1, Sale::count());
         $this->getJson('/api/admin/orders/waiting')->assertJsonPath('count', 0);
         $this->getJson('/api/admin/orders')->assertJsonCount(1, 'data');
+    }
+
+    public function test_a_new_order_rings_until_somebody_has_seen_it(): void
+    {
+        $make = fn (string $no, array $more = []) => Order::forceCreate(['order_no' => $no, 'request_key' => (string) Str::uuid(), 'name' => 'Dara', 'phone' => '012345678', 'area' => 'siem_reap', 'address' => 'x', 'payment' => 'khqr', 'subtotal' => 5, 'total' => 5, 'status' => 'new', ...$more]);
+        $stopped = $make('ORD-1');
+        $opened = $make('ORD-2');
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => []]);
+        $make('ORD-3', ['status' => 'done', 'user_id' => $staff->id]);
+        $make('ORD-4', ['status' => 'done']); // paid by KHQR before any phone asked
+        $make('ORD-5', ['status' => 'cancelled']);
+        $this->actingAs($staff);
+        $ringing = fn () => collect($this->getJson('/api/admin/orders/pulse')->assertOk()->json('recent'))->where('rings', true)->pluck('order_no')->sort()->values()->all();
+
+        $this->assertSame(['ORD-1', 'ORD-2', 'ORD-4'], $ringing());
+        $stamp = $this->getJson('/api/admin/orders/waiting')->assertJsonCount(5, 'recent')->json('stamp');
+        $this->postJson('/api/admin/orders/seen', ['ids' => [$stopped->id]])->assertNoContent();
+        $this->getJson('/api/admin/orders/ORD-2')->assertOk()->assertJsonMissingPath('seen_at');
+        $this->assertSame(['ORD-4'], $ringing());
+        $this->assertNotNull($opened->refresh()->seen_at);
+        $this->assertSame($stamp, $this->getJson('/api/admin/orders/waiting')->json('stamp')); // lists need not load again
+        $this->travel(25)->hours();
+        $this->assertSame([], $ringing());
     }
 
     public function test_cash_on_delivery_order_is_an_unpaid_sale_and_a_cancelled_order_is_none(): void

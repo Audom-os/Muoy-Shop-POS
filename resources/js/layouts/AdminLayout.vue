@@ -1,10 +1,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { alarm, stopAlarm } from '../alarm';
 import api from '../api';
 import Icon from '../components/Icon.vue';
 import LocalNotice from '../components/LocalNotice.vue';
 import NetNotice from '../components/NetNotice.vue';
+import OrderAlarm from '../components/OrderAlarm.vue';
 import PrinterDialog from '../components/PrinterDialog.vue';
 import { ROLES } from '../format';
 import { forgetAnswers } from '../kept';
@@ -37,6 +39,7 @@ async function logout() {
     if (unsent.value.length) return toast('មានវិក្កយបត្រមិនទាន់ផ្ញើ។ សូមភ្ជាប់ Internet សិន មុនចាកចេញ', true);
     try {
         await api.post('logout');
+        stopAlarm();
         auth.user = null;
         await forgetAnswers();
         clearCart();
@@ -70,6 +73,7 @@ async function logout() {
                 <p v-if="auth.user" class="px-3 pb-2"><span class="block truncate font-medium">{{ auth.user.name }}</span><span class="text-sm text-neutral-400">{{ ROLES[auth.user.role] }}</span></p>
                 <a href="/" target="_blank" class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white"><Icon name="globe" />មើល Website</a>
                 <button type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="open = false; choosing = true"><Icon name="print" />ម៉ាស៊ីនបោះពុម្ព<span class="num ml-auto text-sm text-neutral-400">{{ printer.paper }} MM</span></button>
+                <button type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="open = false; alarm.settings = true"><Icon name="bell" />សំឡេង Order<span class="ml-auto text-sm text-neutral-400">{{ alarm.sound ? 'បើក' : 'បិទ' }}</span></button>
                 <button v-if="appVersion" type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="lookForUpdate"><Icon name="download" />Update App<span class="num ml-auto text-sm text-neutral-400">{{ appVersion }}</span></button>
                 <button type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="logout"><Icon name="exit" />ចាកចេញ</button>
             </div>
@@ -85,6 +89,7 @@ async function logout() {
         </header>
         <LocalNotice />
         <NetNotice />
+        <OrderAlarm />
         <PrinterDialog v-if="choosing" />
 
         <main class="mx-auto max-w-[100rem] p-4 sm:p-6 print:p-0">

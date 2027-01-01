@@ -26,6 +26,7 @@ const paths = {
     trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
     download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
     upload: 'M12 15V4M7 9l5-5 5 5M5 20h14',
+    bell: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
     print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',
     back: 'M19 12H5M11 6l-6 6 6 6',
     phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4c0 1-1 2-2 2C10 21 3 14 3 6c0-1 1-2 2-2z',

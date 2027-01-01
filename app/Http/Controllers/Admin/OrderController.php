@@ -37,7 +37,7 @@ class OrderController extends Controller
         );
     }
 
-    /** For the number in the menu. When the Telegram bot already tells staff about new orders, there is none. */
+    /** For the number in the menu, and the sound. When the Telegram bot already tells staff about new orders, there is no number. */
     public function waiting(TelegramBot $bot): JsonResponse
     {
         $told = $bot->enabled() && User::query()->where('is_active', true)->whereNotNull('telegram_chat_id')->exists();
@@ -45,11 +45,27 @@ class OrderController extends Controller
         return response()->json([
             'count' => $told ? 0 : Order::query()->where('status', 'new')->count(),
             'stamp' => LiveStamp::admin(), // tells open pages that there is something new
+            'recent' => Order::news(),
         ]);
+    }
+
+    /** Small, because the Android app asks for it all day, also while it is closed (OrderWatch.kt there). */
+    public function pulse(): JsonResponse
+    {
+        return response()->json(['recent' => Order::news()]);
+    }
+
+    /** Someone stopped the sound: it stops on every device. */
+    public function seen(Request $request): Response
+    {
+        Order::markSeen($request->validate(['ids' => 'required|array|max:60', 'ids.*' => 'integer'])['ids']);
+
+        return response()->noContent();
     }
 
     public function show(Order $order): JsonResponse
     {
+        Order::markSeen([$order->id]);
         $order->load(['items.product:id,stock,images', 'sale:id,invoice_no,status', 'user:id,name']);
         $accepted = in_array($order->progress(), ['paid', 'confirmed'], true);
 

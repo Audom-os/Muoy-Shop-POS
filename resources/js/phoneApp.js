@@ -3,7 +3,7 @@
  * It adds «MuoyApp» to the page and its version to the browser's name (lib/shop_page.dart in the app).
  */
 const app = window.MuoyApp;
-const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more }));
+export const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more }));
 
 /** The version of the app this page is shown in, or an empty text in a browser. */
 export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)/)?.[1] ?? '' : '';
@@ -11,6 +11,9 @@ export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)
 export const printsItself = Boolean(app) && / Printer\b/.test(navigator.userAgent);
 /** The newest also hold a line to a label printer, whose language the website speaks (labelPrinter.js). */
 export const printsLabels = Boolean(app) && / Labels\b/.test(navigator.userAgent);
+/** It rings for new orders by itself, also while it is closed (alarm.js). Android 8 and newer. */
+export const ringsItself = Boolean(app) && / Rings\b/.test(navigator.userAgent);
+
 /**
  * App 1.0.0 looks for updates in a place that does not exist, and the first 1.0.2 cannot see the 1.0.2 that replaced it.
  * Their phone's browser gets the new one instead.

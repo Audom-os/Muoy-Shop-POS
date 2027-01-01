@@ -59,6 +59,12 @@ Admin → ទំនិញ → «Export Excel» ទាញយកទំនិញទ
 App ស្ថិតក្នុង folder ផ្សេង (`12.1 Muoy+Flutter_APK`) ហើយបង្ហាញ `/admin` របស់ Website នេះ។ កែ Website មិនបាច់ធ្វើ APK ថ្មីទេ។
 `resources/js/phoneApp.js` ប្រាប់ App ឱ្យបោះពុម្ព រក្សាទុកឯកសារ Excel និងឆែក Update។
 
+## សំឡេងពេលមាន Order
+
+Order ថ្មីពី Website រោទ៍ 10 វិនាទី លើកុំព្យូទ័រដែលបើក Admin ឬ POS និងលើ App Android (1.0.3 ឡើងទៅ) ទោះទូរស័ព្ទចាក់សោ ឬបិទ App។ ពេលម្នាក់មើល Order (`orders.seen_at`) គ្រប់ឧបករណ៍ឈប់រោទ៍។ បិទ/បើក និងសាក៖ ម៉ឺនុយ Admin → «សំឡេង Order»។
+
+`alarm.js` និង `OrderAlarm.vue` សម្រាប់ browser; App សួរ `/api/admin/orders/pulse` ដោយខ្លួនឯង (`OrderWatch.kt`)។
+
 ## បោះពុម្ពស្លាក Barcode
 
 Admin → ទំនិញ → «បោះពុម្ពស្លាក Barcode» (ឬរូបម៉ាស៊ីនបោះពុម្ពលើទំនិញនីមួយៗ)។ ជ្រើសទំនិញ ចំនួន ទំហំស្លាក (50×30, 40×30, 30×20 … ឬកំណត់ខ្លួនឯង) រួចបោះពុម្ព។ ម៉ាស៊ីននីមួយៗចាំការកំណត់របស់វា។

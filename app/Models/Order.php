@@ -27,11 +27,11 @@ class Order extends Model
 
     protected $attributes = ['discount_percent' => 0, 'discount' => 0];
 
-    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id', 'khqr_shown_at'];
+    protected $hidden = ['request_key', 'telegram_chat_id', 'telegram_connection', 'khqr_message_id', 'khqr_shown_at', 'seen_at'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'float', 'discount_percent' => 'float', 'discount' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime', 'khqr_shown_at' => 'datetime'];
+        return ['subtotal' => 'float', 'discount_percent' => 'float', 'discount' => 'float', 'delivery_fee' => 'float', 'total' => 'float', 'latitude' => 'float', 'longitude' => 'float', 'distance_km' => 'float', 'customer_told_at' => 'datetime', 'khqr_shown_at' => 'datetime', 'seen_at' => 'datetime'];
     }
 
     /** Addresses show the order's own number. The database's number still opens links from before. */
@@ -72,6 +72,25 @@ class Order extends Model
             ->where(fn ($q) => $q->where('khqr_shown_at', '>=', now()->subMinutes(self::PAY_MINUTES + 2))
                 ->orWhere(fn ($q) => $q->whereNotNull('khqr_message_id')->where('created_at', '>=', now()->subDay())))
             ->get()->filter(fn (self $order) => BankPayment::asked($order->total, $money['currency'] === 'KHR') === $money)->values();
+    }
+
+    /**
+     * The latest orders, for the sound of new ones. One rings until somebody of the shop has seen it on any device, or has settled it.
+     * Money alone does not stop it: the customer may have paid before any phone asked.
+     */
+    public static function news(): Collection
+    {
+        return self::query()->latest()->latest('id')->limit(5)->get(['id', 'order_no', 'name', 'total', 'status', 'seen_at', 'user_id', 'created_at'])
+            ->map(fn (self $order) => $order->only('id', 'order_no', 'name', 'total') + [
+                'rings' => $order->seen_at === null && $order->user_id === null && $order->status !== 'cancelled' && $order->created_at->gt(now()->subDay()),
+            ]);
+    }
+
+    /** @param  int[]  $ids */
+    public static function markSeen(array $ids): void
+    {
+        // Not a change of the order: the lists of the shop need not look again.
+        self::query()->whereKey($ids)->whereNull('seen_at')->toBase()->update(['seen_at' => now()]);
     }
 
     /** new, confirmed (still to pay), paid or cancelled: the order and its sale seen as one. */

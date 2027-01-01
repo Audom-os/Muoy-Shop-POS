@@ -11,6 +11,7 @@ import LocalNotice from '../../components/LocalNotice.vue';
 import LoadMore from '../../components/LoadMore.vue';
 import Modal from '../../components/Modal.vue';
 import NetNotice from '../../components/NetNotice.vue';
+import OrderAlarm from '../../components/OrderAlarm.vue';
 import NewProductDialog from '../../components/NewProductDialog.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
 import QuantityDialog from '../../components/QuantityDialog.vue';
@@ -191,6 +192,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
         </header>
         <LocalNotice />
         <NetNotice />
+        <OrderAlarm />
 
         <div class="flex min-h-0 flex-1">
             <main class="flex min-w-0 flex-1 flex-col">
