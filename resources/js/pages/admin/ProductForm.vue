@@ -105,7 +105,7 @@ function stockSaved(product) {
             <section class="panel space-y-4 p-5">
                 <FormField v-slot="{ id: f }" label="ឈ្មោះទំនិញ" :error="errors.name"><input :id="f" v-model="form.name" class="field" maxlength="150" required></FormField>
                 <FormField v-slot="{ id: f }" label="ពណ៌ / ម៉ូដ" :error="errors.variant" hint="ឧ. ពណ៌ខ្មៅ។ ទុកទទេ បើទំនិញគ្មានពណ៌ឲ្យជ្រើស"><input :id="f" v-model="form.variant" class="field" maxlength="100" :required="!!colourOf || more.length > 0"></FormField>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-2 gap-4">
                     <FormField v-slot="{ id: f }" label="ប្រភេទ" :error="errors.category_id">
                         <select :id="f" v-model="form.category_id" class="field" required><option value="" disabled>ជ្រើសប្រភេទ</option><option v-for="c in shop.categories" :key="c.id" :value="c.id">{{ c.name }}</option></select>
                     </FormField>
@@ -144,7 +144,7 @@ function stockSaved(product) {
                         <FormField v-slot="{ id: f }" label="តម្លៃលក់ ($)" :error="errors[`colours.${i}.price`]"><input :id="f" v-model="c.price" type="number" min="0" step="0.01" class="field num" :placeholder="same(form.price)"></FormField>
                         <FormField v-slot="{ id: f }" label="តម្លៃបញ្ចុះ ($)" :error="errors[`colours.${i}.sale_price`]"><input :id="f" v-model="c.sale_price" type="number" min="0" step="0.01" class="field num" :placeholder="c.price === '' ? same(form.sale_price) : ''"></FormField>
                     </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid grid-cols-2 gap-4">
                         <FormField v-if="may('stock')" v-slot="{ id: f }" label="ចំនួនដំបូង" :error="errors[`colours.${i}.stock`]"><input :id="f" v-model="c.stock" type="number" min="0" step="1" class="field num"></FormField>
                         <FormField v-slot="{ id: f }" label="កូដទំនិញ / Barcode" :error="errors[`colours.${i}.sku`]"><input :id="f" v-model="c.sku" class="field" maxlength="50" placeholder="ទុកទទេក៏បាន" @keydown.enter.prevent></FormField>
                     </div>

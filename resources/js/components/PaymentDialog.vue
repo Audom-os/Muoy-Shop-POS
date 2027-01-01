@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import api from '../api';
 import { changeFor, dateTime, KHQR_SETTINGS, khr, PAYMENTS, riel, startRiel, usd } from '../format';
-import { cart, customerDiscount, discount, discountOk, extraDiscount, promo, total } from '../posCart';
+import { cart, customerDiscount, discount, discountOk, extraDiscount, linesDiscount, promo, total } from '../posCart';
 import { shop } from '../store';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
@@ -102,6 +102,7 @@ async function pay(payment = null) {
         <div :class="code && 'grid items-start gap-5 md:grid-cols-[1fr_20rem]'">
         <form class="space-y-4" @submit.prevent="bank.watching || pay()">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
+            <p v-if="linesDiscount" class="num flex justify-between font-medium text-good"><span>បញ្ចុះលើទំនិញ</span><span>−{{ usd(linesDiscount) }}</span></p>
             <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បានបញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
             <p v-if="extraDiscount" class="num flex justify-between font-medium text-good"><span>{{ customerDiscount ? 'បញ្ចុះថែម' : 'បានបញ្ចុះតម្លៃ' }}{{ cart.unit === '$' ? '' : ` ${cart.extra}%` }}</span><span>−{{ usd(extraDiscount) }}</span></p>
             <p v-if="!discountOk" class="text-[15px] text-bad" role="alert">បញ្ចុះតម្លៃច្រើនពេក</p>

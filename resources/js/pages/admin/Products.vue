@@ -129,10 +129,10 @@ function stockSaved() {
             <select v-model="filters.stock" class="field" aria-label="ស្តុក">
                 <option value="">ស្តុកទាំងអស់</option><option value="low">ជិតអស់</option><option value="out">អស់ស្តុក</option>
             </select>
-            <select v-if="promotions.length" v-model="filters.promotion" class="field max-lg:col-span-2 lg:w-44" aria-label="Promotion">
+            <select v-if="promotions.length" v-model="filters.promotion" class="field lg:w-44" aria-label="Promotion">
                 <option value="">Promotion ទាំងអស់</option><option v-for="p in promotions" :key="p.id" :value="p.id">មើលតែ {{ p.name }}</option>
             </select>
-            <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink max-lg:col-span-2"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
+            <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink px-3" :class="!promotions.length && 'max-lg:col-span-2'"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
         </div>
         <div v-if="may('products') && !choosing" class="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
             <button type="button" class="btn btn-line" :disabled="exporting" @click="exportAll"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'Export Excel' }}</button>

@@ -62,13 +62,13 @@ async function print(narrow) {
     <p v-if="error" class="py-20 text-center text-bad">{{ error }}</p>
     <p v-else-if="!sale" class="py-20 text-center text-soft">កំពុងផ្ទុក…</p>
     <div v-else class="mx-auto max-w-2xl">
-        <div class="no-print mb-4 flex flex-wrap gap-2">
+        <div class="no-print mb-4 grid grid-cols-2 gap-2 *:px-3! sm:flex sm:flex-wrap">
             <RouterLink :to="{ name: 'sales' }" class="btn btn-line"><Icon name="back" />ការលក់</RouterLink>
             <button type="button" class="btn btn-line" @click="print(false)"><Icon name="print" />បោះពុម្ព A4</button>
             <button type="button" class="btn btn-line" @click="print(true)"><Icon name="print" />បង្កាន់ដៃតូច</button>
             <button v-if="sale.status === 'unpaid'" type="button" class="btn btn-dark" @click="dialog = 'pay'">ទទួលប្រាក់</button>
             <button v-if="may('payment_edit') && sale.status === 'paid'" type="button" class="btn btn-line" @click="editMethod"><Icon name="edit" />កែវិធីបង់ប្រាក់</button>
-            <button v-if="may('sales_cancel') && sale.status !== 'cancelled'" type="button" class="btn btn-bad ml-auto" @click="dialog = 'cancel'">បោះបង់ការលក់</button>
+            <button v-if="may('sales_cancel') && sale.status !== 'cancelled'" type="button" class="btn btn-bad sm:ml-auto" @click="dialog = 'cancel'">បោះបង់ការលក់</button>
         </div>
 
         <Receipt v-if="small" :sale="sale" class="hidden print:block" />

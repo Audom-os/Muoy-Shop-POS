@@ -77,21 +77,21 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
 
 <template>
     <div class="space-y-5">
-        <div class="flex flex-wrap items-center gap-2">
-            <button v-for="[text, from, to] in presets" :key="text" type="button" class="btn px-4" :class="range.from === from && range.to === to ? 'btn-dark' : 'btn-line'" @click="Object.assign(range, { from, to })">{{ text }}</button>
-            <div class="flex flex-wrap items-center gap-2 lg:ml-auto">
-                <input v-model="range.from" type="date" class="field w-auto" :max="range.to" aria-label="ពីថ្ងៃ"><span>–</span><input v-model="range.to" type="date" class="field w-auto" :min="range.from" aria-label="ដល់ថ្ងៃ">
-                <button type="button" class="btn btn-line border-ink px-4" :disabled="exporting || !data?.totals.orders" @click="exportExcel"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'ទាញយក Excel' }}</button>
+        <div class="grid grid-cols-3 items-center gap-2 sm:flex sm:flex-wrap">
+            <button v-for="[text, from, to] in presets" :key="text" type="button" class="btn px-2 sm:px-4" :class="range.from === from && range.to === to ? 'btn-dark' : 'btn-line'" @click="Object.assign(range, { from, to })">{{ text }}</button>
+            <div class="col-span-3 grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap lg:ml-auto">
+                <input v-model="range.from" type="date" class="field sm:w-auto" :max="range.to" aria-label="ពីថ្ងៃ"><span class="max-sm:hidden">–</span><input v-model="range.to" type="date" class="field sm:w-auto" :min="range.from" aria-label="ដល់ថ្ងៃ">
+                <button type="button" class="btn btn-line border-ink px-4 max-sm:col-span-2" :disabled="exporting || !data?.totals.orders" @click="exportExcel"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'ទាញយក Excel' }}</button>
             </div>
         </div>
 
         <p v-if="!data" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
         <div v-else class="space-y-5" :class="loading && 'opacity-60'">
-            <section class="panel grid grid-cols-2" :class="may('cost') ? 'lg:grid-cols-4' : 'lg:grid-cols-3'" aria-label="សង្ខេប">
-                <div class="p-5"><p class="text-soft">ចំណូល</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.revenue) }}</p></div>
-                <div v-if="may('cost')" class="p-5"><p class="text-soft">ចំណេញ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.profit) }}</p><p class="num text-sm text-soft">{{ margin }}% នៃចំណូល</p></div>
-                <div class="p-5"><p class="text-soft">វិក្កយបត្រ</p><p class="text-2xl leading-normal font-bold">{{ data.totals.orders }}</p></div>
-                <div class="p-5"><p class="text-soft">បានបញ្ចុះតម្លៃ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.discount) }}</p></div>
+            <section class="panel grid grid-cols-2 gap-px overflow-hidden bg-line! *:bg-white *:p-4 sm:*:p-5" :class="may('cost') ? 'lg:grid-cols-4' : 'lg:grid-cols-3'" aria-label="សង្ខេប">
+                <div :class="!may('cost') && 'max-lg:col-span-2'"><p class="text-soft">ចំណូល</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.revenue) }}</p></div>
+                <div v-if="may('cost')"><p class="text-soft">ចំណេញ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.profit) }}</p><p class="num text-sm text-soft">{{ margin }}% នៃចំណូល</p></div>
+                <div><p class="text-soft">វិក្កយបត្រ</p><p class="text-2xl leading-normal font-bold">{{ data.totals.orders }}</p></div>
+                <div><p class="text-soft">បានបញ្ចុះតម្លៃ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.discount) }}</p></div>
             </section>
 
             <p v-if="!data.totals.orders" class="panel py-16 text-center text-soft">គ្មានការលក់ក្នុងរយៈពេលនេះទេ</p>
@@ -101,14 +101,14 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                         <h2 class="text-lg">ប្រាក់ទទួលបាន <span class="num">{{ usd(money.received) }}</span></h2>
                         <p class="text-sm text-soft">គិតតាមថ្ងៃលក់</p>
                     </div>
-                    <div class="grid border-t border-line max-md:divide-y sm:grid-cols-2 xl:grid-cols-4 divide-line">
-                        <div v-for="(text, key) in PAYMENTS" :key="key" class="p-5">
+                    <div class="grid grid-cols-2 gap-px overflow-hidden rounded-b-xl border-t border-line bg-line *:bg-white *:p-4 sm:*:p-5 xl:grid-cols-4">
+                        <div v-for="(text, key) in PAYMENTS" :key="key">
                             <p class="font-medium">{{ text }}</p>
                             <p class="num text-2xl leading-normal font-bold">{{ usd(money[key].revenue) }}</p>
                             <p class="num text-sm text-soft">{{ khr(money[key].revenue) }}</p>
                             <p class="num text-sm text-soft">{{ money[key].orders }} វិក្កយបត្រ · {{ share(money[key]) }}</p>
                         </div>
-                        <div class="p-5">
+                        <div>
                             <p class="font-medium">នៅជំពាក់</p>
                             <p class="num text-2xl leading-normal font-bold" :class="money.unpaid.revenue > 0 && 'text-warn'">{{ usd(money.unpaid.revenue) }}</p>
                             <p class="num text-sm text-soft">{{ money.unpaid.orders }} វិក្កយបត្រ · {{ share(money.unpaid) }}</p>

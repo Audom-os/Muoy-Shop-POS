@@ -23,24 +23,34 @@ const cents = (n) => Math.round((Number(n) || 0) * 100);
 export const promo = computed(() => freePieces(cart.items));
 export const lineTotal = (item, free = promo.value.free) => (cents(item.price) * (item.quantity - (free.get(item.id) ?? 0))) / 100;
 export const count = computed(() => cart.items.reduce((n, i) => n + i.quantity, 0));
-export const subtotal = computed(() => cart.items.reduce((sum, i) => sum + cents(lineTotal(i)), 0) / 100);
-/** Not discounted: items on a promotion (never a second time) and those marked so in the cart. */
-export const fullPrice = (item) => Boolean(item.promo || item.fixed);
-/** The customer's own percentage first, then what was typed in; `room` is the most that may be typed in as dollars. */
-function discounts({ items, extra, unit, customer }, free) {
-    const base = items.filter((i) => !fullPrice(i)).reduce((sum, i) => sum + cents(lineTotal(i, free)), 0);
+/** What was taken off one line by hand. An item on a promotion is not discounted a second time. */
+export function lineDiscount(item, free = promo.value.free) {
+    const full = cents(lineTotal(item, free));
+    if (item.promo || !(Number(item.off) > 0)) return 0;
+    return Math.min(full, item.offUnit === '$' ? cents(item.off) : Math.round((full * Number(item.off)) / 100)) / 100;
+}
+export const lineOk = (item) => item.promo || !item.off || (Number(item.off) > 0 && (item.offUnit === '$' ? cents(item.off) <= cents(lineTotal(item)) : Number(item.off) <= 100));
+/** The lines after their own discounts, then the customer's percentage, then what was typed in; `room` is the most that may be typed in as dollars. */
+function sums({ items, extra, unit, customer }, free) {
+    const net = (list) => list.reduce((sum, i) => sum + cents(lineTotal(i, free)) - cents(lineDiscount(i, free)), 0);
+    const base = net(items.filter((i) => !i.promo));
     const percent = (n) => Math.round((base * (Number(n) || 0)) / 100);
+    const goods = net(items);
     const own = percent(customer?.discount);
     const room = Math.max(0, base - own);
-    return { own: own / 100, extra: (unit === '$' ? Math.min(cents(extra), room) : percent(extra)) / 100, room: room / 100 };
+    const more = unit === '$' ? Math.min(cents(extra), room) : percent(extra);
+    return { goods: goods / 100, lines: items.reduce((sum, i) => sum + cents(lineDiscount(i, free)), 0) / 100, own: own / 100, extra: more / 100, room: room / 100, total: (goods - own - more) / 100 };
 }
-const off = computed(() => discounts(cart, promo.value.free));
-export const customerDiscount = computed(() => off.value.own);
-export const extraDiscount = computed(() => off.value.extra);
-export const discountRoom = computed(() => off.value.room);
-export const discountOk = computed(() => Number(cart.extra) >= 0 && (cart.unit === '$' ? cents(cart.extra) <= cents(off.value.room) : Number(cart.extra) + (cart.customer?.discount ?? 0) <= 100));
-export const discount = computed(() => (cents(customerDiscount.value) + cents(extraDiscount.value)) / 100);
-export const total = computed(() => (cents(subtotal.value) - cents(discount.value)) / 100);
+const now = computed(() => sums(cart, promo.value.free));
+export const subtotal = computed(() => now.value.goods);
+export const linesDiscount = computed(() => now.value.lines);
+export const customerDiscount = computed(() => now.value.own);
+export const extraDiscount = computed(() => now.value.extra);
+export const discountRoom = computed(() => now.value.room);
+export const extraOk = computed(() => Number(cart.extra) >= 0 && (cart.unit === '$' ? cents(cart.extra) <= cents(now.value.room) : Number(cart.extra) + (cart.customer?.discount ?? 0) <= 100));
+export const discountOk = computed(() => extraOk.value && cart.items.every(lineOk));
+export const discount = computed(() => (cents(now.value.lines) + cents(now.value.own) + cents(now.value.extra)) / 100);
+export const total = computed(() => now.value.total);
 
 /** Carts put aside while their customers fetch something more. Kept by this browser, so a refresh does not lose them. */
 const STORE = 'muoy-pos-drafts';
@@ -60,11 +70,7 @@ function keep(list) {
     try { localStorage.setItem(STORE, JSON.stringify(list)); } catch { /* they last until the page is closed */ }
 }
 
-export function draftTotal(draft) {
-    const { free } = freePieces(draft.items);
-    const { own, extra } = discounts(draft, free);
-    return (draft.items.reduce((sum, i) => sum + cents(lineTotal(i, free)), 0) - cents(own) - cents(extra)) / 100;
-}
+export const draftTotal = (draft) => sums(draft, freePieces(draft.items).free).total;
 
 export function holdCart() {
     if (!cart.items.length) return;
@@ -90,7 +96,7 @@ export function addToCart(product) {
         item.stock = product.stock;
         item.quantity++;
     } else {
-        cart.items.push({ id: product.id, name: product.name, price: product.selling_price, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family: product.group_id ?? product.id });
+        cart.items.push({ id: product.id, name: product.name, price: product.selling_price, image: product.images?.[0] ?? null, icon: product.category?.icon, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family: product.group_id ?? product.id });
     }
 }
 

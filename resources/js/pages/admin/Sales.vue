@@ -14,14 +14,14 @@ const { page, loading, load } = usePage('admin/sales', filters);
 
 <template>
     <div class="space-y-4">
-        <div class="grid gap-3 panel p-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
-            <SearchBox v-model="filters.search" placeholder="លេខវិក្កយបត្រ ឈ្មោះ ឬលេខទូរស័ព្ទ" aria-label="ស្វែងរក" />
-            <select v-model="filters.status" class="field" aria-label="ស្ថានភាព">
+        <div class="panel grid grid-cols-2 gap-3 p-4 lg:grid-cols-[1fr_auto_auto_auto]">
+            <div class="max-lg:col-span-2"><SearchBox v-model="filters.search" placeholder="លេខវិក្កយបត្រ ឈ្មោះ ឬលេខទូរស័ព្ទ" aria-label="ស្វែងរក" /></div>
+            <select v-model="filters.status" class="field max-lg:col-span-2" aria-label="ស្ថានភាព">
                 <option value="">ស្ថានភាពទាំងអស់</option>
                 <option v-for="(text, key) in STATUSES" :key="key" :value="key">{{ text }}</option>
             </select>
-            <label class="flex items-center gap-2 text-[15px] text-soft"><span class="w-8 shrink-0">ពី</span><input v-model="filters.from" type="date" class="field"></label>
-            <label class="flex items-center gap-2 text-[15px] text-soft"><span class="w-8 shrink-0">ដល់</span><input v-model="filters.to" type="date" class="field"></label>
+            <label class="flex gap-x-2 text-[15px] text-soft max-sm:flex-col sm:items-center"><span class="shrink-0">ពីថ្ងៃ</span><input v-model="filters.from" type="date" class="field"></label>
+            <label class="flex gap-x-2 text-[15px] text-soft max-sm:flex-col sm:items-center"><span class="shrink-0">ដល់ថ្ងៃ</span><input v-model="filters.to" type="date" class="field"></label>
         </div>
         <p v-if="filters.customer" class="text-[15px]">បង្ហាញតែអតិថិជនម្នាក់ · <button type="button" class="link" @click="filters.customer = ''">បង្ហាញទាំងអស់</button></p>
 

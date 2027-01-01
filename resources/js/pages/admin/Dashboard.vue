@@ -18,30 +18,30 @@ onLive('admin', () => api.get('admin/dashboard').then((d) => { data.value = d; }
     <p v-if="error" class="py-20 text-center text-bad">{{ error }}</p>
     <p v-else-if="!data" class="py-20 text-center text-soft">កំពុងផ្ទុក…</p>
     <div v-else class="space-y-5">
-        <section class="panel grid divide-line max-lg:divide-y lg:divide-x" :class="may('cost') ? 'lg:grid-cols-[1.5fr_1fr_1fr_1fr]' : 'lg:grid-cols-[1.5fr_1fr_1fr]'" aria-label="សង្ខេប">
-            <div class="p-5">
+        <section class="panel grid grid-cols-2 gap-px overflow-hidden bg-line! *:bg-white *:p-4 sm:*:p-5" :class="may('cost') ? 'lg:grid-cols-[1.5fr_1fr_1fr_1fr]' : 'lg:grid-cols-[1.5fr_1fr_1fr]'" aria-label="សង្ខេប">
+            <div :class="!may('cost') && 'max-lg:col-span-2'">
                 <p class="text-soft">លក់បានថ្ងៃនេះ</p>
-                <p class="text-4xl leading-normal font-bold">{{ usd(data.today.revenue) }}</p>
-                <p class="num text-[15px] text-soft">{{ khr(data.today.revenue) }} · {{ data.today.orders }} វិក្កយបត្រ</p>
+                <p class="text-2xl leading-normal lg:text-4xl font-bold">{{ usd(data.today.revenue) }}</p>
+                <p class="num text-[15px] text-soft">{{ khr(data.today.revenue) }} <span class="whitespace-nowrap">· {{ data.today.orders }} វិក្កយបត្រ</span></p>
             </div>
-            <div class="p-5">
+            <div>
                 <p class="text-soft">លក់បានម្សិលមិញ</p>
                 <p class="text-2xl leading-normal font-bold">{{ usd(data.yesterday.revenue) }}</p>
                 <p class="num text-[15px] text-soft">{{ data.yesterday.orders }} វិក្កយបត្រ</p>
             </div>
-            <div v-if="may('cost')" class="p-5">
+            <div v-if="may('cost')">
                 <p class="text-soft">ចំណេញថ្ងៃនេះ</p>
                 <p class="text-2xl leading-normal font-bold">{{ usd(data.today.profit) }}</p>
                 <p class="text-[15px] text-soft">លក់ ដក ថ្លៃដើម</p>
             </div>
-            <RouterLink :to="{ name: 'sales', query: { status: 'unpaid' } }" class="block p-5 hover:bg-mist">
+            <RouterLink :to="{ name: 'sales', query: { status: 'unpaid' } }" class="block hover:bg-mist!">
                 <p class="text-soft">អតិថិជនជំពាក់</p>
                 <p class="text-2xl leading-normal font-bold" :class="data.owed > 0 && 'text-warn'">{{ usd(data.owed) }}</p>
                 <p class="num text-[15px] text-soft underline underline-offset-4">{{ data.owed_count }} វិក្កយបត្រ</p>
             </RouterLink>
         </section>
 
-        <div class="grid gap-5 lg:grid-cols-[1.7fr_1fr]">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-[1.7fr_1fr]">
             <section class="panel p-5">
                 <h2 class="mb-2 text-lg">ចំណូល 14 ថ្ងៃចុងក្រោយ</h2>
                 <BarChart :days="data.daily" />

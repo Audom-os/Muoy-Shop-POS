@@ -68,13 +68,13 @@ async function saveAccount() {
             <p class="mb-4 text-[15px] text-soft">បង្ហាញលើ Website និងវិក្កយបត្រ</p>
             <p v-if="!ready" class="py-10 text-center text-soft">កំពុងផ្ទុក…</p>
             <template v-else>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <FormField v-for="[key, label, placeholder] in fields" :key="key" v-slot="{ id }" :label="label" :error="errors[key]"><input :id="id" v-model="form[key]" class="field" :placeholder="placeholder"></FormField>
+                <div class="grid grid-cols-2 items-end gap-4">
+                    <FormField v-for="[key, label, placeholder] in fields" :key="key" v-slot="{ id }" :class="/address|link|url|telegram|facebook|tiktok/.test(key) && 'max-sm:col-span-2'" :label="label" :error="errors[key]"><input :id="id" v-model="form[key]" class="field" :placeholder="placeholder"></FormField>
                     <FormField v-slot="{ id }" label="អត្រាប្ដូរប្រាក់ ($1 = ៛)" :error="errors.exchange_rate"><input :id="id" v-model="form.exchange_rate" type="number" min="1" step="1" class="field num" required></FormField>
                 </div>
                 <h3 class="mt-6 text-base">ការបញ្ជាទិញលើ Website</h3>
                 <p class="mb-3 text-[15px] text-soft">ទុកទទេ បើចង់ប្រាប់ភ្ញៀវដោយខ្លួនឯង។ វាយ 0 សម្រាប់ដឹកឥតគិតថ្លៃ។</p>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-2 items-end gap-4">
                     <FormField v-slot="{ id }" label="ថ្លៃដឹកក្នុងសៀមរាប ($)" :error="errors.delivery_siem_reap"><input :id="id" v-model="form.delivery_siem_reap" type="number" min="0" step="0.01" class="field num"></FormField>
                     <FormField v-for="(name, key) in COURIERS" :key="key" v-slot="{ id }" :label="`តាមខេត្ត៖ ${name} ($)`" :error="errors[`delivery_${key}`]"><input :id="id" v-model="form[`delivery_${key}`]" type="number" min="0" step="0.01" class="field num"></FormField>
                     <FormField v-slot="{ id }" label="ប្ដូរ/សងបានក្នុង (ថ្ងៃ)" :error="errors.return_days"><input :id="id" v-model="form.return_days" type="number" min="0" step="1" class="field num"></FormField>
@@ -85,7 +85,7 @@ async function saveAccount() {
                 <p v-if="!place" class="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">មិនទាន់ដាក់ទីតាំងហាងទេ។ វេបសាយមិនទាន់អាចគណនាថ្លៃ Grab បានឡើយ។</p>
                 <div v-else-if="moved" class="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ទីតាំងថ្មីមិនទាន់រក្សាទុកទេ<button class="btn btn-dark" :disabled="busy === 'shop'">រក្សាទុកទីតាំង</button></div>
                 <p v-if="errors.shop_lat || errors.shop_lng" class="mt-1 text-sm text-bad">ទីតាំងត្រូវនៅក្នុងប្រទេសកម្ពុជា</p>
-                <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                <div class="mt-4 grid grid-cols-2 items-end gap-4 sm:grid-cols-3">
                     <FormField v-slot="{ id }" label="ថ្លៃដើម (៛)" :error="errors.grab_base"><input :id="id" v-model="form.grab_base" type="number" min="0" step="100" class="field num" required></FormField>
                     <FormField v-slot="{ id }" label="ក្នុង 1 km (៛)" :error="errors.grab_per_km"><input :id="id" v-model="form.grab_per_km" type="number" min="0" step="100" class="field num" required></FormField>
                     <FormField v-slot="{ id }" label="តិចបំផុត (៛)" :error="errors.grab_min"><input :id="id" v-model="form.grab_min" type="number" min="0" step="100" class="field num" required></FormField>

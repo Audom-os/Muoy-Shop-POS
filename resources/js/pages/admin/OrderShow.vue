@@ -69,13 +69,13 @@ async function act(action, data, done) {
     <p v-if="error" class="py-20 text-center text-bad">{{ error }}</p>
     <p v-else-if="!order" class="py-20 text-center text-soft">កំពុងផ្ទុក…</p>
     <div v-else class="mx-auto max-w-2xl">
-        <div class="mb-4 flex flex-wrap gap-2">
+        <div class="mb-4 grid grid-cols-2 gap-2 *:px-3! sm:flex sm:flex-wrap">
             <RouterLink :to="{ name: 'orders' }" class="btn btn-line"><Icon name="back" />ការបញ្ជាទិញ</RouterLink>
             <RouterLink v-if="order.sale" :to="{ name: 'sale', params: { id: order.sale.id } }" class="btn btn-line"><Icon name="receipt" />{{ order.sale.invoice_no }}</RouterLink>
             <button v-if="unpaid && banks.length" type="button" class="btn btn-line" @click="bank = banks[0]; dialog = 'khqr'">QR បង់ប្រាក់</button>
             <template v-if="order.status === 'new'">
                 <button type="button" class="btn btn-dark" @click="dialog = 'accept'"><Icon name="check" />ទទួលការបញ្ជាទិញ</button>
-                <button type="button" class="btn btn-bad ml-auto" @click="dialog = 'cancel'">បោះបង់</button>
+                <button type="button" class="btn btn-bad sm:ml-auto" @click="dialog = 'cancel'">បោះបង់</button>
             </template>
         </div>
 
@@ -98,7 +98,7 @@ async function act(action, data, done) {
                 <StatusBadge :status="order.status" />
             </header>
 
-            <dl class="mt-5 grid gap-4 rounded-lg bg-mist p-4 sm:grid-cols-2">
+            <dl class="mt-5 grid grid-cols-2 gap-4 rounded-lg bg-mist p-4">
                 <div><dt class="text-sm text-soft">អតិថិជន</dt><dd class="font-medium wrap-break-word">{{ order.name }}</dd><dd><a :href="`tel:${order.phone}`" class="link num">{{ order.phone }}</a></dd></div>
                 <div><dt class="text-sm text-soft">ដឹកទៅ {{ deliveryText(order) }}</dt><dd class="wrap-break-word">{{ order.address }}</dd><dd v-if="mapUrl(order)"><a :href="mapUrl(order)" target="_blank" rel="noopener" class="link">បើកផែនទី</a></dd></div>
                 <div><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ orderPayment(order) }}</dd></div>
