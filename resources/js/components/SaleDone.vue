@@ -1,7 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { changeFor, dateTime, invoiceMoney, khr, paymentText, riel, toRiel, usd } from '../format';
+import { choosing, printer, printing, printReceipt } from '../printer';
 import Icon from './Icon.vue';
+import PrinterDialog from './PrinterDialog.vue';
 import Receipt from './Receipt.vue';
 
 /** Shown by the POS after a sale: the change to hand back, a summary, and the receipt. */
@@ -32,7 +34,6 @@ const facts = computed(() => [
     ['អតិថិជន', props.sale.customer?.name ?? 'អតិថិជនទូទៅ'],
     ['ចំនួនទំនិញ', props.sale.items.reduce((n, i) => n + i.quantity, 0)],
 ].filter(Boolean));
-const print = () => window.print();
 </script>
 
 <template>
@@ -64,7 +65,10 @@ const print = () => window.print();
 
                     <div class="mt-auto grid gap-3 pt-6 sm:grid-cols-2">
                         <button ref="nextButton" type="button" class="btn btn-dark min-h-14 text-lg" @click="$emit('next')"><Icon name="plus" />ការលក់ថ្មី</button>
-                        <button type="button" class="btn btn-line min-h-14 text-base" @click="print"><Icon name="print" />បោះពុម្ពបង្កាន់ដៃ</button>
+                        <div class="flex gap-2">
+                            <button type="button" class="btn btn-line min-h-14 flex-1 px-3 text-base" :disabled="printing" @click="printReceipt"><Icon name="print" />{{ printing ? 'កំពុងបោះពុម្ព…' : 'បោះពុម្ពបង្កាន់ដៃ' }}</button>
+                            <button type="button" class="btn btn-line num min-h-14 px-3 text-sm" aria-label="ទំហំក្រដាស និងម៉ាស៊ីនបោះពុម្ព" @click="choosing = true"><Icon name="gear" />{{ printer.paper }}</button>
+                        </div>
                     </div>
                 </section>
                 <section class="flex items-start justify-center border-line bg-neutral-200/60 p-5 max-md:border-t md:border-l md:py-8 print:block print:border-0 print:bg-white print:p-0" aria-label="បង្កាន់ដៃ">
@@ -72,5 +76,6 @@ const print = () => window.print();
                 </section>
             </div>
         </main>
+        <PrinterDialog v-if="choosing" />
     </div>
 </template>

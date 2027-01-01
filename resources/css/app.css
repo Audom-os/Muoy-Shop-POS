@@ -75,9 +75,12 @@
     *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 
-/* Till receipt: sized for 80mm paper; the printer driver sets the paper length. */
+/* Till receipt: as wide as 58 or 80mm paper prints (resources/js/printer.js); the printer driver sets the paper length. */
 @page receipt { margin: 3mm; }
+@page strip { margin: 0; }
 .receipt { page: receipt; width: 72mm; max-width: 100%; font-size: 13px; line-height: 1.6; }
+[data-paper='58'] .receipt { width: 48mm; font-size: 12px; }
+[data-strip] .receipt { page: strip; }
 
 @media print {
     .no-print { display: none !important; }

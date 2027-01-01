@@ -7,11 +7,30 @@ const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more
 
 /** The version of the app this page is shown in, or an empty text in a browser. */
 export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)/)?.[1] ?? '' : '';
-/** App 1.0.0 looks for updates in a place that does not exist. Its phone's browser gets the new one instead. */
-export const mustReplace = appVersion === '1.0.0';
+/** Newer apps print straight to a receipt printer. */
+export const printsItself = Boolean(app) && / Printer\b/.test(navigator.userAgent);
+/**
+ * App 1.0.0 looks for updates in a place that does not exist, and the first 1.0.2 cannot see the 1.0.2 that replaced it.
+ * Their phone's browser gets the new one instead.
+ */
+export const mustReplace = appVersion === '1.0.0' || (appVersion === '1.0.2' && !printsItself);
 export const lookForUpdate = () => {
     if (mustReplace) location.href = 'https://github.com/Audom-os/Muoy-Shop-APK/releases/latest/download/Muoy-Shop.apk';
     else tell('update');
+};
+
+export const openBluetooth = () => tell('bluetooth');
+
+const waiting = new Map();
+/** Asks the app something it answers (_answer in lib/shop_page.dart). */
+export const asks = (what, more) => new Promise((resolve) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    waiting.set(id, resolve);
+    tell(what, { id, ...more });
+});
+window.muoyAnswer = (id, answer) => {
+    waiting.get(id)?.(answer);
+    waiting.delete(id);
 };
 
 if (app) {

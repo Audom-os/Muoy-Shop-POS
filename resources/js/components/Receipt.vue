@@ -18,7 +18,7 @@ const change = computed(() => (props.sale.in_riel
         <p class="mt-1 text-center">{{ shop.settings.phone }}<br v-if="addressText">{{ addressText }}</p>
 
         <div class="mt-2 border-t border-dashed border-ink pt-2">
-            <p class="flex justify-between gap-2"><span>{{ sale.invoice_no }}</span><span>{{ dateTime(sale.sold_at) }}</span></p>
+            <p class="flex flex-wrap justify-between gap-x-2"><span>{{ sale.invoice_no }}</span><span>{{ dateTime(sale.sold_at) }}</span></p>
             <p v-if="sale.customer">អតិថិជន៖ {{ sale.customer.name }}</p>
         </div>
 

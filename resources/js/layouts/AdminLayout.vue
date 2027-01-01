@@ -4,10 +4,12 @@ import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import Icon from '../components/Icon.vue';
 import LocalNotice from '../components/LocalNotice.vue';
+import PrinterDialog from '../components/PrinterDialog.vue';
 import { ROLES } from '../format';
 import { useNewOrders } from '../newOrders';
 import { appVersion, lookForUpdate } from '../phoneApp';
 import { clearCart } from '../posCart';
+import { choosing, printer } from '../printer';
 import { adminHome, auth, loadShop, mayOpen, shop, toastError } from '../store';
 
 const route = useRoute();
@@ -61,6 +63,7 @@ async function logout() {
             <div class="border-t border-white/15 p-3 text-[15px]">
                 <p v-if="auth.user" class="px-3 pb-2"><span class="block truncate font-medium">{{ auth.user.name }}</span><span class="text-sm text-neutral-400">{{ ROLES[auth.user.role] }}</span></p>
                 <a href="/" target="_blank" class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white"><Icon name="globe" />មើល Website</a>
+                <button type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="open = false; choosing = true"><Icon name="print" />ម៉ាស៊ីនបោះពុម្ព<span class="num ml-auto text-sm text-neutral-400">{{ printer.paper }} MM</span></button>
                 <button v-if="appVersion" type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="lookForUpdate"><Icon name="download" />Update App<span class="num ml-auto text-sm text-neutral-400">{{ appVersion }}</span></button>
                 <button type="button" class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-neutral-300 hover:bg-white/10 hover:text-white" @click="logout"><Icon name="exit" />ចាកចេញ</button>
             </div>
@@ -75,6 +78,7 @@ async function logout() {
             </div>
         </header>
         <LocalNotice />
+        <PrinterDialog v-if="choosing" />
 
         <main class="mx-auto max-w-[100rem] p-4 sm:p-6 print:p-0">
             <RouterView :key="route.path" />

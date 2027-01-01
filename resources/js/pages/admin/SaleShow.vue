@@ -10,6 +10,7 @@ import Receipt from '../../components/Receipt.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
 import { CHANNELS, dateTime, invoiceMoney, khr, PAYMENTS, paymentText, riel, rielKind, startRiel, usd } from '../../format';
 import { onLive } from '../../live';
+import { printing, printReceipt } from '../../printer';
 import { addressText, may, shop, toast, toastError } from '../../store';
 
 const route = useRoute();
@@ -54,7 +55,8 @@ const small = ref(false); // print the narrow till receipt instead of the full i
 async function print(narrow) {
     small.value = narrow;
     await nextTick();
-    window.print();
+    if (narrow) await printReceipt();
+    else window.print();
 }
 </script>
 
@@ -65,7 +67,7 @@ async function print(narrow) {
         <div class="no-print mb-4 grid grid-cols-2 gap-2 *:px-3! sm:flex sm:flex-wrap">
             <RouterLink :to="{ name: 'sales' }" class="btn btn-line"><Icon name="back" />ការលក់</RouterLink>
             <button type="button" class="btn btn-line" @click="print(false)"><Icon name="print" />បោះពុម្ព A4</button>
-            <button type="button" class="btn btn-line" @click="print(true)"><Icon name="print" />បង្កាន់ដៃតូច</button>
+            <button type="button" class="btn btn-line" :disabled="printing" @click="print(true)"><Icon name="print" />បង្កាន់ដៃតូច</button>
             <button v-if="sale.status === 'unpaid'" type="button" class="btn btn-dark" @click="dialog = 'pay'">ទទួលប្រាក់</button>
             <button v-if="may('payment_edit') && sale.status === 'paid'" type="button" class="btn btn-line" @click="editMethod"><Icon name="edit" />កែវិធីបង់ប្រាក់</button>
             <button v-if="may('sales_cancel') && sale.status !== 'cancelled'" type="button" class="btn btn-bad sm:ml-auto" @click="dialog = 'cancel'">បោះបង់ការលក់</button>
