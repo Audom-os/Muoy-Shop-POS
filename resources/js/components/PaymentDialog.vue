@@ -103,8 +103,8 @@ async function pay(payment = null) {
         <form class="space-y-4" @submit.prevent="bank.watching || pay()">
             <p class="num flex items-baseline justify-between"><span>ត្រូវបង់</span><span class="text-right"><b class="block text-3xl leading-tight">{{ usd(total) }}</b><span class="text-soft">{{ khr(total) }}</span></span></p>
             <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បានបញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
-            <p v-if="extraDiscount" class="num flex justify-between font-medium text-good"><span>{{ customerDiscount ? 'បញ្ចុះថែម' : 'បានបញ្ចុះតម្លៃ' }} {{ cart.extra }}%</span><span>−{{ usd(extraDiscount) }}</span></p>
-            <p v-if="!discountOk" class="text-[15px] text-bad" role="alert">បញ្ចុះតម្លៃលើស 100%</p>
+            <p v-if="extraDiscount" class="num flex justify-between font-medium text-good"><span>{{ customerDiscount ? 'បញ្ចុះថែម' : 'បានបញ្ចុះតម្លៃ' }}{{ cart.unit === '$' ? '' : ` ${cart.extra}%` }}</span><span>−{{ usd(extraDiscount) }}</span></p>
+            <p v-if="!discountOk" class="text-[15px] text-bad" role="alert">បញ្ចុះតម្លៃច្រើនពេក</p>
 
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <label v-for="[key, text] in modes" :key="key" class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-2 text-[15px] font-medium has-focus-visible:outline-2" :class="form.mode === key ? 'border-ink bg-ink text-white' : 'border-line'">
