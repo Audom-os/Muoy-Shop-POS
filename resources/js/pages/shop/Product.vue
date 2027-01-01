@@ -109,7 +109,7 @@ const telegram = computed(() => {
                     <s v-if="product.sale_price != null" class="text-xl text-soft">{{ usd(product.price) }}</s>
                 </p>
                 <p class="num text-lg text-soft">{{ khr(price) }}</p>
-                <p v-if="product.promo" class="num mt-4 rounded-lg bg-bad-bg px-4 py-3 text-bad"><b>{{ product.promo.name }}</b><template v-if="product.promo.free"> — យក {{ product.promo.buy + product.promo.free }} បង់តែ {{ product.promo.buy }}<template v-if="options.length > 1">។ ពណ៌ណាក៏បាន</template></template><template v-else-if="product.promo.name !== promoText(product.promo)"> — {{ promoText(product.promo) }}</template></p>
+                <p v-if="product.promo" class="num mt-4 rounded-lg bg-bad-bg px-4 py-3 text-bad"><b>{{ product.promo.name }}</b><template v-if="product.promo.free"> — យក {{ product.promo.buy + product.promo.free }} បង់តែ {{ product.promo.buy }}។ លាយទំនិញក្នុងប្រភេទ «{{ product.category.name }}» ដែលមាន Promotion នេះក៏បាន ថែមមុខថោកជាងគេ</template><template v-else-if="product.promo.name !== promoText(product.promo)"> — {{ promoText(product.promo) }}</template></p>
                 <ColourPicker v-if="options.length > 1" class="mt-6" :options="options" :selected="product.id" @pick="pick" />
                 <p class="mt-4 font-medium" :class="product.in_stock ? 'text-good' : 'text-bad'">{{ product.in_stock ? 'មានក្នុងស្តុក' : 'អស់ស្តុក — សួរហាងពីថ្ងៃមកថ្មី' }}</p>
 

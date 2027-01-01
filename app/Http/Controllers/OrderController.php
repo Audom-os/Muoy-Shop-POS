@@ -193,7 +193,7 @@ class OrderController extends Controller
         $promoted = $products->map(fn (Product $product) => $product->promo() !== null)->all();
         $counted = collect($items)->pluck('quantity', 'product_id')->filter(fn ($quantity, $id) => $products->get($id)?->promo()?->free);
         $free = FreePieces::count($counted->map(fn ($quantity, $id) => [
-            'family' => $products[$id]->group_id ?? $id, 'price' => $products[$id]->sellingPrice(), 'quantity' => (int) $quantity,
+            'group' => $products[$id]->promotion_id.'|'.$products[$id]->category_id, 'price' => $products[$id]->sellingPrice(), 'quantity' => (int) $quantity,
             'buy' => $products[$id]->promo()->buy, 'free' => $products[$id]->promo()->free,
         ])->all());
 

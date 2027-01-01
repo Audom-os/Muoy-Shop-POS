@@ -38,7 +38,7 @@ export const subtotal = computed(() => sum(cart.items));
 export const discountable = computed(() => sum(cart.items.filter((i) => !i.promo)));
 export const inCart = (id) => cart.items.find((i) => i.id === id);
 
-const facts = (p) => ({ name: p.name, price: p.sale_price ?? p.price, image: p.images[0] ?? null, icon: p.category.icon, available: p.in_stock, promo: p.promo, family: p.family });
+const facts = (p) => ({ name: p.name, price: p.sale_price ?? p.price, image: p.images[0] ?? null, icon: p.category.icon, available: p.in_stock, promo: p.promo, category: p.category.id });
 
 /** False when the cart is full. */
 export function add(product) {

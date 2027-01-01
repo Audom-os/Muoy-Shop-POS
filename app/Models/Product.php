@@ -176,7 +176,6 @@ class Product extends Model
             'images' => $this->images ?? [],
             'in_stock' => $this->stock > 0,
             'promo' => $this->promo()?->rule(),
-            'family' => $this->group_id ?? $this->id,
             'category' => ['id' => $this->category->id, 'name' => $this->category->name, 'icon' => $this->category->icon],
         ];
     }

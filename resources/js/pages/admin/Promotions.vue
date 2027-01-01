@@ -23,7 +23,7 @@ const complete = computed(() => (form.type === 'free' ? form.buy > 0 && form.fre
 const suggested = computed(() => (complete.value ? promoText(form.type === 'free' ? { buy: form.buy, free: form.free } : { percent_off: form.percent_off }) : ''));
 const example = computed(() => {
     if (!complete.value) return '';
-    return form.type === 'free' ? `ភ្ញៀវយក ${Number(form.buy) + Number(form.free)} បង់តែ ${form.buy}។ ទំនិញដូចគ្នា ខុសពណ៌ក៏រាប់បញ្ចូលគ្នា។` : `ទំនិញ $10.00 លក់ $${(10 * (1 - form.percent_off / 100)).toFixed(2)}។`;
+    return form.type === 'free' ? `ភ្ញៀវយក ${Number(form.buy) + Number(form.free)} បង់តែ ${form.buy}។ លាយទំនិញខុសគ្នាក្នុងប្រភេទតែមួយក៏បាន (ឧ. ក្រវិល) ហើយថែមមុខថោកជាងគេ។` : `ទំនិញ $10.00 លក់ $${(10 * (1 - form.percent_off / 100)).toFixed(2)}។`;
 });
 
 function edit(p) {

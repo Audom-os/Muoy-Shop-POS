@@ -4,5 +4,5 @@ defineProps({ item: { type: Object, required: true }, promo: { type: Object, req
 </script>
 
 <template>
-    <p v-if="item.promo" class="num text-sm font-medium text-bad">{{ item.promo.name }}<template v-if="promo.free.get(item.id)"> · ឥតគិតថ្លៃ {{ promo.free.get(item.id) }}</template><template v-if="promo.more.get(item.family)"> · យក {{ promo.more.get(item.family) }} ទៀត មិនគិតថ្លៃ</template></p>
+    <p v-if="item.promo" class="num text-sm font-medium text-bad">{{ item.promo.name }}<template v-if="promo.free.get(item.id)"> · ឥតគិតថ្លៃ {{ promo.free.get(item.id) }}</template><template v-if="promo.more.get(item.id)"> · យក {{ promo.more.get(item.id) }} ទៀតក្នុងប្រភេទដូចគ្នា ថែមមុខថោកជាងគេ</template></p>
 </template>

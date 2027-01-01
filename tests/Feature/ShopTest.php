@@ -726,10 +726,32 @@ class ShopTest extends TestCase
         $this->postJson('/api/admin/promotions', $form)->assertForbidden();
     }
 
+    public function test_different_items_of_one_category_count_together_and_the_cheapest_is_free(): void
+    {
+        $promotion = ['promotion_id' => $this->promotion()->id];
+        $ten = $this->product($promotion);
+        $six = $this->product(['name' => 'ខ្សែក ខ', 'price' => 9, 'sale_price' => 6] + $promotion);
+        $seven = $this->product(['name' => 'ខ្សែក គ', 'price' => 7] + $promotion);
+        $ring = $this->product(['name' => 'ចិញ្ចៀន', 'price' => 2, 'category_id' => Category::create(['name' => 'ចិញ្ចៀន', 'icon' => 'ring'])->id] + $promotion);
+        $plain = $this->product(['name' => 'ខ្សែក ឃ', 'price' => 1]);
+        $send = fn (float $subtotal, array $lines) => $this->postJson('/api/shop/orders', ['subtotal' => $subtotal,
+            'items' => collect($lines)->map(fn ($quantity, $id) => ['product_id' => $id, 'quantity' => $quantity])->values()->all()] + $this->orderPayload($ten));
+
+        $send(17, [$ten->id => 1, $six->id => 1, $seven->id => 1])->assertCreated()->assertJsonPath('items.*.free_quantity', [0, 1, 0]);
+        $this->travel(2)->minutes();
+        // Another category, or an item without the promotion, does not fill up the three.
+        $send(19, [$ten->id => 1, $seven->id => 1, $ring->id => 1])->assertCreated()->assertJsonPath('items.*.free_quantity', [0, 0, 0]);
+        $this->travel(2)->minutes();
+        $send(18, [$ten->id => 1, $seven->id => 1, $plain->id => 1])->assertCreated();
+        $this->travel(2)->minutes();
+        // Six pieces: the two cheapest.
+        $send(37, [$ten->id => 3, $six->id => 1, $seven->id => 2])->assertCreated()->assertJsonPath('items.*.free_quantity', [0, 1, 1]);
+    }
+
     public function test_any_buy_and_free_numbers_count_the_free_pieces(): void
     {
         $free = fn (int $buy, int $get, int ...$pieces) => array_sum(FreePieces::count(array_map(
-            fn ($quantity) => ['family' => 1, 'price' => 5.0, 'quantity' => $quantity, 'buy' => $buy, 'free' => $get], $pieces)));
+            fn ($quantity) => ['group' => 'a', 'price' => 5.0, 'quantity' => $quantity, 'buy' => $buy, 'free' => $get], $pieces)));
         $this->assertSame([0, 1, 1, 2], [$free(1, 1, 1), $free(1, 1, 2), $free(1, 1, 3), $free(1, 1, 2, 2)]);
         // Three taken of buy 2, get 2: the third is free already.
         $this->assertSame([0, 1, 2, 2, 2, 3], array_map(fn ($n) => $free(2, 2, $n), [2, 3, 4, 5, 6, 7]));
