@@ -2,7 +2,7 @@ import makeQr from 'qrcode-generator';
 import { reactive, watch } from 'vue';
 import { code128 } from './code128';
 import { usd } from './format';
-import { FAMILY } from './labelLanguages';
+import { FAMILY, usual } from './labelLanguages';
 import { shop } from './store';
 
 /**
@@ -10,10 +10,13 @@ import { shop } from './store';
  * to: a printer of the Android app, 'ble' for a Y50P from the browser, 'system' for the browser's print window.
  */
 const KEY = 'muoy-labels';
+export const DARK = { 1: 'ធម្មតា', 2: 'ដិត', 3: 'ដិតបំផុត' };
+/** A printer whose language is known by its name needs no test. */
+const own = (l) => (usual(l.toName) ? Object.assign(l, { language: usual(l.toName), sure: true }) : l);
 export const SIZES = [[50, 30], [50, 40], [50, 25], [50, 20], [40, 30], [40, 20], [30, 20], [30, 15]];
 export const KINDS = { gap: 'ស្លាកដាច់ៗ', mark: 'មានសញ្ញាខ្មៅ', long: 'ក្រដាសវែង' };
 const whole = (v, least, most, usual) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(most, Math.max(least, Math.round(Number(v)))) : usual);
-const clean = (l) => ({
+const clean = (l) => own({
     width: whole(l?.width, 15, 80, 50),
     height: whole(l?.height, 10, 100, 30),
     kind: l?.kind in KINDS ? l.kind : 'gap',
@@ -21,6 +24,7 @@ const clean = (l) => ({
     name: l?.name !== false,
     price: l?.price !== false,
     shop: l?.shop === true,
+    dark: whole(l?.dark, 1, 3, 2),
     right: whole(l?.right, -10, 10, 0),
     down: whole(l?.down, -10, 10, 0),
     to: typeof l?.to === 'string' ? l.to : '',
@@ -90,7 +94,11 @@ export function draw(product) {
 
     const size = Math.min(1.7, Math.max(0.6, Math.min(width / 400, height / 240)));
     const style = (weight, dots, least, tall) => { const px = Math.round(Math.max(least, dots * size)); return { font: `${weight} ${px}px ${FONT}`, px, tall: Math.round(px * tall) }; };
-    const SHOP = style(700, 20, 15, 1.25), NAME = style(500, 26, 17, 1.45), CODE = style(500, 24, 17, 1.2), PRICE = style(700, 36, 23, 1.15);
+    const bold = label.dark > 1 ? 700 : 500; // thin lines come out pale
+    let SHOP, NAME, CODE, PRICE;
+    const grow = (by) => { [SHOP, NAME, CODE, PRICE] = [style(700, 20 * by, 15 * by, 1.25), style(bold, 26 * by, 17 * by, 1.45), style(bold, 24 * by, 17 * by, 1.2), style(700, 36 * by, 23 * by, 1.15)]; };
+    grow(1);
+    const end = label.language === 'tspl' ? 0 : 14; // more white at the end: a Y50P must find the gap after the picture
     const side = width >= 400 ? 16 : 12, edge = 10; // the head of a 50 mm printer is 48 mm wide
     const write = (style, text, x, top, align) => {
         pen.font = style.font;
@@ -106,7 +114,7 @@ export function draw(product) {
     if (dot) {
         const middle = width / 2, room = width - 2 * side;
         const foot = price ? PRICE.tall : CODE.tall;
-        const space = height - 2 * edge - foot - 4 - Math.round(8 * size) - 40; // the bars are at least 5 mm high
+        const space = height - 2 * edge - end - foot - 4 - Math.round(8 * size) - 40; // the bars are at least 5 mm high
         let top = [];
         for (const [withShop, most] of [[true, 2], [true, 1], [false, 2], [false, 1]]) {
             top = [...(withShop && shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, product.name, room, most) : [])];
@@ -115,7 +123,7 @@ export function draw(product) {
         }
         let y = edge;
         for (const [style, text] of top) { write(style, text, middle, y, 'center'); y += style.tall; }
-        const bottom = height - edge - foot;
+        const bottom = height - edge - end - foot;
         const gap = Math.round(8 * size); // the feet of Khmer letters reach far down
         const bars = code128(sku), all = bars.reduce((a, b) => a + b, 0) * dot;
         let x = Math.round((width - all) / 2);
@@ -132,16 +140,19 @@ export function draw(product) {
         const n = qr.getModuleCount();
         const beside = width >= height * 1.25;
         const textOf = (room, most) => [...(shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, product.name, room, most) : []), ...inLines(CODE, sku, room, 1), ...(price ? inLines(PRICE, price, room, 1) : [])];
-        const space = beside ? Math.min(height - 2 * edge, width * 0.48 - side) : Math.min(width - 2 * side, height - 2 * edge - tall(textOf(width - 2 * side, 1)) - 6);
+        const space = beside ? Math.min(height - 2 * edge - end, width * 0.48 - side) : Math.min(width - 2 * side, height - 2 * edge - end - tall(textOf(width - 2 * side, 1)) - 6);
         const big = Math.max(2, Math.min(10, Math.floor(space / (n + 1))));
         const wide = big * n;
         const left = beside ? side + big : Math.round((width - wide) / 2);
-        const at = beside ? Math.round((height - wide) / 2) : edge;
+        const at = beside ? Math.round((height - end - wide) / 2) : edge;
         for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) pen.fillRect(left + c * big, at + r * big, big, big);
         const from = beside ? left + wide + 2 * big + 2 : side, room = width - side - from;
-        const most = beside ? height - 2 * edge : height - edge - (at + wide + 6);
+        const most = beside ? height - 2 * edge - end : height - edge - end - (at + wide + 6);
+        // As big as it can be read best, without cutting anything off.
+        const big1 = beside && [1.5, 1.35, 1.2, 1.1].find((by) => { grow(by); const t = textOf(room, 4); return tall(t) <= most && !t.some(([, line]) => line.endsWith('…')); });
+        if (!big1) grow(1);
         const text = [4, 3, 2, 1].map((k) => textOf(room, k)).find((t) => tall(t) <= most) ?? textOf(room, 1).slice(-2);
-        let y = beside ? Math.round((height - tall(text)) / 2) : at + wide + 6;
+        let y = beside ? Math.round((height - end - tall(text)) / 2) : at + wide + 6;
         for (const [style, line] of text) { write(style, line, beside ? from : width / 2, y, beside ? 'left' : 'center'); y += style.tall; }
     }
 
@@ -170,7 +181,7 @@ function blackWhite(canvas, pen) {
     const picture = pen.getImageData(0, 0, width, height);
     const rows = Array.from({ length: height }, () => new Uint8Array(width));
     for (let i = 0; i < width * height; i++) {
-        const black = picture.data[i * 4] < 140;
+        const black = picture.data[i * 4] < [0, 140, 165, 200][label.dark];
         picture.data.fill(black ? 0 : 255, i * 4, i * 4 + 3);
         if (black) rows[Math.floor(i / width)][i % width] = 1;
     }

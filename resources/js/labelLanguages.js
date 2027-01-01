@@ -72,26 +72,39 @@ export const YPL_MODEL = Uint8Array.from(frame(1, 4));
  */
 const BEGIN = { luck: [0x10, 0xff, 0xf1, 3], luck2: [0x10, 0xff, 0xf1, 2], aiyin: [0x10, 0xff, 0xfe, 1] };
 const WAKE = Array(12).fill(0);
-function luck(language, small, kind) {
-    const { rows, height } = middle(small, 384);
+const HEAT = { 1: [1], 2: [2, 3], 3: [2, 3, 4, 5] }; // some know 0 to 2, others 0 to 5; what is too much they refuse
+/**
+ * first, last: of those printed in one go. In between, the paper does not go to where it is torn off and back.
+ * The white below the picture is not sent: one that ends in the gap makes the printer look for the next gap, and an empty label comes out.
+ */
+function luck(language, small, kind, { dark = 2, first = true, last = true } = {}) {
+    const all = middle(small, 384).rows;
     const cut = kind !== 'long', own = language === 'aiyin';
+    const rows = cut ? all.slice(0, Math.max(1, all.findLastIndex((row) => row.includes(1)) + 1)) : all, height = rows.length;
     const picture = rows.flatMap((row) => Array.from({ length: 48 }, (_, i) => { let b = 0; for (let k = 0; k < 8; k++) b = (b << 1) | row[i * 8 + k]; return b; }));
     return Uint8Array.from([
         ...(own ? [0x10, 0xff, 0x84, PAPER[kind]] : []), ...WAKE, ...BEGIN[language], ...WAKE,
-        ...(cut && !own ? [0x1f, 0x11, 0x51] : []), // take the paper back to the edge of the label
+        ...HEAT[dark].flatMap((n) => [0x10, 0xff, 0x10, 0, n]),
+        ...(cut && !own && first ? [0x1f, 0x11, 0x51] : []), // take the paper back to the edge of the label
         0x1d, 0x76, 0x30, 0, 48, 0, ...two(height), ...picture,
-        ...(cut ? [0x1d, 0x0c] : [0x1b, 0x4a, 120]), ...(cut && !own ? [0x1f, 0x11, 0x50] : []), // the next label, up to where it is torn off
+        ...(cut ? [0x1d, 0x0c] : [0x1b, 0x4a, 120]), ...(cut && !own && last ? [0x1f, 0x11, 0x50] : []), // the next label, up to where it is torn off
         ...BEGIN[language].slice(0, 3), 0x45,
     ]);
 }
+export const isLuck = (language) => language in BEGIN;
+/** Takes the paper out to where it is torn off; next: of the label after this one, when it lies askew. */
+export const luckOut = (language, next = false) => Uint8Array.from([...WAKE, ...BEGIN[language], ...WAKE, ...(next ? [0x1d, 0x0c] : []), 0x1f, 0x11, 0x50, ...BEGIN[language].slice(0, 3), 0x45]);
 export const LUCK_MODEL = Uint8Array.from([...WAKE, 0x10, 0xff, 0x20, 0xf0]);
+
+/** Seen on paper: the shop's own DP_Y50P_1282 speaks this one. Empty for a name that tells nothing. */
+export const usual = (name) => (/^DP[_-]/i.test(name) ? 'luck' : '');
 
 /** What a Y50P may speak, the likely ones first. Its label with number 1, 2, … shows which (Labels.vue). */
 export const FAMILY = ['luck', 'ypl', 'aiyin', 'luck2', 'tsplmid'];
 /** One label in one of these languages. */
-export function one(language, label, kind) {
+export function one(language, label, kind, how) {
     if (language === 'ypl') return ypl(label, kind);
-    return language === 'tsplmid' ? tspl(middle(label, 384), kind, 1) : luck(language, label, kind);
+    return language === 'tsplmid' ? tspl(middle(label, 384), kind, 1, how?.dark) : luck(language, label, kind, how);
 }
 
 /** What the printer said about itself last: 0 when it is ready, null when it said nothing. */
@@ -105,13 +118,13 @@ export function yplState(bytes) {
 }
 
 /** TSPL, for most other label printers, such as Xprinter. Here a 0 is black. */
-export function tspl({ width, height, rows }, kind, copies) {
+export function tspl({ width, height, rows }, kind, copies, dark = 2) {
     const wide = width / 8;
     const picture = new Uint8Array(wide * height).fill(0xff);
     rows.forEach((row, y) => row.forEach((black, x) => { if (black) picture[y * wide + (x >> 3)] &= ~(0x80 >> (x & 7)); }));
     const paper = { gap: 'GAP 2 mm,0 mm', mark: 'BLINE 2 mm,0 mm', long: 'GAP 0 mm,0 mm' }[kind];
     const text = (t) => new TextEncoder().encode(t);
-    const parts = [text(`SIZE ${wide} mm,${height / 8} mm\r\n${paper}\r\nDIRECTION 0\r\nREFERENCE 0,0\r\nCLS\r\nBITMAP 0,0,${wide},${height},0,`), picture, text(`\r\nPRINT 1,${copies}\r\n`)];
+    const parts = [text(`SIZE ${wide} mm,${height / 8} mm\r\n${paper}\r\nDENSITY ${{ 1: 8, 2: 11, 3: 14 }[dark]}\r\nDIRECTION 0\r\nREFERENCE 0,0\r\nCLS\r\nBITMAP 0,0,${wide},${height},0,`), picture, text(`\r\nPRINT 1,${copies}\r\n`)];
     const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
     return all;

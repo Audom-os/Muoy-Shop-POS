@@ -1,4 +1,4 @@
-import { FAMILY, LUCK_MODEL, one, tspl, yplState, YPL_MODEL, YPL_STATE } from './labelLanguages';
+import { FAMILY, isLuck, LUCK_MODEL, luckOut, one, tspl, usual, yplState, YPL_MODEL, YPL_STATE } from './labelLanguages';
 import { asks, printsLabels } from './phoneApp';
 
 /** The ways to a label printer. Each is a line: send(bytes), ask(bytes) for what the printer answers, and close(). */
@@ -110,9 +110,9 @@ async function ready(line) {
 export const speaks = (name) => (/Y50|^DP[_-]|KNAON|YP11|A50/i.test(name) ? 'ypl' : 'tspl');
 
 /** One label, and the time it takes to come out. */
-async function put(line, language, label, kind) {
+async function put(line, language, label, kind, how) {
     if (language === 'ypl') await ready(line);
-    await line.send(one(language, label, kind));
+    await line.send(one(language, label, kind, how));
     if (language !== 'ypl') await wait(700 + label.height * 4);
 }
 
@@ -132,32 +132,45 @@ export async function tryLanguages(pictureOf, { to, tried }) {
     }
 }
 
+/** After new paper, or when it was pulled: the next label lies right again. */
+export async function straighten({ to, language }) {
+    const line = printsLabels ? appLine(to) : await browserLine();
+    try {
+        await line.send(luckOut(language, true));
+        await wait(1500);
+    } finally {
+        await line.close().catch(() => {});
+    }
+}
+
 /**
  * Prints each of labels: { picture(), count }. printed(n) hears how many came out; stopped() says whether to go on.
- * to: a printer of the app, or 'ble'; family: it is a Y50P or alike; sure: its language was seen on paper.
+ * to: a printer of the app, or 'ble'; name: what it is called; dark: 1 to 3; family: it is a Y50P or alike; sure: its language was seen on paper.
  * Gives the language, or an empty text when nothing was printed because the printer does not say which one it speaks.
  */
-export async function printLabels(labels, { to, family, sure, language, kind, printed, stopped }) {
+export async function printLabels(labels, { to, name, family, sure, language, kind, dark, printed, stopped }) {
     const line = printsLabels ? appLine(to) : await browserLine();
+    const all = labels.reduce((n, l) => n + l.count, 0);
     let done = 0;
     try {
         if (family && !sure) {
-            language = (await meet(line)).language;
+            language = usual(name) || (await meet(line)).language;
             if (!language) return '';
         }
         for (const { picture, count } of labels) {
             if (language === 'tspl') {
                 if (stopped()) break;
-                await line.send(tspl(picture(), kind, count));
+                await line.send(tspl(picture(), kind, count, dark));
                 printed(done += count);
                 continue;
             }
             const label = picture();
             for (let i = 0; i < count && !stopped(); i++) {
-                await put(line, language, label, kind);
+                await put(line, language, label, kind, { dark, first: !done, last: done + 1 === all });
                 printed(done += 1);
             }
         }
+        if (done && done < all && isLuck(language) && language !== 'aiyin' && kind !== 'long') await line.send(luckOut(language)); // stopped halfway
         if (done && language === 'ypl') await ready(line); // the paper may have ended with the last one
         return language;
     } finally {
