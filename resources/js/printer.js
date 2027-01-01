@@ -1,4 +1,5 @@
 import { nextTick, reactive, ref, watch } from 'vue';
+import { speaks } from './labelPrinter';
 import { asks, printsItself } from './phoneApp';
 import { toast, toastError } from './store';
 
@@ -42,8 +43,15 @@ const PROBLEMS = {
     unreachable: 'ភ្ជាប់ម៉ាស៊ីនបោះពុម្ពមិនបាន។ សូមពិនិត្យថាវាបើក នៅជិត និងមិនកំពុងភ្ជាប់ជាមួយទូរស័ព្ទផ្សេង។',
 };
 
+/** A Y50P does not know the language of receipts: it would feed empty paper. */
+export const onlyLabels = (name) => speaks(name ?? '') === 'ypl';
+
 async function send(trial) {
     if (printing.value) return;
+    if (onlyLabels(printer.name)) {
+        choosing.value = true;
+        return toast(`${printer.name} បោះពុម្ពបានតែស្លាក Barcode។ សូមជ្រើសម៉ាស៊ីនវិក្កយបត្រ`, true);
+    }
     printing.value = true;
     const root = document.documentElement.dataset;
     try {

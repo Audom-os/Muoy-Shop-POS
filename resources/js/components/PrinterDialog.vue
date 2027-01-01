@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { asks, printsItself, openBluetooth } from '../phoneApp';
-import { choosing, printer, printing, tryPrinter } from '../printer';
+import { choosing, onlyLabels, printer, printing, tryPrinter } from '../printer';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
 
@@ -32,11 +32,16 @@ const box = (on) => ['flex min-h-12 cursor-pointer items-center gap-3 rounded-lg
                 <fieldset>
                     <legend class="mb-2 font-medium">បោះពុម្ពទៅ</legend>
                     <div class="space-y-2">
-                        <label v-for="p in found?.printers" :key="p.id" :class="box(printer.to === p.id)">
-                            <input type="radio" name="to" :checked="printer.to === p.id" class="sr-only" @change="choose(p.id, p.name)">
-                            <Icon name="print" /><span class="min-w-0 flex-1 truncate">{{ p.name }}</span><span class="text-sm opacity-70">{{ p.by === 'usb' ? 'ខ្សែ USB' : 'Bluetooth' }}</span>
-                        </label>
-                        <label v-if="found && printer.to && printer.to !== 'system' && !found.printers.some((p) => p.id === printer.to)" :class="box(true)">
+                        <template v-for="p in found?.printers" :key="p.id">
+                            <RouterLink v-if="onlyLabels(p.name)" :to="{ name: 'labels' }" class="flex min-h-12 items-center gap-3 rounded-lg border border-line bg-mist px-3 py-2 text-[15px] font-medium" @click="choosing = false">
+                                <Icon name="print" /><span class="min-w-0 flex-1"><span class="block truncate">{{ p.name }}</span><span class="block text-sm text-soft">សម្រាប់តែស្លាក Barcode មិនមែនវិក្កយបត្រ</span></span><span class="text-sm underline underline-offset-4">បោះពុម្ពស្លាក</span>
+                            </RouterLink>
+                            <label v-else :class="box(printer.to === p.id)">
+                                <input type="radio" name="to" :checked="printer.to === p.id" class="sr-only" @change="choose(p.id, p.name)">
+                                <Icon name="print" /><span class="min-w-0 flex-1 truncate">{{ p.name }}</span><span class="text-sm opacity-70">{{ p.by === 'usb' ? 'ខ្សែ USB' : 'Bluetooth' }}</span>
+                            </label>
+                        </template>
+                        <label v-if="found && printer.to && printer.to !== 'system' && !onlyLabels(printer.name) && !found.printers.some((p) => p.id === printer.to)" :class="box(true)">
                             <input type="radio" name="to" checked class="sr-only"><Icon name="print" /><span class="min-w-0 flex-1 truncate">{{ printer.name }}</span><span class="text-sm opacity-70">រកមិនឃើញ</span>
                         </label>
                         <label :class="box(printer.to === 'system')">
@@ -55,7 +60,7 @@ const box = (on) => ['flex min-h-12 cursor-pointer items-center gap-3 rounded-lg
                     </div>
                 </fieldset>
 
-                <template v-if="printer.to && printer.to !== 'system'">
+                <template v-if="printer.to && printer.to !== 'system' && !onlyLabels(printer.name)">
                     <fieldset>
                         <legend class="mb-2 font-medium">របៀបម៉ាស៊ីន</legend>
                         <div class="grid grid-cols-2 gap-2">

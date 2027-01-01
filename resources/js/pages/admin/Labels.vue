@@ -87,6 +87,7 @@ async function connect(all) {
 const busy = ref(false);
 const out = ref(0);
 const goal = ref(0);
+const answered = ref(null); // whether the printer understood us the last time; null: not known
 let stop = false;
 const sheet = ref([]); // pictures for the browser's own print window
 async function print(list) {
@@ -105,7 +106,8 @@ async function print(list) {
             window.print();
             return;
         }
-        await printLabels(list.map((c) => ({ picture: () => draw(c.product), count: count(c) })), { to: label.to, language, kind: label.kind, printed: (n) => { out.value = n; }, stopped: () => stop });
+        const spoke = await printLabels(list.map((c) => ({ picture: () => draw(c.product), count: count(c) })), { to: label.to, name: label.toName, language, kind: label.kind, printed: (n) => { out.value = n; }, stopped: () => stop });
+        answered.value = language === 'ypl' || spoke ? spoke : null;
         toast(stop ? `បានឈប់។ ចេញ ${out.value} ស្លាក` : `បានបោះពុម្ព ${out.value} ស្លាក`);
     } catch (e) {
         if (e.name !== 'NotFoundError') toastError(out.value ? new Error(`${e.message} (ផ្ញើបាន ${out.value} ក្នុង ${goal.value})`) : e);
@@ -216,7 +218,6 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
                     <fieldset v-if="label.to">
                         <legend class="mb-2 text-[15px] font-medium">ម៉ូដែល</legend>
                         <div class="grid grid-cols-2 gap-2"><label v-for="[language, text] in [['ypl', 'Y50P'], ['tspl', 'Xprinter / ផ្សេង']]" :key="language" class="justify-center px-1! text-center" :class="box(label.language === language)"><input v-model="label.language" type="radio" name="language" :value="language" class="sr-only">{{ text }}</label></div>
-                        <p class="mt-2 text-sm text-soft">បើស្លាកចេញមកទទេ សូមប្ដូរទៅមួយទៀត។</p>
                     </fieldset>
                 </template>
                 <template v-else>
@@ -230,6 +231,15 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
                     </div>
                     <p v-else class="text-[15px] text-soft">ក្នុងផ្ទាំងបោះពុម្ព សូមជ្រើសម៉ាស៊ីនស្លាក និងក្រដាស <span class="num">{{ label.width }} × {{ label.height }} mm</span>។</p>
                 </template>
+                <p v-if="answered === false" class="rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">ម៉ាស៊ីនស្លាកមិនឆ្លើយតបទេ។ បើស្លាកចេញមកទទេ <template v-if="label.to !== 'ble'">សូមប្ដូរ «ម៉ូដែល» ខាងលើ ឬ</template>បិទ App ផ្សេងដែលកំពុងភ្ជាប់វា រួចសាកម្ដងទៀត។</p>
+                <details v-if="!old" class="text-[15px]" :open="answered === false">
+                    <summary class="min-h-9 cursor-pointer font-medium">ស្លាកចេញមកទទេ គ្មានអក្សរ?</summary>
+                    <ol class="list-decimal space-y-1 pl-5 text-soft">
+                        <li>យកក្រចកកោសលើមុខស្លាក។ ខាងដែលចេញស្នាមខ្មៅ ត្រូវបែរទៅក្បាលបោះពុម្ព។ បើវាបែរខុស សូមត្រឡប់ដុំក្រដាស។</li>
+                        <li>កោសទាំងសងខាងមិនចេញខ្មៅ៖ នោះមិនមែនក្រដាសកម្ដៅ (Thermal) ទេ សូមប្ដូរក្រដាស។</li>
+                        <li v-if="printsLabels">ម៉ាស៊ីនឈ្មោះ <span class="num">DP_Y50P…</span> ត្រូវជ្រើសម៉ូដែល Y50P។ Xprinter ត្រូវជ្រើស «Xprinter / ផ្សេង»។</li>
+                    </ol>
+                </details>
                 <details v-if="!old" class="text-[15px]">
                     <summary class="min-h-9 cursor-pointer font-medium">អក្សរមិនចំកណ្ដាលស្លាក?</summary>
                     <div v-for="[key, text] in [['right', 'រំកិលទៅស្ដាំ'], ['down', 'រំកិលចុះក្រោម']]" :key="key" class="mt-2 flex items-center gap-2">

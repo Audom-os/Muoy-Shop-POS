@@ -100,12 +100,14 @@ export const speaks = (name) => (/Y50|^DP[_-]|KNAON|YP11|A50/i.test(name) ? 'ypl
 
 /**
  * Prints each of labels: { picture(), count }. printed(n) hears how many came out; stopped() says whether to go on.
- * to: a printer of the app, or 'ble'.
+ * to: a printer of the app, or 'ble'; name: what it is called.
+ * Gives whether the printer answered in YPL. One that did not may have fed empty paper: it does that with words it does not know.
  */
-export async function printLabels(labels, { to, language, kind, printed, stopped }) {
+export async function printLabels(labels, { to, name = '', language, kind, printed, stopped }) {
     const line = printsLabels ? appLine(to) : await browserLine();
     let done = 0;
     try {
+        if (language === 'tspl' && speaks(name) === 'ypl' && yplState(await line.ask(YPL_STATE)) !== null) language = 'ypl'; // chosen by mistake
         for (const { picture, count } of labels) {
             if (language === 'tspl') {
                 if (stopped()) break;
@@ -121,6 +123,7 @@ export async function printLabels(labels, { to, language, kind, printed, stopped
             }
         }
         if (done && language === 'ypl') await ready(line); // the paper may have ended with the last one
+        return Boolean(line.spoke);
     } finally {
         await line.close().catch(() => {});
     }
