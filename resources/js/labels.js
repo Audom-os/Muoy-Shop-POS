@@ -25,7 +25,8 @@ const clean = (l) => own({
     price: l?.price !== false,
     shop: l?.shop === true,
     dark: whole(l?.dark, 1, 3, 2),
-    heat: whole(l?.heat, 0, 15, 0), // for the darkest: what was seen on paper to be the clearest
+    burn: whole(l?.burn, 0, 15, 0), // for the darkest: what was seen on paper to be the clearest
+    speed: whole(l?.speed, -1, 2, -1),
     right: whole(l?.right, -10, 10, 0),
     down: whole(l?.down, -10, 10, 0),
     to: typeof l?.to === 'string' ? l.to : '',
