@@ -10,6 +10,7 @@ import ProductImage from '../../components/ProductImage.vue';
 import PromoBadge from '../../components/PromoBadge.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import StockDialog from '../../components/StockDialog.vue';
+import SwitchMark from '../../components/SwitchMark.vue';
 import { usd } from '../../format';
 import { itemFacts } from '../../itemFacts';
 import { loadShop, may, shop, toast, toastError } from '../../store';
@@ -138,7 +139,7 @@ function stockSaved() {
                 <div class="space-y-2 p-3">
                     <button v-if="choosing" type="button" role="switch" class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-[15px] disabled:opacity-60 max-sm:px-2" :class="p.promotion_id === choosing.id ? 'border-bad bg-bad-bg font-medium text-bad' : 'border-line hover:border-ink'" :aria-checked="p.promotion_id === choosing.id" :aria-label="`${choosing.name} ${p.name}`" :disabled="switching === p.id" @click="promote(p, p.promotion_id === choosing.id ? null : choosing.id)">
                         <span class="truncate">{{ p.promotion_id === choosing.id ? 'បានដាក់' : p.promotion ? 'ប្ដូរមកនេះ' : 'ដាក់ចូល' }}</span>
-                        <span class="relative h-6 w-10 shrink-0 rounded-full transition-colors" :class="p.promotion_id === choosing.id ? 'bg-bad' : 'bg-neutral-400'" aria-hidden="true"><span class="absolute top-0.5 left-0.5 size-5 rounded-full bg-white transition-transform" :class="p.promotion_id === choosing.id && 'translate-x-4'" /></span>
+                        <SwitchMark :on="p.promotion_id === choosing.id" promo />
                     </button>
                     <select v-else-if="promotions.length" class="field text-[15px]" :class="p.promotion_id && 'border-bad! font-medium text-bad'" :value="p.promotion_id ?? ''" :disabled="switching === p.id" :aria-label="`Promotion ${p.name}`" @change="promote(p, Number($event.target.value) || null)">
                         <option value="">គ្មាន Promotion</option><option v-for="o in promotions" :key="o.id" :value="o.id">{{ o.name }}{{ o.is_active ? '' : ' (បានបិទ)' }}</option>

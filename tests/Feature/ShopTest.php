@@ -708,6 +708,7 @@ class ShopTest extends TestCase
         $this->assertSame([$sale, $sale, $first->id], $on());
         $this->putJson("/api/admin/promotions/{$first->id}/products", ['on' => false, 'category_id' => $white->category_id])->assertJsonPath('changed', 0);
         $this->assertSame([2, 1], $this->getJson('/api/admin/promotions')->json('*.products_count'));
+        $this->assertSame([[2, 0, 2], [1, 1, 0]], array_map(fn ($c) => [$c['total'], $c['on'], $c['elsewhere']], $this->getJson("/api/admin/promotions/{$first->id}/categories")->assertOk()->json()));
         $this->getJson("/api/admin/products?promotion={$sale}")->assertJsonCount(2, 'data')->assertJsonPath('data.0.selling_price', 8.5);
 
         // A lower sale price wins; switched off, the price is as before.
@@ -724,6 +725,7 @@ class ShopTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['stock']]));
         $this->putJson("/api/admin/products/{$white->id}/promotion", ['promotion_id' => $first->id])->assertForbidden();
         $this->postJson('/api/admin/promotions', $form)->assertForbidden();
+        $this->getJson("/api/admin/promotions/{$first->id}/categories")->assertForbidden();
     }
 
     public function test_different_items_of_one_category_count_together_and_the_cheapest_is_free(): void

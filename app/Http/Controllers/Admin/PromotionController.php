@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Promotion;
 use Illuminate\Http\JsonResponse;
@@ -35,6 +36,16 @@ class PromotionController extends Controller
         $promotion->delete();
 
         return response()->noContent();
+    }
+
+    /** How many items of each category are on this promotion, and how many on another one. */
+    public function categories(Promotion $promotion): JsonResponse
+    {
+        return response()->json(Category::query()->has('products')->orderBy('sort_order')->orderBy('id')->withCount([
+            'products as total',
+            'products as on' => fn ($q) => $q->where('promotion_id', $promotion->id),
+            'products as elsewhere' => fn ($q) => $q->whereNotNull('promotion_id')->where('promotion_id', '!=', $promotion->id),
+        ])->get(['id', 'name']));
     }
 
     /** Many items at once: a category, or without one the whole shop. Items on another promotion keep it. */

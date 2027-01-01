@@ -77,6 +77,7 @@ Route::prefix('api')->group(function () {
                 Route::post('inventory/import', [InventoryController::class, 'import'])->middleware('throttle:20,1,inventory');
                 Route::apiResource('products', ProductController::class)->except('index');
                 Route::put('products/{product}/promotion', [ProductController::class, 'promote']);
+                Route::get('promotions/{promotion}/categories', [PromotionController::class, 'categories']);
                 Route::put('promotions/{promotion}/products', [PromotionController::class, 'products']);
                 Route::apiResource('promotions', PromotionController::class)->except('show');
                 Route::apiResource('categories', CategoryController::class)->except('show');

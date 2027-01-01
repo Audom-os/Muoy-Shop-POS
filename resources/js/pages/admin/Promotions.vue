@@ -5,6 +5,8 @@ import FormField from '../../components/FormField.vue';
 import Icon from '../../components/Icon.vue';
 import Modal from '../../components/Modal.vue';
 import PromoBadge from '../../components/PromoBadge.vue';
+import PromoCategories from '../../components/PromoCategories.vue';
+import SwitchMark from '../../components/SwitchMark.vue';
 import { onLive } from '../../live';
 import { promoText } from '../../promo';
 import { toast, toastError } from '../../store';
@@ -12,6 +14,7 @@ import { toast, toastError } from '../../store';
 const list = ref(null);
 const form = reactive({ id: null, name: '', type: 'free', buy: 2, free: 1, percent_off: '', is_active: true, products_count: 0 });
 const open = ref(false);
+const filling = ref(null); // the promotion whose categories are being chosen
 const errors = ref({});
 const busy = ref(false);
 
@@ -52,7 +55,10 @@ const body = (p, extra = {}) => ({ name: p.name, type: p.percent_off == null ? '
 function save() {
     const free = form.type === 'free';
     const data = { name: form.name.trim() || suggested.value, type: form.type, buy: free ? form.buy : null, free: free ? form.free : null, percent_off: free ? null : form.percent_off, is_active: form.is_active };
-    return run(() => (form.id ? api.put(`admin/promotions/${form.id}`, data) : api.post('admin/promotions', data)), form.id ? 'បានរក្សាទុក Promotion' : 'បានបង្កើត Promotion។ ឥឡូវជ្រើសទំនិញ');
+    return run(async () => {
+        if (form.id) await api.put(`admin/promotions/${form.id}`, data);
+        else filling.value = await api.post('admin/promotions', data);
+    }, form.id ? 'បានរក្សាទុក Promotion' : 'បានបង្កើត Promotion។ ឥឡូវជ្រើសប្រភេទ');
 }
 const toggle = (p) => run(() => api.put(`admin/promotions/${p.id}`, body(p, { is_active: !p.is_active })), p.is_active ? `បានបិទ «${p.name}»` : `បានបើក «${p.name}»`);
 const remove = () => run(() => api.delete(`admin/promotions/${form.id}`), 'បានលុប Promotion');
@@ -61,7 +67,7 @@ const remove = () => run(() => api.delete(`admin/promotions/${form.id}`), 'ប�
 <template>
     <div class="space-y-4">
         <div class="panel flex items-center justify-between gap-4 p-4">
-            <p class="text-[15px] text-soft">បង្កើត Promotion រួចជ្រើសទំនិញដែលចូលរួម។ វាដំណើរការទាំងក្នុង POS និងលើ Website។</p>
+            <p class="text-[15px] text-soft">បង្កើត Promotion រួចជ្រើសប្រភេទ ឬទំនិញដែលចូលរួម។ វាដំណើរការទាំងក្នុង POS និងលើ Website។</p>
             <button type="button" class="btn btn-dark shrink-0" @click="edit(null)"><Icon name="plus" />បង្កើត</button>
         </div>
         <p v-if="!list" class="py-16 text-center text-soft">កំពុងផ្ទុក…</p>
@@ -76,15 +82,17 @@ const remove = () => run(() => api.delete(`admin/promotions/${form.id}`), 'ប�
                     <button type="button" class="icon-btn" :aria-label="`កែ ${p.name}`" @click="edit(p)"><Icon name="edit" /></button>
                 </div>
                 <div class="mt-auto grid grid-cols-2 gap-2">
+                    <button type="button" class="btn btn-line border-ink px-2" @click="filling = p">ជ្រើសប្រភេទ</button>
                     <RouterLink :to="{ name: 'products', query: { promotion: p.id } }" class="btn btn-line border-ink px-2">ជ្រើសទំនិញ</RouterLink>
-                    <button type="button" role="switch" class="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-line px-3 text-[15px] disabled:opacity-60" :aria-checked="p.is_active" :aria-label="`បើក ${p.name}`" :disabled="busy" @click="toggle(p)">
+                    <button type="button" role="switch" class="col-span-2 flex min-h-11 items-center justify-between gap-2 rounded-lg border border-line px-3 text-[15px] disabled:opacity-60" :aria-checked="p.is_active" :aria-label="`បើក ${p.name}`" :disabled="busy" @click="toggle(p)">
                         {{ p.is_active ? 'កំពុងបើក' : 'បានបិទ' }}
-                        <span class="relative h-6 w-10 shrink-0 rounded-full transition-colors" :class="p.is_active ? 'bg-ink' : 'bg-neutral-400'" aria-hidden="true"><span class="absolute top-0.5 left-0.5 size-5 rounded-full bg-white transition-transform" :class="p.is_active && 'translate-x-4'" /></span>
+                        <SwitchMark :on="p.is_active" />
                     </button>
                 </div>
             </li>
         </ul>
 
+        <PromoCategories v-if="filling" :promotion="filling" @close="filling = null" @changed="load().catch(() => {})" />
         <Modal v-if="open" :title="form.id ? 'កែ Promotion' : 'បង្កើត Promotion'" @close="open = false">
             <form class="space-y-4" @submit.prevent="save">
                 <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="ប្រភេទ Promotion">
