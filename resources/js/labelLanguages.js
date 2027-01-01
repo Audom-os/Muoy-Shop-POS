@@ -72,19 +72,27 @@ export const YPL_MODEL = Uint8Array.from(frame(1, 4));
  */
 const BEGIN = { luck: [0x10, 0xff, 0xf1, 3], luck2: [0x10, 0xff, 0xf1, 2], aiyin: [0x10, 0xff, 0xfe, 1] };
 const WAKE = Array(12).fill(0);
-const HEAT = { 1: [1], 2: [2, 3], 3: [2, 3, 4, 5] }; // some know 0 to 2, others 0 to 5; what is too much they refuse
+const HEAT = { 1: [1], 2: [2, 3], 3: [2, 3, 4, 5] }; // some know 0 to 2, others 0 to 5 or 15; what is too much they refuse
+const heats = (dark, heat) => (dark === 3 && heat ? [heat] : HEAT[dark]);
+const density = (n) => [0x10, 0xff, 0x10, 0, n];
+/** How dark, said before a label as the maker's app does; some do not listen to it in between. heat: what was seen on paper to be the clearest. */
+export const luckHeat = (dark, heat) => heats(dark, heat).map((n) => Uint8Array.from([...WAKE, ...density(n)]));
+/** Answered with OK, or ER for more than the printer can. */
+export const luckDensity = (n) => Uint8Array.from(density(n));
+/** What it says of its battery, how dark it is set and how fast. Nothing is changed. */
+export const LUCK_ASKS = [[0x10, 0xff, 0x50, 0xf1], [0x10, 0xff, 0x11], [0x10, 0xff, 0x20, 0xa0]].map((b) => Uint8Array.from(b));
 /**
  * first, last: of those printed in one go. In between, the paper does not go to where it is torn off and back.
  * The white below the picture is not sent: one that ends in the gap makes the printer look for the next gap, and an empty label comes out.
  */
-function luck(language, small, kind, { dark = 2, first = true, last = true } = {}) {
+function luck(language, small, kind, { dark = 2, heat = 0, first = true, last = true } = {}) {
     const all = middle(small, 384).rows;
     const cut = kind !== 'long', own = language === 'aiyin';
     const rows = cut ? all.slice(0, Math.max(1, all.findLastIndex((row) => row.includes(1)) + 1)) : all, height = rows.length;
     const picture = rows.flatMap((row) => Array.from({ length: 48 }, (_, i) => { let b = 0; for (let k = 0; k < 8; k++) b = (b << 1) | row[i * 8 + k]; return b; }));
     return Uint8Array.from([
         ...(own ? [0x10, 0xff, 0x84, PAPER[kind]] : []), ...WAKE, ...BEGIN[language], ...WAKE,
-        ...HEAT[dark].flatMap((n) => [0x10, 0xff, 0x10, 0, n]),
+        ...heats(dark, heat).flatMap(density),
         ...(cut && !own && first ? [0x1f, 0x11, 0x51] : []), // take the paper back to the edge of the label
         0x1d, 0x76, 0x30, 0, 48, 0, ...two(height), ...picture,
         ...(cut ? [0x1d, 0x0c] : [0x1b, 0x4a, 120]), ...(cut && !own && last ? [0x1f, 0x11, 0x50] : []), // the next label, up to where it is torn off

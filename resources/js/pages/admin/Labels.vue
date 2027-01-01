@@ -6,8 +6,8 @@ import Icon from '../../components/Icon.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { FAMILY, isLuck, usual } from '../../labelLanguages';
-import { canBluetooth, findDevice, printLabels, speaks, straighten, tryLanguages } from '../../labelPrinter';
-import { DARK, KINDS, SIZES, choose, chosen, draw, drawNumber, fontsReady, label, needsQr, priceOn, setSize } from '../../labels';
+import { canBluetooth, findDevice, printLabels, speaks, straighten, tryDark, tryLanguages } from '../../labelPrinter';
+import { DARK, KINDS, SIZES, choose, chosen, draw, drawDark, drawNumber, fontsReady, label, needsQr, priceOn, setSize } from '../../labels';
 import { asks, openBluetooth, printsItself, printsLabels } from '../../phoneApp';
 import { shop, toast, toastError } from '../../store';
 
@@ -76,7 +76,7 @@ if (printsLabels) {
     onBeforeUnmount(() => document.removeEventListener('visibilitychange', again));
 } else if (!['ble', 'system'].includes(label.to)) label.to = canBluetooth ? 'ble' : 'system';
 if (label.to === 'ble' && !canBluetooth) label.to = 'system';
-const use = (to, name) => { if (label.to !== to) Object.assign(label, { to, toName: name, language: usual(name) || speaks(name), sure: Boolean(usual(name)) }); };
+const use = (to, name) => { if (label.to !== to) Object.assign(label, { to, toName: name, language: usual(name) || speaks(name), sure: Boolean(usual(name)), heat: 0 }); };
 const setModel = (language) => Object.assign(label, { language, sure: false });
 const family = computed(() => label.to === 'ble' || label.language !== 'tspl' || speaks(label.toName) === 'ypl'); // a Y50P or alike
 async function connect(all) {
@@ -112,6 +112,27 @@ async function findLanguage() {
         trying.value = 0;
     }
 }
+// How dark is clearest: seen on labels with a number, each one darker.
+const step = ref('');
+const dark = ref(null); // { levels, said }
+async function findDark() {
+    if (busy.value) return;
+    busy.value = true;
+    [dark.value, step.value] = [null, 'កំពុងសួរម៉ាស៊ីន…'];
+    try {
+        await fontsReady();
+        dark.value = await tryDark(drawDark, { to: label.to, language: label.language, tried: (n, all) => { step.value = `កំពុងចេញ ${n} / ${all}…`; } });
+    } catch (e) {
+        if (e.name !== 'NotFoundError') toastError(e);
+    } finally {
+        busy.value = false;
+        step.value = '';
+    }
+}
+function clearest(heat) {
+    Object.assign(label, { dark: 3, heat });
+    toast('ចាំហើយ។ ស្លាកបន្ទាប់ប្រើភាពដិតនេះ');
+}
 async function straight() {
     if (busy.value) return;
     busy.value = true;
@@ -145,7 +166,7 @@ async function print(list) {
             window.print();
             return;
         }
-        const spoken = await printLabels(list.map((c) => ({ picture: () => draw(c.product), count: count(c) })), { to: label.to, name: label.toName, dark: label.dark, family: family.value, sure: sure && language !== 'tspl', language, kind: label.kind, printed: (n) => { out.value = n; }, stopped: () => stop });
+        const spoken = await printLabels(list.map((c) => ({ picture: () => draw(c.product), count: count(c) })), { to: label.to, name: label.toName, dark: label.dark, heat: label.heat, family: family.value, sure: sure && language !== 'tspl', language, kind: label.kind, printed: (n) => { out.value = n; }, stopped: () => stop });
         unknown.value = !spoken;
         if (!spoken) return toast('ម៉ាស៊ីនមិនប្រាប់ភាសារបស់វាទេ។ សូមចុច «សាករកភាសា»', true);
         label.language = spoken;
@@ -287,6 +308,16 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
                     <template v-else>
                         <p><b class="font-medium">ស្លាកចេញមកទទេ គ្មានអក្សរ?</b> ម៉ាស៊ីនប្រភេទនេះមានភាសាច្រើន។ ចុចខាងក្រោម វាចេញស្លាក {{ FAMILY.length }} មានលេខ រួចប្រាប់ថាលេខណាចេញអក្សរ។ ធ្វើតែម្ដងគត់។</p>
                         <button type="button" class="btn btn-line w-full" :disabled="busy" @click="findLanguage"><Icon name="print" />{{ trying ? `កំពុងសាក ${trying} / ${FAMILY.length}…` : 'សាករកភាសា' }}</button>
+                    </template>
+                </div>
+                <div v-if="!old && label.to !== 'system' && isLuck(label.language)" class="space-y-3 rounded-lg border border-line p-3 text-[15px]">
+                    <p><b class="font-medium">អក្សរមិនច្បាស់?</b> ចុចខាងក្រោម វាចេញស្លាកមានលេខ ដិតខុសៗគ្នា រួចចុចលេខដែលច្បាស់ជាងគេ។</p>
+                    <button type="button" class="btn btn-line w-full" :disabled="busy" @click="findDark"><Icon name="print" />{{ step || 'សាកភាពដិត' }}</button>
+                    <template v-if="dark">
+                        <p class="font-medium">លេខណាច្បាស់ជាងគេ?</p>
+                        <div class="flex gap-2"><button v-for="(heat, i) in dark.levels" :key="heat" type="button" class="btn num flex-1 px-0! text-xl" :class="label.dark === 3 && label.heat === heat ? 'btn-dark' : 'btn-line'" :aria-pressed="label.dark === 3 && label.heat === heat" @click="clearest(heat)">{{ i + 1 }}</button></div>
+                        <p>មើលឆ្នូតខ្មៅខាងលើ៖ បើមានបន្ទាត់សនៅកន្លែងដដែលគ្រប់លេខ នោះក្បាលបោះពុម្ពប្រឡាក់។ បិទម៉ាស៊ីន ទុកឲ្យត្រជាក់ ជូតក្បាលថ្នមៗដោយសំឡីសើមអាល់កុល ចាំស្ងួត រួចសាកម្ដងទៀត។</p>
+                        <p class="num text-sm break-all text-soft">{{ label.toName }} · {{ dark.said }}</p>
                     </template>
                 </div>
                 <div v-if="!old && label.to !== 'system' && isLuck(label.language) && label.kind !== 'long'" class="flex items-center gap-3 text-[15px]">

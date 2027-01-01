@@ -1,4 +1,4 @@
-import { FAMILY, isLuck, LUCK_MODEL, luckOut, one, tspl, usual, yplState, YPL_MODEL, YPL_STATE } from './labelLanguages';
+import { FAMILY, isLuck, LUCK_ASKS, LUCK_MODEL, luckDensity, luckHeat, luckOut, one, tspl, usual, yplState, YPL_MODEL, YPL_STATE } from './labelLanguages';
 import { asks, printsLabels } from './phoneApp';
 
 /** The ways to a label printer. Each is a line: send(bytes), ask(bytes) for what the printer answers, and close(). */
@@ -132,6 +132,40 @@ export async function tryLanguages(pictureOf, { to, tried }) {
     }
 }
 
+/**
+ * Prints the same label with a number on it, each one darker. Gives { levels, said }: how dark number 1, 2, … was, and the printer's own words.
+ * Only what the printer itself accepts is printed; one that never answers gets the levels known to be safe.
+ */
+export async function tryDark(pictureOf, { to, language, tried }) {
+    const line = printsLabels ? appLine(to) : await browserLine();
+    try {
+        const said = [letters(await line.ask(LUCK_MODEL))];
+        for (const bytes of LUCK_ASKS) said.push(numbers(await line.ask(bytes)) || '-');
+        let levels = [];
+        for (const n of [1, 2, 3, 4, 5, 8, 10, 12, 15]) {
+            const answer = letters(await line.ask(luckDensity(n)));
+            if (answer.includes('OK')) levels.push(n);
+            else if (levels.length || n > 1) break; // the first words may get lost
+        }
+        said.push(levels.join(',') || '-');
+        levels = levels.length ? levels.slice(-5) : [1, 2, 3, 5];
+        for (const [i, heat] of levels.entries()) {
+            tried(i + 1, levels.length);
+            await setHeat(line, 3, heat);
+            await put(line, language, pictureOf(i + 1), 'gap', { dark: 3, heat, first: !i, last: i + 1 === levels.length });
+        }
+        return { levels, said: said.join(' / ') };
+    } finally {
+        await line.close().catch(() => {});
+    }
+}
+async function setHeat(line, dark, heat) {
+    for (const bytes of luckHeat(dark, heat)) {
+        await line.send(bytes);
+        await wait(80);
+    }
+}
+
 /** After new paper, or when it was pulled: the next label lies right again. */
 export async function straighten({ to, language }) {
     const line = printsLabels ? appLine(to) : await browserLine();
@@ -145,10 +179,10 @@ export async function straighten({ to, language }) {
 
 /**
  * Prints each of labels: { picture(), count }. printed(n) hears how many came out; stopped() says whether to go on.
- * to: a printer of the app, or 'ble'; name: what it is called; dark: 1 to 3; family: it is a Y50P or alike; sure: its language was seen on paper.
+ * to: a printer of the app, or 'ble'; name: what it is called; dark: 1 to 3; heat: for 3, the clearest of tryDark; family: it is a Y50P or alike; sure: its language was seen on paper.
  * Gives the language, or an empty text when nothing was printed because the printer does not say which one it speaks.
  */
-export async function printLabels(labels, { to, name, family, sure, language, kind, dark, printed, stopped }) {
+export async function printLabels(labels, { to, name, family, sure, language, kind, dark, heat, printed, stopped }) {
     const line = printsLabels ? appLine(to) : await browserLine();
     const all = labels.reduce((n, l) => n + l.count, 0);
     let done = 0;
@@ -157,6 +191,7 @@ export async function printLabels(labels, { to, name, family, sure, language, ki
             language = usual(name) || (await meet(line)).language;
             if (!language) return '';
         }
+        if (isLuck(language)) await setHeat(line, dark, heat);
         for (const { picture, count } of labels) {
             if (language === 'tspl') {
                 if (stopped()) break;
@@ -166,7 +201,7 @@ export async function printLabels(labels, { to, name, family, sure, language, ki
             }
             const label = picture();
             for (let i = 0; i < count && !stopped(); i++) {
-                await put(line, language, label, kind, { dark, first: !done, last: done + 1 === all });
+                await put(line, language, label, kind, { dark, heat, first: !done, last: done + 1 === all });
                 printed(done += 1);
             }
         }

@@ -25,6 +25,7 @@ const clean = (l) => own({
     price: l?.price !== false,
     shop: l?.shop === true,
     dark: whole(l?.dark, 1, 3, 2),
+    heat: whole(l?.heat, 0, 15, 0), // for the darkest: what was seen on paper to be the clearest
     right: whole(l?.right, -10, 10, 0),
     down: whole(l?.down, -10, 10, 0),
     to: typeof l?.to === 'string' ? l.to : '',
@@ -69,6 +70,12 @@ function lines(pen, text, width, most) {
     });
 }
 
+/** The code stands on the label by itself: not in the name too, so that the letters can be bigger. */
+const nameOn = (product, sku) => {
+    const name = String(product.name).split(/\s+/).filter((w) => !(w.length > 3 && /\d/.test(w) && sku.startsWith(w))).join(' ');
+    return name.replace(/^[\s–-]+|[\s–-]+$/g, '') || String(product.name);
+};
+
 const DOTS = 8; // in a millimetre
 export const priceOn = (p) => usd(p.sale_price ?? p.price); // not a promotion: that ends, and the label stays
 
@@ -83,7 +90,7 @@ export const needsQr = (sku) => label.code === 'bars' && !barsFit(String(sku), l
 
 /** Draws one label, in black and white only, exactly as the printer puts it on the paper. */
 export function draw(product) {
-    const width = label.width * DOTS, height = label.height * DOTS, sku = String(product.sku ?? '');
+    const width = label.width * DOTS, height = label.height * DOTS, sku = String(product.sku ?? ''), name = nameOn(product, sku);
     const canvas = Object.assign(document.createElement('canvas'), { width, height });
     const pen = canvas.getContext('2d', { willReadFrequently: true });
     pen.fillStyle = '#fff';
@@ -117,7 +124,7 @@ export function draw(product) {
         const space = height - 2 * edge - end - foot - 4 - Math.round(8 * size) - 40; // the bars are at least 5 mm high
         let top = [];
         for (const [withShop, most] of [[true, 2], [true, 1], [false, 2], [false, 1]]) {
-            top = [...(withShop && shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, product.name, room, most) : [])];
+            top = [...(withShop && shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, name, room, most) : [])];
             if (tall(top) <= space) break;
             top = [];
         }
@@ -139,17 +146,35 @@ export function draw(product) {
         qr.make();
         const n = qr.getModuleCount();
         const beside = width >= height * 1.25;
-        const textOf = (room, most) => [...(shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, product.name, room, most) : []), ...inLines(CODE, sku, room, 1), ...(price ? inLines(PRICE, price, room, 1) : [])];
+        const textOf = (room, most) => [...(shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, name, room, most) : []), ...inLines(CODE, sku, room, 1), ...(price ? inLines(PRICE, price, room, 1) : [])];
         const space = beside ? Math.min(height - 2 * edge - end, width * 0.48 - side) : Math.min(width - 2 * side, height - 2 * edge - end - tall(textOf(width - 2 * side, 1)) - 6);
         const big = Math.max(2, Math.min(10, Math.floor(space / (n + 1))));
         const wide = big * n;
         const left = beside ? side + big : Math.round((width - wide) / 2);
         const at = beside ? Math.round((height - end - wide) / 2) : edge;
-        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) pen.fillRect(left + c * big, at + r * big, big, big);
+        const code = (x, y, dot) => { for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) pen.fillRect(x + c * dot, y + r * dot, dot, dot); };
         const from = beside ? left + wide + 2 * big + 2 : side, room = width - side - from;
         const most = beside ? height - 2 * edge - end : height - edge - end - (at + wide + 6);
         // As big as it can be read best, without cutting anything off.
-        const big1 = beside && [1.5, 1.35, 1.2, 1.1].find((by) => { grow(by); const t = textOf(room, 4); return tall(t) <= most && !t.some(([, line]) => line.endsWith('…')); });
+        const BY = [2, 1.8, 1.65, 1.5, 1.35, 1.2, 1.1];
+        const cut = (t) => t.some(([, line]) => line.endsWith('…'));
+        // The name over the whole width and the rest beside the code: on a small label that makes the letters bigger.
+        const over = beside && label.name && BY.map((by) => {
+            grow(by);
+            const head = inLines(NAME, name, width - 2 * side, 1), low = height - 2 * edge - end - tall(head);
+            const q = Math.min(big, Math.floor(low / n)), x = side + q * n + 2 * q + 2, rest = textOf(width - side - x, 1).filter(([style]) => style !== NAME);
+            return q * 8 * n >= 7 * big * n && tall(rest) <= low && !cut(head) && !cut(rest) && { by, head, low, q, x, rest };
+        }).find(Boolean);
+        const big1 = beside && BY.find((by) => { grow(by); const t = textOf(room, 4); return tall(t) <= most && !cut(t); });
+        if (over && over.by > (big1 || 1)) {
+            const { head, low, q, x, rest } = over, start = edge + tall(head);
+            write(head[0][0], head[0][1], width / 2, edge, 'center');
+            code(side, start + Math.round((low - q * n) / 2), q);
+            let y = start + Math.round((low - tall(rest)) / 2);
+            for (const [style, line] of rest) { write(style, line, x, y, 'left'); y += style.tall; }
+            return blackWhite(canvas, pen);
+        }
+        code(left, at, big);
         if (!big1) grow(1);
         const text = [4, 3, 2, 1].map((k) => textOf(room, k)).find((t) => tall(t) <= most) ?? textOf(room, 1).slice(-2);
         let y = beside ? Math.round((height - end - tall(text)) / 2) : at + wide + 6;
@@ -172,6 +197,28 @@ export function drawNumber(n) {
     pen.textAlign = 'center';
     pen.font = `700 ${Math.round(height * 0.75)}px ${FONT}`;
     pen.fillText(String(n), width / 2, height * 0.77);
+    return blackWhite(canvas, pen);
+}
+
+/** To see how dark is best: a number, a code, letters, and a black band. White lines in the band, always at the same place, are dirt on the head. */
+export function drawDark(n) {
+    const width = label.width * DOTS, height = label.height * DOTS, tall = Math.min(height - 14, 160);
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const pen = canvas.getContext('2d', { willReadFrequently: true });
+    pen.fillStyle = '#fff';
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = '#000';
+    const band = Math.round(tall * 0.25), from = band + 16, room = tall - from - 4, half = Math.round(width * 0.42);
+    pen.fillRect(0, 8, width, band);
+    pen.textAlign = 'center';
+    pen.font = `700 ${Math.round(room * 1.1)}px ${FONT}`;
+    pen.fillText(String(n), half / 2, from + room * 0.9);
+    const bars = code128('12');
+    let x = half;
+    bars.forEach((w, i) => { if (i % 2 === 0) pen.fillRect(x, from, w * 2, Math.round(room * 0.5)); x += w * 2; });
+    pen.textAlign = 'left';
+    pen.font = `700 ${Math.round(room * 0.32)}px ${FONT}`;
+    pen.fillText('មួយ $1.25', half, from + room * 0.82, width - half - 8);
     return blackWhite(canvas, pen);
 }
 
