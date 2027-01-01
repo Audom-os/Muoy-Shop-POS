@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router';
 import { whenSignedOut } from './api';
 import { adminHome, auth, checkUser, mayOpen, shop } from './store';
 import ShopLayout from './layouts/ShopLayout.vue';
@@ -54,12 +54,19 @@ const router = createRouter({
     ],
 });
 
-router.beforeEach(async (to) => {
+const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+
+router.beforeEach(async (to, from) => {
     if (!to.meta.auth && to.name !== 'login') return true;
     const user = await checkUser().catch(() => null);
     if (to.meta.auth && !user) return { name: 'login', query: { next: to.fullPath } };
     if (to.name === 'login' && user) return adminHome();
     if (!mayOpen(to.meta)) return adminHome();
+    // The app and bookmarks open /admin. Staff who may see it still find it in the menu.
+    if (to.name === 'dashboard' && from === START_LOCATION && !reloaded) {
+        const home = adminHome();
+        if (home.name !== to.name) return home;
+    }
     return true;
 });
 

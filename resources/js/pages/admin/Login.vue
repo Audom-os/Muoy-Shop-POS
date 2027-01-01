@@ -23,7 +23,7 @@ async function submit() {
         if (form.remember) localStorage.setItem(REMEMBERED, form.email);
         else localStorage.removeItem(REMEMBERED);
         const next = String(route.query.next ?? '');
-        router.replace(/^\/admin(\/|$|\?)/.test(next) ? next : adminHome());
+        router.replace(/^\/admin\/./.test(next) ? next : adminHome());
     } catch (e) {
         error.value = e.message;
     } finally {

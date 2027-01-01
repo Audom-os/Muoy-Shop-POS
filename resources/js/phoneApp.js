@@ -9,7 +9,11 @@ const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more
 export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)/)?.[1] ?? '' : '';
 export const lookForUpdate = () => tell('update');
 
-if (app) window.print = () => tell('print');
+if (app) {
+    window.print = () => tell('print');
+    // Like any other app, its pages are not zoomed by two fingers. In a browser they still are.
+    document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+}
 
 /** Hands a file to the app, or to the browser. */
 export async function saveFile(blob, name) {

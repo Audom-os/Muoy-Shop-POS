@@ -1,6 +1,16 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { freePieces } from './promo';
 
+/** What a tap on a product does on this device: 'add' puts one piece in the cart, 'ask' opens a window with the number. */
+const TAP = 'muoy-pos-tap';
+function savedTap() {
+    try { return localStorage.getItem(TAP) === 'ask' ? 'ask' : 'add'; } catch { return 'add'; }
+}
+export const tap = ref(savedTap());
+watch(tap, (now) => {
+    try { localStorage.setItem(TAP, now); } catch { /* it lasts until the page is closed */ }
+});
+
 /** Lives outside the page and in the tab's own storage, so the cart survives other admin pages and a reload. */
 const CART = 'muoy-pos-cart';
 const EMPTY = { items: [], extra: '', unit: '%', customer: null }; // extra: the discount typed in at the till, in unit: % or $
@@ -98,6 +108,13 @@ export function addToCart(product) {
     } else {
         cart.items.push({ id: product.id, name: product.name, price: product.selling_price, image: product.images?.[0] ?? null, icon: product.category?.icon, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family: product.group_id ?? product.id });
     }
+}
+
+/** Exactly this many pieces; none takes the item out of the cart. */
+export function setQuantity(product, quantity) {
+    if (quantity > 0 && !inCart(product.id)) addToCart(product);
+    const item = inCart(product.id);
+    if (item) changeQuantity(item, quantity - item.quantity);
 }
 
 export function changeQuantity(item, by) {

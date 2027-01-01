@@ -21,8 +21,8 @@ export const isOwner = computed(() => auth.user?.role === 'owner');
 export const may = (...permissions) => isOwner.value || permissions.some((p) => auth.user?.permissions?.includes(p));
 /** Pages say what they need in the router: meta.owner, or meta.needs with a list of permissions. */
 export const mayOpen = ({ owner, needs }) => (owner ? isOwner.value : !needs || may(...needs));
-/** The first admin page an account may open. */
-export const adminHome = () => ({ name: may('reports') ? 'dashboard' : 'pos' });
+/** Where an account starts: the cashier at the till. */
+export const adminHome = () => ({ name: isOwner.value ? 'dashboard' : 'pos' });
 
 export async function checkUser() {
     if (!auth.checked) {

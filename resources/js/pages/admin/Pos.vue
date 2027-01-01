@@ -11,14 +11,15 @@ import LoadMore from '../../components/LoadMore.vue';
 import Modal from '../../components/Modal.vue';
 import NewProductDialog from '../../components/NewProductDialog.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
+import QuantityDialog from '../../components/QuantityDialog.vue';
 import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
 import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, subtotal, total } from '../../posCart';
-import { adminHome, loadShop, may, shop, toast, toastError } from '../../store';
+import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, setQuantity, subtotal, tap, total } from '../../posCart';
+import { loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
 const waiting = useNewOrders();
@@ -31,6 +32,9 @@ const paying = ref(false);
 const choosing = ref(false); // the customer
 const listing = ref(false); // the drafts
 const adding = ref(false); // an item the search did not find
+const asked = ref(null); // the product whose number of pieces is being chosen
+const tapping = ref(false); // what a tap on a product does
+const TAPS = [['add', 'ថែម 1 ភ្លាម', 'ចុចម្ដង ចូលកន្ត្រក 1'], ['ask', 'ជ្រើសចំនួន', 'បើកផ្ទាំងសម្រាប់ថែម ឬដក មុនដាក់ចូលកន្ត្រក']];
 const sale = ref(null); // the sale just finished
 // The change to give back is only shown here.
 watch(sale, (now) => { holdPage.value = Boolean(now); });
@@ -73,6 +77,16 @@ async function added(sku) {
     }
 }
 
+function tapped(product) {
+    if (tap.value === 'ask') asked.value = product;
+    else addToCart(product);
+}
+
+function counted(quantity) {
+    setQuantity(asked.value, quantity);
+    asked.value = null;
+}
+
 function paid(result) {
     paying.value = false;
     cartOpen.value = false;
@@ -105,7 +119,7 @@ function next() {
 }
 
 function keys(event) {
-    if (paying.value || choosing.value || listing.value || adding.value || sale.value) return;
+    if (paying.value || choosing.value || listing.value || adding.value || asked.value || tapping.value || sale.value) return;
     if (event.key === 'F2') {
         event.preventDefault();
         searchBox.value?.focus();
@@ -131,7 +145,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
 
     <div v-else class="flex h-dvh flex-col bg-mist">
         <header class="on-dark flex h-16 shrink-0 items-center gap-3 bg-ink px-3 text-white sm:px-4">
-            <RouterLink :to="may('reports') ? adminHome() : { name: 'sales' }" class="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[15px] hover:bg-white/10" aria-label="ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង"><Icon name="back" /><span class="max-sm:hidden">គ្រប់គ្រង</span></RouterLink>
+            <RouterLink :to="{ name: may('reports') ? 'dashboard' : 'sales' }" class="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[15px] hover:bg-white/10" aria-label="ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង"><Icon name="back" /><span class="max-sm:hidden">គ្រប់គ្រង</span></RouterLink>
             <img src="/images/logo-mark.png" alt="Muoy Shop" class="h-8 w-auto invert max-sm:hidden">
             <h1 class="text-lg">POS</h1>
             <RouterLink v-if="waiting" :to="{ name: 'orders', query: { status: 'new' } }" class="num flex min-h-11 items-center gap-2 rounded-lg bg-bad px-3 text-[15px] font-medium whitespace-nowrap" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}<span class="max-lg:hidden">បញ្ជាទិញថ្មី</span></RouterLink>
@@ -144,9 +158,12 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
 
         <div class="flex min-h-0 flex-1">
             <main class="flex min-w-0 flex-1 flex-col">
-                <div class="flex shrink-0 gap-2 overflow-x-auto p-3 sm:px-4 md:flex-wrap">
+                <div class="flex shrink-0 items-start">
+                <div class="flex min-w-0 flex-1 gap-2 overflow-x-auto p-3 sm:px-4 md:flex-wrap">
                     <button type="button" :class="chip(!filters.category)" :aria-pressed="!filters.category" @click="filters.category = ''">ទាំងអស់</button>
                     <button v-for="c in shop.categories" :key="c.id" type="button" :class="chip(filters.category === c.id)" :aria-pressed="filters.category === c.id" @click="filters.category = c.id">{{ c.name }}</button>
+                </div>
+                <button type="button" class="icon-btn my-3 mr-3 size-11 border border-line bg-white text-ink sm:mr-4" :aria-label="`ពេលចុចលើទំនិញ៖ ${TAPS.find(([key]) => key === tap)[1]}។ ចុចដើម្បីប្ដូរ`" @click="tapping = true"><Icon name="gear" /></button>
                 </div>
                 <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-4">
                     <p v-if="!page" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
@@ -156,7 +173,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                         <button v-if="may('products')" type="button" class="btn btn-dark w-full" @click="adding = true"><Icon name="plus" />បន្ថែមទំនិញថ្មី</button>
                     </div>
                     <div v-else class="tile-grid">
-                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="inCart(p.id)?.quantity" below-zero @add="addToCart" />
+                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="inCart(p.id)?.quantity" below-zero @add="tapped" />
                     </div>
                     <LoadMore :page="page" :loading="loading" @more="more" />
                 </div>
@@ -212,6 +229,16 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             </aside>
         </div>
         <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />
+        <QuantityDialog v-if="asked" :product="asked" @close="asked = null" @save="counted" />
+        <Modal v-if="tapping" title="ពេលចុចលើទំនិញ" sheet @close="tapping = false">
+            <div class="space-y-2" role="radiogroup" aria-label="ពេលចុចលើទំនិញ">
+                <label v-for="[key, text, about] in TAPS" :key="key" class="flex cursor-pointer items-center gap-3 rounded-lg border p-4 has-focus-visible:outline-2" :class="tap === key ? 'border-ink ring-1 ring-ink' : 'border-line'">
+                    <input type="radio" name="tap" :value="key" :checked="tap === key" class="size-5 shrink-0 accent-ink" @change="tap = key; tapping = false">
+                    <span><b class="block font-medium">{{ text }}</b><span class="text-[15px] text-soft">{{ about }}</span></span>
+                </label>
+                <p class="pt-1 text-sm text-soft">ចាំតែលើទូរស័ព្ទ ឬកុំព្យូទ័រនេះ។ ការស្កេន barcode ថែម 1 ភ្លាមជានិច្ច។</p>
+            </div>
+        </Modal>
         <NewProductDialog v-if="adding" :typed="filters.search.trim()" :category="filters.category" @close="adding = false" @saved="added" />
         <Modal v-if="listing" title="Drafts" @close="listing = false">
             <p v-if="!drafts.length" class="py-6 text-center text-soft">គ្មាន Draft ទេ</p>
