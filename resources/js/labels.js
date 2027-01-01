@@ -104,7 +104,7 @@ export function draw(product) {
     const style = (weight, dots, least, tall) => { const px = Math.round(Math.max(least, dots * size)); return { font: `${weight} ${px}px ${FONT}`, px, tall: Math.round(px * tall) }; };
     const bold = label.dark > 1 ? 700 : 500; // thin lines come out pale
     let SHOP, NAME, CODE, PRICE;
-    const grow = (by) => { [SHOP, NAME, CODE, PRICE] = [style(700, 20 * by, 15 * by, 1.25), style(bold, 26 * by, 17 * by, 1.45), style(bold, 24 * by, 17 * by, 1.2), style(700, 36 * by, 23 * by, 1.15)]; };
+    const grow = (by) => { [SHOP, NAME, CODE, PRICE] = [style(700, 20 * by, 15 * by, 1.25), style(bold, 26 * by, 17 * by, 1.45), style(bold, 24 * by, 17 * by, 1.2), style(700, 46 * by, 30 * by, 1.05)]; };
     grow(1);
     const end = label.language === 'tspl' ? 0 : 14; // more white at the end: a Y50P must find the gap after the picture
     const side = width >= 400 ? 16 : 12, edge = 10; // the head of a 50 mm printer is 48 mm wide
@@ -117,6 +117,13 @@ export function draw(product) {
     const tall = (rows) => rows.reduce((sum, [style]) => sum + style.tall, 0);
     const shopName = label.shop ? shop.settings.shop_name || 'Muoy Shop' : '';
     const price = label.price ? priceOn(product) : '';
+    /** The price is what customers look for: as big as the room allows. */
+    const amount = (px, room) => {
+        pen.font = `700 100px ${FONT}`;
+        px = Math.round(Math.min(px, (room / pen.measureText(price).width) * 100));
+        return { font: `700 ${px}px ${FONT}`, px, tall: Math.round(px * 1.05) };
+    };
+    const filled = (rows, room, most) => rows.map(([style, line]) => (price && line === price ? [amount(style.px + Math.max(0, most - tall(rows)) * 0.85, room), line] : [style, line]));
 
     const dot = label.code === 'bars' ? barsFit(sku, width) : 0;
     if (dot) {
@@ -138,8 +145,11 @@ export function draw(product) {
         bars.forEach((n, i) => { if (i % 2 === 0) pen.fillRect(x, y + gap, n * dot, Math.min(bottom - y - gap - 4, 20 * DOTS)); x += n * dot; });
         if (!price) write(CODE, sku, middle, bottom, 'center');
         else {
+            pen.font = CODE.font;
+            const room = width - 2 * side - pen.measureText(sku).width - 10;
             write(CODE, sku, side, bottom + Math.round((foot - CODE.tall) / 2), 'left');
-            write(PRICE, price, width - side, bottom, 'right');
+            const style = amount(PRICE.px, room);
+            write(style, price, width - side, bottom + Math.round((foot - style.tall) / 2), 'right');
         }
     } else {
         const qr = makeQr(0, 'M');
@@ -147,7 +157,7 @@ export function draw(product) {
         qr.make();
         const n = qr.getModuleCount();
         const beside = width >= height * 1.25;
-        const textOf = (room, most) => [...(shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, name, room, most) : []), ...inLines(CODE, sku, room, 1), ...(price ? inLines(PRICE, price, room, 1) : [])];
+        const textOf = (room, most) => [...(shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, name, room, most) : []), ...inLines(CODE, sku, room, 1), ...(price ? [[amount(PRICE.px, room), price]] : [])];
         const space = beside ? Math.min(height - 2 * edge - end, width * 0.48 - side) : Math.min(width - 2 * side, height - 2 * edge - end - tall(textOf(width - 2 * side, 1)) - 6);
         const big = Math.max(2, Math.min(10, Math.floor(space / (n + 1))));
         const wide = big * n;
@@ -168,7 +178,7 @@ export function draw(product) {
         }).find(Boolean);
         const big1 = beside && BY.find((by) => { grow(by); const t = textOf(room, 4); return tall(t) <= most && !cut(t); });
         if (over && over.by > (big1 || 1)) {
-            const { head, low, q, x, rest } = over, start = edge + tall(head);
+            const { head, low, q, x } = over, rest = filled(over.rest, width - side - x, low), start = edge + tall(head);
             write(head[0][0], head[0][1], width / 2, edge, 'center');
             code(side, start + Math.round((low - q * n) / 2), q);
             let y = start + Math.round((low - tall(rest)) / 2);
@@ -177,7 +187,7 @@ export function draw(product) {
         }
         code(left, at, big);
         if (!big1) grow(1);
-        const text = [4, 3, 2, 1].map((k) => textOf(room, k)).find((t) => tall(t) <= most) ?? textOf(room, 1).slice(-2);
+        const text = filled([4, 3, 2, 1].map((k) => textOf(room, k)).find((t) => tall(t) <= most) ?? textOf(room, 1).slice(-2), room, most);
         let y = beside ? Math.round((height - end - tall(text)) / 2) : at + wide + 6;
         for (const [style, line] of text) { write(style, line, beside ? from : width / 2, y, beside ? 'left' : 'center'); y += style.tall; }
     }
