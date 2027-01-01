@@ -6,6 +6,7 @@ use App\Actions\RecordSale;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Sale;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class SaleController extends Controller
                 ->when($data['from'] ?? null, fn ($q, $d) => $q->where('sold_at', '>=', $d.' 00:00:00'))
                 ->when($data['to'] ?? null, fn ($q, $d) => $q->where('sold_at', '<=', $d.' 23:59:59'))
                 ->when($data['search'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q
-                    ->where('invoice_no', 'like', "%{$term}%")
+                    ->where('invoice_no', 'like', "%{$term}%")->orWhere('offline_no', 'like', "%{$term}%")
                     ->orWhereHas('customer', fn ($q) => $q
                         ->where('name', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%"))))
                 ->orderByDesc('sold_at')->orderByDesc('id')->paginate(24)
@@ -44,15 +45,22 @@ class SaleController extends Controller
 
     public function store(Request $request, RecordSale $record): JsonResponse
     {
+        // The POS finished this sale by itself, perhaps hours ago without Internet. What was deleted since then must not stop it.
+        $done = $request->filled('client_key');
         $data = $request->validate([
-            'items' => 'required|array|min:1|max:100',
-            'items.*.product_id' => 'required|integer|distinct|exists:products,id',
+            'client_key' => 'nullable|uuid',
+            'offline_no' => 'nullable|string|max:20',
+            'ago' => 'nullable|integer|between:0,31536000', // seconds since the sale; the device's own clock may be wrong
+            'exchange_rate' => 'nullable|integer|between:1,1000000', // the riel rate it was sold at
+            'items' => 'required|array|min:1|max:500',
+            'items.*.product_id' => ['required', 'integer', 'distinct', ...($done ? [] : ['exists:products,id'])],
+            'items.*.name' => 'nullable|string|max:255',
             'items.*.quantity' => 'required|integer|between:1,100000',
             'items.*.free_quantity' => 'nullable|integer|min:0', // a promotion that gives pieces for free
             'items.*.unit_price' => 'required|numeric|between:0,9999999',
             'items.*.discount' => 'nullable|numeric|min:0', // off this item alone
             'discount' => 'nullable|numeric|min:0', // off the sale, with what came off its items
-            'customer_id' => 'nullable|integer|exists:customers,id', // chosen from the list
+            'customer_id' => ['nullable', 'integer', ...($done ? [] : ['exists:customers,id'])], // chosen from the list
             'customer_name' => 'nullable|string|max:150',
             'customer_phone' => 'nullable|string|max:30',
             'channel' => ['required', Rule::in(Sale::CHANNELS)],
@@ -70,9 +78,17 @@ class SaleController extends Controller
             'below_zero' => 'nullable|boolean',
         ]);
 
-        $sale = $record($data, $request->user()->id);
+        // An answer that got lost on the way makes the POS send the same sale again.
+        $known = fn () => $done ? Sale::query()->firstWhere('client_key', $data['client_key']) : null;
+        try {
+            $sale = $known() ?? $record($data, $request->user()->id);
+        } catch (UniqueConstraintViolationException $e) {
+            $sale = $known() ?? throw $e;
+        }
 
-        return response()->json($sale->load(['items', 'customer', 'bankPayment']), 201);
+        return response()->json($sale->load(['items', 'customer', 'bankPayment'])->toArray() + [
+            'stocks' => Product::query()->whereKey($sale->items->pluck('product_id')->filter())->pluck('stock', 'id'), // what is left now
+        ], 201);
     }
 
     public function pay(Request $request, Sale $sale): JsonResponse

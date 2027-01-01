@@ -23,6 +23,8 @@ const kind = computed(() => rielKind(method.value));
 const money = computed(() => invoiceMoney(sale.value));
 // A delivery fee written in the note is in dollars.
 const note = computed(() => (sale.value.in_riel ? sale.value.note?.replace(/\$(\d+(?:\.\d+)?)/g, (_, amount) => money.value.text(amount)) : sale.value.note));
+// Written a while after it was sold: its receipt may carry the number from before.
+const earlier = computed(() => sale.value.offline_no && new Date(sale.value.created_at) - new Date(sale.value.sold_at) > 3000);
 const changed = computed(() => method.value !== sale.value.payment_method || inRiel[kind.value] !== sale.value.in_riel);
 const busy = ref(false);
 
@@ -84,6 +86,7 @@ async function print(narrow) {
                 <div class="text-right">
                     <h2 class="text-xl">វិក្កយបត្រ</h2>
                     <p class="num font-medium">{{ sale.invoice_no }}</p>
+                    <p v-if="earlier" class="num text-sm text-soft">លេខលើបង្កាន់ដៃ {{ sale.offline_no }}</p>
                     <p class="num text-sm text-soft">{{ dateTime(sale.sold_at) }}</p>
                     <StatusBadge :status="sale.status" class="mt-2" />
                 </div>

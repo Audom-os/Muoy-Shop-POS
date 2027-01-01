@@ -4,6 +4,7 @@ import { toast, toastError } from './store';
 
 /**
  * How this phone or computer prints receipts. Each device keeps its own.
+ * auto: a receipt comes out by itself after a payment.
  * to: the printer in the Android app, 'system' for Android's print window, or empty when nobody chose yet.
  */
 const KEY = 'muoy-printer';
@@ -12,6 +13,7 @@ const clean = (p) => ({
     to: typeof p?.to === 'string' ? p.to : '',
     name: typeof p?.name === 'string' ? p.name : '',
     labels: p?.labels === true,
+    auto: p?.auto !== false,
     shift: Number.isInteger(p?.shift) ? Math.min(24, Math.max(0, p.shift)) : 0,
 });
 function kept() {
@@ -65,4 +67,6 @@ export async function printReceipt() {
     else if (printer.to) await send(false);
     else choosing.value = true;
 }
+/** Nobody has said yet where the app should print. */
+export const noPrinter = () => printsItself && !printer.to;
 export const tryPrinter = () => send(true);

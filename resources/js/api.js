@@ -1,4 +1,9 @@
+import { reactive } from 'vue';
 import { saveFile } from './phoneApp';
+
+/** Whether the last try reached the server. A phone often says that it has Internet when nothing gets through. */
+export const net = reactive({ online: navigator.onLine });
+window.addEventListener('offline', () => { net.online = false; });
 
 /** Small fetch wrapper: JSON in, JSON out, Laravel CSRF cookie, readable errors. */
 export class ApiError extends Error {
@@ -11,6 +16,7 @@ export class ApiError extends Error {
 
 let onSignedOut = () => {};
 export const whenSignedOut = (fn) => { onSignedOut = fn; };
+export const signedOut = () => onSignedOut();
 
 function csrf() {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
@@ -27,7 +33,11 @@ function messageFor(status, body) {
     return 'ម៉ាស៊ីនមេមានបញ្ហា។ សូមព្យាយាមម្ដងទៀត។';
 }
 
-async function request(method, url, data) {
+const NO_ANSWER = 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត។';
+
+/** timeout: for how many milliseconds an answer is waited for. */
+async function request(method, url, data, { timeout = data instanceof FormData ? 300000 : 60000, again = false } = {}) {
+    const asked = [method, url, data];
     const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
     let body;
     if (method === 'GET') {
@@ -44,13 +54,26 @@ async function request(method, url, data) {
     }
 
     let res;
+    let json = null;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), timeout);
     try {
-        res = await fetch(`/api/${url}`, { method, headers, body, credentials: 'same-origin' });
+        res = await fetch(`/api/${url}`, { method, headers, body, credentials: 'same-origin', signal: stop.signal });
+        const text = await res.text();
+        try { json = text ? JSON.parse(text) : null; } catch { if (res.ok) throw new Error('not from the shop'); } // the sign-in page of a WiFi
+        net.online = true;
     } catch {
-        throw new ApiError(0, 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត។');
+        net.online = false;
+        throw new ApiError(0, NO_ANSWER);
+    } finally {
+        clearTimeout(timer);
     }
 
-    const json = res.status === 204 ? null : await res.json().catch(() => null);
+    // A page that was open for a long time has an old key. Any answer brings the new one.
+    if (res.status === 419 && !again) {
+        await request('GET', 'me', null, { timeout });
+        return request(...asked, { timeout, again: true });
+    }
     if (!res.ok) {
         if (res.status === 401) onSignedOut();
         throw new ApiError(res.status, messageFor(res.status, json), json?.errors);
@@ -64,7 +87,7 @@ async function download(url, params) {
     try {
         res = await fetch(`/api/${url}?${new URLSearchParams(params)}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
     } catch {
-        throw new ApiError(0, 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត។');
+        throw new ApiError(0, NO_ANSWER);
     }
     if (!res.ok) {
         const json = await res.json().catch(() => null);
@@ -76,8 +99,8 @@ async function download(url, params) {
 
 export default {
     download,
-    get: (url, params) => request('GET', url, params),
-    post: (url, data) => request('POST', url, data),
+    get: (url, params, options) => request('GET', url, params, options),
+    post: (url, data, options) => request('POST', url, data, options),
     put: (url, data) => request('PUT', url, data),
     delete: (url) => request('DELETE', url),
 };

@@ -1,6 +1,7 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import api from '../../api';
+import { findCode, findItems, openCatalogue, ready, refreshCatalogue } from '../../catalogue';
 import CartLine from '../../components/CartLine.vue';
 import CustomerPicker from '../../components/CustomerPicker.vue';
 import DiscountInput from '../../components/DiscountInput.vue';
@@ -9,6 +10,7 @@ import Icon from '../../components/Icon.vue';
 import LocalNotice from '../../components/LocalNotice.vue';
 import LoadMore from '../../components/LoadMore.vue';
 import Modal from '../../components/Modal.vue';
+import NetNotice from '../../components/NetNotice.vue';
 import NewProductDialog from '../../components/NewProductDialog.vue';
 import PaymentDialog from '../../components/PaymentDialog.vue';
 import QuantityDialog from '../../components/QuantityDialog.vue';
@@ -17,15 +19,24 @@ import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
 import { itemFacts } from '../../itemFacts';
-import { holdPage } from '../../live';
+import { holdPage, onLive } from '../../live';
 import { useNewOrders } from '../../newOrders';
 import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, setQuantity, subtotal, tap, total } from '../../posCart';
 import { loadShop, may, shop, toast, toastError } from '../../store';
-import { usePage } from '../../usePage';
+import { lastSent } from '../../unsent';
 
 const waiting = useNewOrders();
-const filters = reactive({ search: '', category: '', per_page: 48, first: 'stocked', grouped: 1 });
-const { page, loading, load, more } = usePage('admin/products', filters);
+const filters = reactive({ search: '', category: '' });
+// The items are on this device already. Only as many tiles as can be seen are drawn.
+const STEP = 48;
+const shown = ref(STEP);
+const loading = ref(true);
+const found = computed(() => findItems(filters));
+const page = computed(() => (ready.value ? { data: found.value.slice(0, shown.value), current_page: Math.ceil(shown.value / STEP), last_page: Math.ceil(found.value.length / STEP) } : null));
+const more = () => { if (shown.value < found.value.length) shown.value += STEP; };
+const refresh = () => refreshCatalogue().catch(() => {});
+openCatalogue().finally(() => { loading.value = false; });
+onLive('admin', refresh);
 const searchBox = ref(null);
 const list = ref(null);
 const cartOpen = ref(false); // phones only: the cart covers the products
@@ -41,21 +52,32 @@ const sale = ref(null); // the sale just finished
 watch(sale, (now) => { holdPage.value = Boolean(now); });
 onBeforeUnmount(() => { holdPage.value = false; });
 
-if (!shop.ready) loadShop().catch(toastError);
+if (!shop.ready) loadShop().catch(() => {}); // the list says it when nothing can be loaded
 
 // A new search or category starts at the top of the list again.
-watch(page, (now) => { if (now?.current_page === 1 && !now.quiet) list.value?.scrollTo(0, 0); });
+watch(filters, () => {
+    shown.value = STEP;
+    list.value?.scrollTo(0, 0);
+});
 
 /** A barcode scanner types the code and presses Enter. */
 async function scan() {
     const code = filters.search.trim();
     if (!code) return;
+    const known = findCode(code);
+    if (known) {
+        addToCart(known);
+        filters.search = '';
+        return;
+    }
     try {
-        const [product] = (await api.get('admin/products', { sku: code })).data;
+        // Perhaps somebody has just added it.
+        const [product] = found.value.length ? [] : (await api.get('admin/products', { sku: code })).data;
         if (product) {
             addToCart(product);
             if (filters.search.trim() === code) filters.search = '';
-        } else if (page.value && !loading.value && !page.value.data.length) {
+            refresh();
+        } else if (!found.value.length) {
             toast(`រកមិនឃើញកូដ «${code}»`, true);
         }
     } catch (e) {
@@ -66,8 +88,8 @@ async function scan() {
 /** The new item goes straight into the cart, as if it had been scanned. */
 async function added(sku) {
     adding.value = false;
-    if (filters.search) filters.search = ''; // this loads the list again
-    else load();
+    filters.search = '';
+    refresh();
     toast('បានបន្ថែមទំនិញថ្មី');
     loadShop().catch(() => {});
     try {
@@ -101,8 +123,12 @@ function paid(result) {
     cartOpen.value = false;
     sale.value = result;
     clearCart();
-    load(); // fresh stock numbers, from the top
+    filters.search = '';
+    shown.value = STEP;
 }
+
+// The server has written the sale on the screen: now it has its invoice number.
+watch(lastSent, (sent) => { if (sale.value?.unsent && sale.value.client_key === sent.key) sale.value = sent.sale; });
 
 function choose(customer) {
     cart.customer = customer;
@@ -164,6 +190,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             </form>
         </header>
         <LocalNotice />
+        <NetNotice />
 
         <div class="flex min-h-0 flex-1">
             <main class="flex min-w-0 flex-1 flex-col">

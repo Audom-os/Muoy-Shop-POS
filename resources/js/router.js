@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router';
 import { whenSignedOut } from './api';
+import { forgetAnswers } from './kept';
 import { adminHome, auth, checkUser, mayOpen, shop } from './store';
 import ShopLayout from './layouts/ShopLayout.vue';
 import Home from './pages/shop/Home.vue';
@@ -79,6 +80,7 @@ router.afterEach((to) => { if (!to.meta.ownTitle) setTitle(to.meta.title); });
 
 whenSignedOut(() => {
     auth.user = null;
+    forgetAnswers(); // not the sales that still have to be sent
     if (router.currentRoute.value.meta.auth) router.push({ name: 'login', query: { next: router.currentRoute.value.fullPath } });
 });
 

@@ -1,5 +1,5 @@
 import { reactive, ref, watch } from 'vue';
-import api from './api';
+import api, { net } from './api';
 import { loadShop, shop } from './store';
 
 /**
@@ -46,11 +46,38 @@ function renew(url) {
 
 const free = () => !typed && !holdPage.value && !document.querySelector('dialog[open]') && Date.now() - touched > IDLE;
 
+/** Pages of the shop's own area open from this device (sw.js). Those of a new version must be here before a reload helps. */
+const worker = navigator.serviceWorker;
+const helps = Boolean(worker) && mine && mine !== 'dev';
+async function arrived(version) {
+    if (!worker?.controller) return true;
+    worker.getRegistration('/admin').then((r) => r?.update()).catch(() => {});
+    const { port1, port2 } = new MessageChannel();
+    const here = await new Promise((resolve) => {
+        port1.onmessage = (event) => resolve(event.data);
+        setTimeout(resolve, 3000);
+        worker.controller.postMessage('version', [port2]);
+    });
+    return here === version;
+}
+
+/** Called in the shop's own area. Waits a little: on a slow connection the page itself comes first. */
+let keeping = false;
+function keepPages() {
+    if (!helps || keeping) return;
+    keeping = true;
+    setTimeout(() => {
+        worker.register('/sw.js', { scope: '/admin', updateViaCache: 'none' }).catch(() => { keeping = false; });
+        // What is kept is not thrown away when space gets short. Firefox would ask about it.
+        if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
+    }, 3000);
+}
+
 async function look() {
     if (document.visibilityState !== 'visible') return;
-    const now = await api.get('live').catch(() => null); // the next look comes soon
+    const now = await api.get('live', null, { timeout: 10000 }).catch(() => null); // the next look comes soon
     if (!now) return;
-    if (mine && now.app !== mine) waiting = now.app;
+    if (mine && now.app !== mine && await arrived(now.app)) waiting = now.app;
     if (free() && renew()) return;
     noteStamp('shop', now.shop);
 }
@@ -63,7 +90,10 @@ export function startLive(router) {
 
     // Going to another page is the best moment for a new version. Not after ordering: Telegram opens from that page.
     router.beforeEach((to, from) => !(from.name && to.path !== from.path && to.name !== 'order-done' && !holdPage.value && renew(to.fullPath)));
-    router.afterEach((to, from) => { if (to.path !== from.path) typed = false; });
+    router.afterEach((to, from) => {
+        if (to.path !== from.path) typed = false;
+        if (to.meta.auth) keepPages();
+    });
     // The files of an old version are gone after an update. Then the page can only be opened anew.
     const lost = (url) => {
         if (!navigator.onLine) return; // then nothing is gone, and a reload would only lose the page
@@ -76,5 +106,13 @@ export function startLive(router) {
     onLive('shop', () => { if (shop.ready) loadShop().catch(() => {}); });
     look();
     setInterval(look, EVERY);
+    setInterval(() => { if (!net.online) look(); }, 8000);
     document.addEventListener('visibilitychange', look);
+    window.addEventListener('online', look);
+    worker?.addEventListener('controllerchange', look);
+    watch(() => net.online, (on) => {
+        if (!on) return;
+        changes.shop++;
+        changes.admin++;
+    });
 }

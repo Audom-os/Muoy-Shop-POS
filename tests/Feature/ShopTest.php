@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\BankGroup;
 use App\Support\FreePieces;
 use App\Support\Khqr;
+use App\Support\LiveStamp;
 use App\Support\Photo;
 use App\Support\TelegramBot;
 use Database\Seeders\DemoSeeder;
@@ -209,7 +210,7 @@ class ShopTest extends TestCase
     public static function adminUrls(): array
     {
         return [
-            ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'],
+            ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'], ['GET', '/api/admin/catalogue'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
             ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['POST', '/api/account/telegram'], ['DELETE', '/api/account/telegram'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
             ['GET', '/api/admin/khqr'], ['GET', '/api/admin/khqr/payment'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
@@ -592,6 +593,96 @@ class ShopTest extends TestCase
         $this->postJson("/api/admin/sales/{$id}/cancel")->assertOk();
         $this->postJson("/api/admin/products/{$product->id}/stock", ['type' => 'in', 'quantity' => 1])->assertOk()->assertJsonPath('stock', -2);
         $this->postJson("/api/admin/products/{$product->id}/stock", ['type' => 'adjust', 'quantity' => 5])->assertOk()->assertJsonPath('stock', 5);
+    }
+
+    public function test_a_sale_made_without_internet_is_written_once_at_its_own_time(): void
+    {
+        $this->signIn();
+        [$kept, $deleted] = [$this->product(stock: 5), $this->product(['name' => 'ចិញ្ចៀន'], 5)];
+        $customer = Customer::create(['name' => 'Dara', 'phone' => '012000111']);
+        $sale = [
+            'client_key' => (string) Str::uuid(), 'offline_no' => 'T0101-153045', 'ago' => 7200, 'exchange_rate' => 4000,
+            'items' => [
+                ['product_id' => $kept->id, 'name' => 'ខ្សែកប្រាក់', 'quantity' => 2, 'unit_price' => 10],
+                ['product_id' => $deleted->id, 'name' => 'ចិញ្ចៀន', 'quantity' => 1, 'unit_price' => 5],
+            ],
+            'customer_id' => $customer->id, 'customer_name' => 'Dara', 'customer_phone' => '012000111',
+            'channel' => 'shop', 'payment_method' => 'cash', 'status' => 'paid', 'below_zero' => true,
+            'received_usd' => 0, 'received_khr' => 100000,
+        ];
+        // Meanwhile the shop changed things: none of it may stop a sale that has already happened.
+        $deleted->delete();
+        $customer->delete();
+        Setting::updateOrCreate(['key' => 'exchange_rate'], ['value' => '3900']);
+
+        $this->travelTo('2026-12-31 18:00:00');
+        $first = $this->postJson('/api/admin/sales', $sale)->assertCreated()
+            ->assertJsonPath('total', 25)->assertJsonPath('exchange_rate', 4000)->assertJsonPath('in_riel', true)
+            ->assertJsonPath('items.1.product_id', null)->assertJsonPath('items.1.product_name', 'ចិញ្ចៀន')
+            ->assertJsonPath('customer.name', 'Dara')->assertJsonPath("stocks.{$kept->id}", 3);
+        $this->assertSame('2026-12-31 16:00:00', Sale::sole()->sold_at->format('Y-m-d H:i:s'));
+
+        // The answer got lost and it is sent again.
+        $this->postJson('/api/admin/sales', ['ago' => 7300] + $sale)->assertCreated()->assertJsonPath('id', $first->json('id'));
+        $this->assertDatabaseCount('sales', 1);
+        $this->assertSame(3, $kept->fresh()->stock);
+        $this->getJson('/api/admin/sales?search=T0101-1530')->assertJsonPath('total', 1);
+
+        // Any other sale still needs products that exist.
+        unset($sale['client_key']);
+        $this->postJson('/api/admin/sales', $sale)->assertJsonValidationErrors(['items.1.product_id', 'customer_id']);
+    }
+
+    public function test_a_late_sale_only_takes_money_that_came_in_around_it(): void
+    {
+        $this->signIn();
+        $product = $this->product();
+        $money = fn (int $trx, $at) => BankPayment::create(['trx_id' => $trx, 'currency' => 'USD', 'amount' => 2000, 'payer' => 'A', 'paid_at' => $at]);
+        $now = $money(1, now()->subMinute());
+        $sale = fn (array $extra) => $this->postJson('/api/admin/sales', $this->salePayload($product, $extra + ['payment_method' => 'aba', 'client_key' => (string) Str::uuid(), 'ago' => 7200]));
+
+        $sale([])->assertCreated()->assertJsonPath('bank_payment', null);
+        $then = $money(2, now()->subSeconds(7260));
+        $sale([])->assertCreated()->assertJsonPath('bank_payment.id', $then->id);
+        // Used for another sale by now: the goods are gone all the same.
+        $sale(['bank_payment_id' => $then->id])->assertCreated()->assertJsonPath('bank_payment', null);
+        $this->assertNull($now->fresh()->sale_id);
+    }
+
+    public function test_the_pos_keeps_a_copy_of_the_catalogue_and_asks_for_what_changed(): void
+    {
+        $this->travelTo('2026-12-31 10:00:00');
+        $a = $this->product(['sku' => 'A1', 'images' => ['/uploads/products/a.jpg', '/uploads/products/b.jpg']]);
+        $b = $this->product(['sku' => 'B1', 'sale_price' => 8]);
+        Customer::create(['name' => 'Dara', 'phone' => '012000111', 'discount' => 5]);
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]));
+
+        $all = $this->getJson('/api/admin/catalogue')->assertOk()->assertJsonCount(2, 'products')->assertJsonPath('count', 2)
+            ->assertJsonPath('products.0.image', '/uploads/products/a.jpg')->assertJsonPath('products.1.sale_price', 8)
+            ->assertJsonPath('customers.0.discount', 5)->assertJsonPath('customers.0.owed', 0)->assertJsonCount(1, 'promotions');
+        $this->assertStringNotContainsString('cost', $all->getContent());
+
+        $this->travelTo('2026-12-31 11:00:00');
+        $this->postJson('/api/admin/sales', $this->salePayload($b))->assertCreated();
+        $ask = function () use (&$all) {
+            return $this->getJson('/api/admin/catalogue?'.http_build_query(['since' => $all['at'], 'customers' => $all['customers_mark']]))->assertOk();
+        };
+        $ask()->assertJsonCount(2, 'products'); // the first look was less than a minute after both were made
+        $this->travelTo('2026-12-31 12:00:00');
+        $all = $ask();
+        $b->fresh()->update(['price' => 12]);
+        $ask()->assertJsonCount(1, 'products')->assertJsonPath('products.0.price', 12)->assertJsonPath('products.0.stock', 8)->assertJsonPath('customers', null);
+        $a->delete();
+        $ask()->assertJsonPath('count', 1);
+    }
+
+    public function test_the_shops_pages_open_without_internet(): void
+    {
+        $script = $this->get('/sw.js')->assertOk()->assertHeader('Content-Type', 'text/javascript; charset=utf-8');
+        $this->assertStringContainsString('const VERSION = "'.LiveStamp::app().'"', $script->getContent());
+        $this->assertStringContainsString('/images/logo-full.png', $script->getContent());
+        $this->assertStringNotContainsString('MapPin-', $script->getContent());
+        $this->assertEmpty($script->headers->getCookies());
     }
 
     public function test_invoice_numbers_follow_each_other_when_the_database_skips_ids(): void

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\InventoryController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\LiveController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PhotoController;
+use App\Http\Controllers\ServiceWorkerController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SpaController;
 use App\Http\Controllers\TelegramController;
@@ -50,6 +52,7 @@ Route::prefix('api')->group(function () {
 
         Route::prefix('admin')->group(function () {
             // Every account: what is needed to sell
+            Route::get('catalogue', CatalogueController::class);
             Route::get('products', [ProductController::class, 'index']);
             Route::get('customers/match', [CustomerController::class, 'match']);
             Route::apiResource('customers', CustomerController::class)->only('index', 'store');
@@ -106,6 +109,8 @@ Route::prefix('api')->group(function () {
 // Without «web»: a photo sent with a session cookie could not be kept by browsers and the CDN.
 Route::get('uploads/{path}', PhotoController::class)->withoutMiddleware('web')
     ->where('path', '(products|thumbs)/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)');
+
+Route::get('sw.js', ServiceWorkerController::class)->withoutMiddleware('web');
 
 Route::get('product/{product}', [SpaController::class, 'product'])->whereNumber('product');
 Route::get('{any?}', [SpaController::class, 'index'])->where('any', '.*');

@@ -23,15 +23,15 @@ class RecordSale
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
             $lines = array_map(function (array $item) use ($products) {
-                $product = $products[$item['product_id']];
+                $product = $products[$item['product_id']] ?? null; // deleted while the POS had no Internet
                 $price = round((float) $item['unit_price'], 2);
                 $free = min((int) ($item['free_quantity'] ?? 0), (int) $item['quantity']);
 
                 return [
-                    'product_id' => $product->id,
-                    'product_name' => $product->name,
+                    'product_id' => $product?->id,
+                    'product_name' => $product->name ?? $item['name'] ?? 'ទំនិញដែលបានលុប',
                     'unit_price' => $price,
-                    'unit_cost' => $product->cost,
+                    'unit_cost' => $product->cost ?? 0,
                     'quantity' => (int) $item['quantity'],
                     'free_quantity' => $free, // of the quantity
                     'line_total' => round($price * ($item['quantity'] - $free), 2),
@@ -47,11 +47,19 @@ class RecordSale
             }
 
             $total = round($subtotal - $discount, 2);
-            $cash = $this->cashReceived($data, $total);
+            $at = match (true) {
+                isset($data['ago']) => now()->subSeconds($data['ago']),
+                empty($data['sold_on']) => now(),
+                default => Carbon::parse($data['sold_on'])->setTimeFrom(now()),
+            };
+            $rate = (int) ($data['exchange_rate'] ?? Setting::values()['exchange_rate']);
+            $cash = $this->cashReceived($data, $total, $rate);
             // Cash says it by itself: only riel was handed over.
             $riel = $data['status'] === 'paid' && ($cash ? $cash['received_khr'] > 0 && $cash['received_usd'] == 0 : (bool) ($data['in_riel'] ?? false));
 
-            $sale = Sale::create($cash + Sale::paidIn($riel) + [
+            $sale = Sale::create($cash + ['in_riel' => $riel, 'exchange_rate' => $riel ? $rate : null] + [
+                'client_key' => $data['client_key'] ?? null,
+                'offline_no' => $data['offline_no'] ?? null,
                 'invoice_no' => Numbering::next('INV', 'sales', 'invoice_no'),
                 'customer_id' => $this->customer($data)?->id,
                 'user_id' => $userId,
@@ -63,16 +71,17 @@ class RecordSale
                 'total' => $total,
                 'cost_total' => round(array_sum(array_map(fn ($l) => $l['unit_cost'] * $l['quantity'], $lines)), 2),
                 'note' => $data['note'] ?? null,
-                'sold_at' => empty($data['sold_on']) ? now() : Carbon::parse($data['sold_on'])->setTimeFrom(now()),
+                'sold_at' => $at,
             ]);
             $sale->items()->createMany($lines);
             if ($data['payment_method'] === 'aba' && $data['status'] === 'paid') {
                 // An order was paid with its delivery fee, and perhaps hours ago.
-                BankPayment::claim($sale, $data['asked'] ?? $total, $data['bank_payment_id'] ?? null, isset($data['asked']) ? now()->subDay() : now()->subMinutes(BankPayment::MINUTES));
+                $late = ($data['ago'] ?? 0) > 60; // then only money from around the sale can be its own
+                BankPayment::claim($sale, $data['asked'] ?? $total, $data['bank_payment_id'] ?? null, isset($data['asked']) ? now()->subDay() : $at->copy()->subMinutes(BankPayment::MINUTES), $late ? $at->copy()->addMinutes(2) : null);
             }
 
             foreach ($lines as $line) {
-                $products[$line['product_id']]->moveStock(-$line['quantity'], 'sale', $sale->invoice_no, (bool) ($data['below_zero'] ?? false));
+                ($products[$line['product_id']] ?? null)?->moveStock(-$line['quantity'], 'sale', $sale->invoice_no, (bool) ($data['below_zero'] ?? false));
             }
 
             return $sale;
@@ -80,7 +89,7 @@ class RecordSale
     }
 
     /** Check the cash covers the total. Returns the columns to store, or nothing. */
-    private function cashReceived(array $data, float $total): array
+    private function cashReceived(array $data, float $total, int $rate): array
     {
         $usd = $data['received_usd'] ?? null;
         $khr = $data['received_khr'] ?? null;
@@ -88,7 +97,6 @@ class RecordSale
             return [];
         }
 
-        $rate = (int) Setting::values()['exchange_rate'];
         // Riel is rounded to 100 at the till, so up to 50 riel short is still paid in full.
         if ((float) $usd * $rate + (int) $khr < $total * $rate - 50.01) {
             throw ValidationException::withMessages(['received_usd' => 'ប្រាក់ទទួលមិនគ្រប់ចំនួនទេ']);
@@ -99,8 +107,8 @@ class RecordSale
 
     private function customer(array $data): ?Customer
     {
-        if (! empty($data['customer_id'])) {
-            return Customer::find($data['customer_id']);
+        if (! empty($data['customer_id']) && $customer = Customer::find($data['customer_id'])) {
+            return $customer;
         }
 
         $name = trim($data['customer_name'] ?? '');

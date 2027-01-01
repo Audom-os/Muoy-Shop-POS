@@ -4,13 +4,16 @@ import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import Icon from '../components/Icon.vue';
 import LocalNotice from '../components/LocalNotice.vue';
+import NetNotice from '../components/NetNotice.vue';
 import PrinterDialog from '../components/PrinterDialog.vue';
 import { ROLES } from '../format';
+import { forgetAnswers } from '../kept';
 import { useNewOrders } from '../newOrders';
 import { appVersion, lookForUpdate } from '../phoneApp';
 import { clearCart } from '../posCart';
 import { choosing, printer } from '../printer';
-import { adminHome, auth, loadShop, mayOpen, shop, toastError } from '../store';
+import { adminHome, auth, loadShop, mayOpen, shop, toast, toastError } from '../store';
+import { sendSales, unsent } from '../unsent';
 
 const route = useRoute();
 const router = useRouter();
@@ -30,9 +33,12 @@ if (!shop.ready) loadShop().catch(toastError);
 watch(() => route.fullPath, () => { open.value = false; });
 
 async function logout() {
+    if (unsent.value.length) await sendSales(true);
+    if (unsent.value.length) return toast('មានវិក្កយបត្រមិនទាន់ផ្ញើ។ សូមភ្ជាប់ Internet សិន មុនចាកចេញ', true);
     try {
         await api.post('logout');
         auth.user = null;
+        await forgetAnswers();
         clearCart();
         // Full reload: Laravel issues a fresh session and CSRF cookie.
         location.assign('/admin/login');
@@ -78,6 +84,7 @@ async function logout() {
             </div>
         </header>
         <LocalNotice />
+        <NetNotice />
         <PrinterDialog v-if="choosing" />
 
         <main class="mx-auto max-w-[100rem] p-4 sm:p-6 print:p-0">

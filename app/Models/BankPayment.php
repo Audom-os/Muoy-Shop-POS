@@ -44,12 +44,13 @@ class BankPayment extends Model
     /**
      * Ties a new sale to its money. $id: the payment the till saw arrive; it must still be free and exactly right.
      * Without one the oldest that fits is taken, if there is any, so that it does not count for the next customer.
+     * $until: for a sale that is only written down now. Its goods are long gone, so it is never refused.
      */
-    public static function claim(Sale $sale, float $usd, ?int $id, Carbon $since): void
+    public static function claim(Sale $sale, float $usd, ?int $id, Carbon $since, ?Carbon $until = null): void
     {
         $payment = self::query()->free($usd, $sale->in_riel)->lockForUpdate()
-            ->when($id, fn ($q) => $q->whereKey($id), fn ($q) => $q->where('paid_at', '>=', $since))->first();
-        if ($id && ! $payment) {
+            ->when($id, fn ($q) => $q->whereKey($id), fn ($q) => $q->where('paid_at', '>=', $since)->when($until, fn ($q) => $q->where('paid_at', '<=', $until)))->first();
+        if ($id && ! $payment && ! $until) {
             throw ValidationException::withMessages(['bank_payment_id' => 'ប្រាក់នេះបានប្រើសម្រាប់ការលក់ផ្សេងរួចហើយ']);
         }
         $payment?->update(['sale_id' => $sale->id]);

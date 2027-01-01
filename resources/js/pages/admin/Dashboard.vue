@@ -5,13 +5,24 @@ import BarChart from '../../components/BarChart.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import SaleCard from '../../components/SaleCard.vue';
 import { khr, usd } from '../../format';
+import { recall, remember } from '../../kept';
 import { onLive } from '../../live';
 import { may } from '../../store';
 
 const data = ref(null);
 const error = ref('');
-api.get('admin/dashboard').then((d) => { data.value = d; }).catch((e) => { error.value = e.message; });
-onLive('admin', () => api.get('admin/dashboard').then((d) => { data.value = d; }).catch(() => {}));
+const load = () => api.get('admin/dashboard').then((d) => {
+    data.value = d;
+    error.value = '';
+    remember('dashboard', d);
+});
+// What it showed last time, until the server answers.
+const known = recall('dashboard').then((d) => { data.value ??= d ?? null; });
+load().catch(async (e) => {
+    await known;
+    if (!data.value) error.value = e.message;
+});
+onLive('admin', () => load().catch(() => {}));
 </script>
 
 <template>

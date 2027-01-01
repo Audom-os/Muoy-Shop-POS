@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue';
 import api from './api';
+import { recall, remember } from './kept';
 import { onLive } from './live';
 import { toastError } from './store';
 
@@ -10,6 +11,11 @@ export function usePage(url, filters) {
     let latest = 0;
     let first = 1; // the first of the pages shown
     let timer;
+    // The shop's own lists open with what they showed last time, until the server answers.
+    const same = () => JSON.stringify(filters);
+    const start = url.startsWith('admin/') ? same() : null;
+    const key = `${url}?${start}`;
+    if (start) recall(key).then((known) => { if (known && !page.value && start === same()) page.value = known; });
 
     async function load(number = 1, append = false) {
         const mine = ++latest;
@@ -23,8 +29,9 @@ export function usePage(url, filters) {
             }
             if (!append) first = data.current_page;
             page.value = data;
+            if (number === 1 && start === same()) remember(key, data);
         } catch (e) {
-            if (mine === latest) toastError(e);
+            if (mine === latest && (e.status || !page.value)) toastError(e);
         } finally {
             if (mine === latest) loading.value = false;
         }

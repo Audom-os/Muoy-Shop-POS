@@ -1,9 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import api from '../api';
-import { changeFor, dateTime, KHQR_SETTINGS, khr, PAYMENTS, riel, startRiel, usd } from '../format';
-import { cart, customerDiscount, discount, discountOk, extraDiscount, lineDiscount, linesDiscount, promo, total } from '../posCart';
+import api, { net } from '../api';
+import { changeFor, dateTime, KHQR_SETTINGS, khr, PAYMENTS, rate, riel, startRiel, usd } from '../format';
+import { cart, customerDiscount, discount, discountOk, extraDiscount, lineDiscount, linesDiscount, lineTotal, promo, total } from '../posCart';
 import { shop } from '../store';
+import { sell, sellNow } from '../unsent';
+import AutoPrint from './AutoPrint.vue';
 import CustomerPicker from './CustomerPicker.vue';
 import FormField from './FormField.vue';
 import Icon from './Icon.vue';
@@ -69,25 +71,43 @@ watch(asking, (asked) => {
 }, { immediate: true });
 onBeforeUnmount(() => { shownAt = null; clearTimeout(timer); });
 
+/** The sale as the server will write it (RecordSale), for the screen and the receipt. */
+function shown(payload) {
+    const inRiel = form.mode === 'cash' ? payload.received_khr > 0 && !payload.received_usd : payload.in_riel;
+    return {
+        ...payload,
+        in_riel: inRiel,
+        exchange_rate: inRiel || form.mode === 'cash' ? payload.exchange_rate : null,
+        subtotal: cart.items.reduce((sum, i) => sum + Math.round(lineTotal(i) * 100), 0) / 100,
+        total: total.value,
+        customer: payload.customer_name || payload.customer_phone ? { name: payload.customer_name || payload.customer_phone } : null,
+        items: cart.items.map((i, n) => ({ ...payload.items[n], id: i.id, product_name: i.name, line_total: lineTotal(i) })),
+    };
+}
+
 async function pay(payment = null) {
+    if (busy.value) return;
     busy.value = true;
     error.value = '';
     // No amount typed means the customer gave the exact money.
-    const cash = form.mode === 'cash' ? { received_usd: typed.value ? form.usd || 0 : total.value, received_khr: form.khr || 0 } : {};
+    const cash = form.mode === 'cash' ? { received_usd: Number(typed.value ? form.usd || 0 : total.value), received_khr: Number(form.khr || 0) } : {};
+    const payload = {
+        items: cart.items.map((i) => ({ product_id: i.id, name: i.name, quantity: i.quantity, free_quantity: promo.value.free.get(i.id) ?? 0, unit_price: i.price, discount: lineDiscount(i) })),
+        discount: discount.value,
+        // A customer who was added without Internet has no number here yet.
+        ...(cart.customer?.id ? { customer_id: cart.customer.id } : {}),
+        customer_name: cart.customer?.name ?? form.name.trim(),
+        customer_phone: cart.customer ? cart.customer.phone : form.phone.trim(),
+        channel: 'shop',
+        below_zero: true,
+        payment_method: form.mode === 'debt' ? 'cash' : form.mode,
+        status: form.mode === 'debt' ? 'unpaid' : 'paid',
+        in_riel: Boolean(code.value) && form.riel,
+        exchange_rate: rate(),
+        ...cash,
+    };
     try {
-        const sale = await api.post('admin/sales', {
-            items: cart.items.map((i) => ({ product_id: i.id, quantity: i.quantity, free_quantity: promo.value.free.get(i.id) ?? 0, unit_price: i.price, discount: lineDiscount(i) })),
-            discount: discount.value,
-            ...(cart.customer ? { customer_id: cart.customer.id } : { customer_name: form.name, customer_phone: form.phone }),
-            channel: 'shop',
-            below_zero: true,
-            payment_method: form.mode === 'debt' ? 'cash' : form.mode,
-            status: form.mode === 'debt' ? 'unpaid' : 'paid',
-            in_riel: Boolean(code.value) && form.riel,
-            ...(payment ? { bank_payment_id: payment } : {}),
-            ...cash,
-        });
-        emit('paid', sale);
+        emit('paid', await (payment ? sellNow({ ...payload, bank_payment_id: payment }) : sell(payload, shown(payload))));
     } catch (e) {
         // Another till was faster with the same amount: keep waiting for ours.
         if (!e.errors?.bank_payment_id) error.value = e.message;
@@ -138,6 +158,7 @@ async function pay(payment = null) {
                 <FormField v-slot="{ id }" label="លេខទូរស័ព្ទ"><input :id="id" v-model="form.phone" type="tel" class="field" maxlength="30" placeholder="មិនចាំបាច់"></FormField>
             </div>
 
+            <AutoPrint v-if="form.mode !== 'debt'" />
             <p v-if="error" class="rounded-lg bg-bad-bg px-3 py-2 text-[15px] text-bad" role="alert">{{ error }}</p>
             <template v-if="bank.watching">
                 <p class="flex items-center gap-3 rounded-lg bg-mist px-4 py-3 font-medium" role="status"><span class="size-3 shrink-0 animate-pulse rounded-full bg-good"></span>{{ busy ? 'ប្រាក់ចូលហើយ កំពុងរក្សាទុក…' : 'កំពុងរង់ចាំប្រាក់ចូល ABA… វានឹងបិទខ្លួនឯង' }}</p>
@@ -150,7 +171,7 @@ async function pay(payment = null) {
             </template>
             <button v-else class="btn btn-dark min-h-13 w-full text-lg" :disabled="busy || short || !discountOk">{{ busy ? 'កំពុងរក្សាទុក…' : form.mode === 'debt' ? 'កត់ជំពាក់' : 'បង់រួច' }}</button>
         </form>
-        <KhqrCode v-if="code" v-model:riel="form.riel" :url="code" :bank="form.mode" :total="total" class="max-md:-order-1" />
+        <KhqrCode v-if="code" v-model:riel="form.riel" :url="code" :bank="form.mode" :total="total" :trouble="net.online ? undefined : 'អត់ Internet ដូច្នេះបង្ហាញ QR មិនបាន។ សូមឱ្យភ្ញៀវស្កេន QR លើតុ ហើយពិនិត្យប្រាក់ចូលសិន មុនចុច «បង់រួច»។'" class="max-md:-order-1" />
         </div>
     </Modal>
     <CustomerPicker v-if="choosing" :selected="cart.customer" @close="choosing = false" @pick="choose" />

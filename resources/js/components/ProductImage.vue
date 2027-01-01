@@ -6,13 +6,18 @@ import AccessoryArt from './AccessoryArt.vue';
 const props = defineProps({ full: Boolean, src: { type: String, default: null }, icon: { type: String, default: 'other' }, alt: { type: String, default: '' }, eager: Boolean });
 
 const noThumb = ref(false);
-watch(() => props.src, () => { noThumb.value = false; });
+const missing = ref(false); // without Internet a photo never seen on this device
+watch(() => props.src, () => { noThumb.value = missing.value = false; });
+function failed() {
+    if (noThumb.value || props.full) missing.value = true;
+    else noThumb.value = true;
+}
 const file = computed(() => (props.full || noThumb.value ? props.src : props.src.replace(/^\/uploads\/products\/(.+)\.\w+$/, '/uploads/thumbs/$1.jpg')));
 </script>
 
 <template>
     <div class="relative flex aspect-square items-center justify-center overflow-hidden bg-mist">
-        <img v-if="src" :src="file" :alt="alt" class="absolute inset-0 size-full object-cover" :loading="eager ? 'eager' : 'lazy'" decoding="async" @error="noThumb = true">
+        <img v-if="src && !missing" :src="file" :alt="alt" class="absolute inset-0 size-full object-cover" :loading="eager ? 'eager' : 'lazy'" decoding="async" @error="failed">
         <AccessoryArt v-else :icon="icon" class="w-1/2 text-ink" />
     </div>
 </template>
