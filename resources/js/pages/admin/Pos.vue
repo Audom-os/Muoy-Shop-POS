@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import api from '../../api';
 import { findCode, findItems, openCatalogue, ready, refreshCatalogue } from '../../catalogue';
 import CartLine from '../../components/CartLine.vue';
@@ -22,9 +22,11 @@ import { khr, usd } from '../../format';
 import { itemFacts } from '../../itemFacts';
 import { holdPage, onLive } from '../../live';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, ownDiscount, setQuantity, subtotal, tap, total } from '../../posCart';
+import { addToCart, cart, changeQuantity, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, ownDiscount, setQuantity, subtotal, tap, total } from '../../posCart';
 import { loadShop, may, shop, toast, toastError } from '../../store';
 import { lastSent } from '../../unsent';
+
+const CameraScan = defineAsyncComponent(() => import('../../components/CameraScan.vue')); // only for those who use it
 
 const waiting = useNewOrders();
 const filters = reactive({ search: '', category: '' });
@@ -84,6 +86,21 @@ async function scan() {
     } catch (e) {
         toastError(e);
     }
+}
+
+/** The camera reads one code after the other. The last one stays in sight, for more pieces of it or none. */
+const filming = ref(false);
+const last = ref(null); // { id } or { unknown }
+const lastLine = computed(() => last.value && inCart(last.value.id));
+const product = (code) => [code, `0${code}`, code.replace(/^0(?=\d{12}$)/, '')].map(findCode).find(Boolean); // the same number has 12 or 13 digits, as the reader likes
+async function filmed(code) {
+    let known = product(code);
+    try {
+        if (!known) [known] = (await api.get('admin/products', { sku: code })).data; // perhaps somebody has just added it
+    } catch { /* without Internet only those of this device */ }
+    if (known) addToCart(known);
+    last.value = known ? { id: known.id } : { unknown: code };
+    return Boolean(known);
 }
 
 /** The new item goes straight into the cart, as if it had been scanned. */
@@ -155,7 +172,7 @@ function next() {
 }
 
 function keys(event) {
-    if (paying.value || choosing.value || listing.value || adding.value || asked.value || tapping.value || sale.value) return;
+    if (paying.value || choosing.value || listing.value || adding.value || asked.value || tapping.value || filming.value || sale.value) return;
     if (event.key === 'F2') {
         event.preventDefault();
         searchBox.value?.focus();
@@ -187,7 +204,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             <RouterLink v-if="waiting" :to="{ name: 'orders', query: { status: 'new' } }" class="num flex min-h-11 items-center gap-2 rounded-lg bg-bad px-3 text-[15px] font-medium whitespace-nowrap" :aria-label="`ការបញ្ជាទិញថ្មី ${waiting}`"><Icon name="cart" />{{ waiting }}<span class="max-lg:hidden">បញ្ជាទិញថ្មី</span></RouterLink>
             <button v-if="drafts.length" type="button" class="num flex min-h-11 items-center gap-2 rounded-lg bg-white px-3 text-[15px] font-medium whitespace-nowrap text-ink" @click="listing = true"><Icon name="pause" /><span class="max-sm:hidden">Drafts</span>{{ drafts.length }}</button>
             <form role="search" class="ml-auto w-full max-w-md" @submit.prevent="scan">
-                <SearchBox ref="searchBox" v-model="filters.search" placeholder="ស្កេន barcode ឬវាយឈ្មោះ (F2)" aria-label="ស្កេន ឬស្វែងរកទំនិញ" />
+                <SearchBox ref="searchBox" v-model="filters.search" placeholder="ស្កេន barcode ឬវាយឈ្មោះ (F2)" aria-label="ស្កេន ឬស្វែងរកទំនិញ" camera @camera="last = null; filming = true" />
             </form>
         </header>
         <LocalNotice />
@@ -277,6 +294,17 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                 <p class="pt-1 text-sm text-soft">ចាំតែលើទូរស័ព្ទ ឬកុំព្យូទ័រនេះ។ ការស្កេន barcode ថែម 1 ភ្លាមជានិច្ច។</p>
             </div>
         </Modal>
+        <CameraScan v-if="filming" :take="filmed" @close="filming = false">
+            <p v-if="last?.unknown" class="rounded-lg bg-bad-bg px-3 py-3 text-center font-medium wrap-anywhere text-bad">រកមិនឃើញកូដ «{{ last.unknown }}»</p>
+            <div v-else-if="lastLine" class="flex items-center gap-3">
+                <span class="min-w-0 flex-1"><span class="line-clamp-2 font-medium">{{ lastLine.name }}</span><span class="num text-[15px] text-soft">{{ usd(lastLine.selling) }}<span v-if="lastLine.quantity > lastLine.stock" class="text-bad"> · ស្តុក {{ lastLine.stock }}</span></span></span>
+                <button type="button" class="btn btn-line w-12 px-0!" :aria-label="`បន្ថយ ${lastLine.name}`" @click="changeQuantity(lastLine, -1)"><Icon name="minus" /></button>
+                <b class="num w-8 text-center text-xl">{{ lastLine.quantity }}</b>
+                <button type="button" class="btn btn-line w-12 px-0!" :aria-label="`បន្ថែម ${lastLine.name}`" @click="changeQuantity(lastLine, 1)"><Icon name="plus" /></button>
+            </div>
+            <p v-else class="py-2 text-center text-soft">ដាក់ barcode ឬ QR ក្នុងប្រអប់</p>
+            <p v-if="count" class="num mt-3 flex justify-between border-t border-line pt-3"><span>កន្ត្រក ({{ count }})</span><b>{{ usd(total) }}</b></p>
+        </CameraScan>
         <NewProductDialog v-if="adding" :typed="filters.search.trim()" :category="filters.category" @close="adding = false" @saved="added" />
         <Modal v-if="listing" title="Drafts" @close="listing = false">
             <p v-if="!drafts.length" class="py-6 text-center text-soft">គ្មាន Draft ទេ</p>

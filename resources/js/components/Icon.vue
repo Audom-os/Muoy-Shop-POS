@@ -35,6 +35,7 @@ const paths = {
     target: 'M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 3v3M12 18v3M3 12h3M18 12h3M12 12h.01',
     next: 'M9 6l6 6-6 6',
     pause: 'M9 5v14M15 5v14',
+    scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M11 8v8M14 8v8M16.5 8v8',
     image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
     warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
 };
