@@ -7,7 +7,12 @@ const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more
 
 /** The version of the app this page is shown in, or an empty text in a browser. */
 export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)/)?.[1] ?? '' : '';
-export const lookForUpdate = () => tell('update');
+/** App 1.0.0 looks for updates in a place that does not exist. Its phone's browser gets the new one instead. */
+export const mustReplace = appVersion === '1.0.0';
+export const lookForUpdate = () => {
+    if (mustReplace) location.href = 'https://github.com/Audom-os/Muoy-Shop-APK/releases/latest/download/Muoy-Shop.apk';
+    else tell('update');
+};
 
 if (app) {
     window.print = () => tell('print');

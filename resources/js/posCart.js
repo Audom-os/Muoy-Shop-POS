@@ -106,7 +106,10 @@ export function addToCart(product) {
         item.stock = product.stock;
         item.quantity++;
     } else {
-        cart.items.push({ id: product.id, name: product.name, price: product.selling_price, image: product.images?.[0] ?? null, icon: product.category?.icon, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family: product.group_id ?? product.id });
+        // The colours of one item stay together.
+        const family = product.group_id ?? product.id;
+        const last = cart.items.findLastIndex((i) => i.family === family);
+        cart.items.splice(last < 0 ? cart.items.length : last + 1, 0, { id: product.id, name: product.name, price: product.selling_price, image: product.images?.[0] ?? null, icon: product.category?.icon, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family });
     }
 }
 

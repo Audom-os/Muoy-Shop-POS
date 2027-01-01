@@ -1,43 +1,58 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { usd } from '../format';
+import { itemFacts } from '../itemFacts';
 import { inCart } from '../posCart';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
 import ProductImage from './ProductImage.vue';
 import PromoBadge from './PromoBadge.vue';
 
-/** How many pieces of one item go into the cart of the POS. It opens with what the cart holds already. */
+/** How many pieces of an item go into the cart of the POS, for each of its colours. It opens with what the cart holds already. */
 const props = defineProps({ product: { type: Object, required: true } });
 const emit = defineEmits(['close', 'save']);
-const before = inCart(props.product.id)?.quantity ?? 0;
-const quantity = ref(before || 1);
-const pieces = computed(() => Math.max(0, Math.floor(Number(quantity.value) || 0)));
-const left = computed(() => props.product.stock - pieces.value);
+const facts = itemFacts(props.product);
+const one = facts.all.length === 1;
+// What can be handed over now comes first.
+const rows = reactive([...facts.all].sort((a, b) => (b.stock > 0) - (a.stock > 0)).map((colour) => {
+    const before = inCart(colour.id)?.quantity ?? 0;
+    return { colour, before, quantity: before || (one ? 1 : 0) };
+}));
+const pieces = (row) => Math.max(0, Math.floor(Number(row.quantity) || 0));
+const all = computed(() => rows.reduce((n, row) => n + pieces(row), 0));
+const had = rows.some((row) => row.before);
+const changed = computed(() => rows.some((row) => pieces(row) !== row.before));
+const sum = computed(() => rows.reduce((total, row) => total + Math.round(row.colour.selling_price * 100) * pieces(row), 0) / 100);
 const action = computed(() => {
-    if (before && !pieces.value) return 'ដកចេញពីកន្ត្រក';
-    return before ? 'រក្សាទុកចំនួន' : 'ដាក់ចូលកន្ត្រក';
+    if (had && !all.value) return 'ដកចេញពីកន្ត្រក';
+    return had ? 'រក្សាទុកចំនួន' : 'ដាក់ចូលកន្ត្រក';
 });
+const left = (colour) => (colour.stock > 0 ? `សល់ ${colour.stock}` : `អស់ស្តុក${colour.stock < 0 ? ` (${colour.stock})` : ''}`);
+const tone = (colour) => (colour.stock <= 0 ? 'text-bad' : colour.stock <= colour.low_stock ? 'text-warn' : 'text-soft');
+// The promotion and the category are the same for every colour.
+const save = () => emit('save', rows.map((row) => [{ ...row.colour, promotion: props.product.promotion, category: props.product.category }, pieces(row)]));
 </script>
 
 <template>
-    <Modal :title="product.name" sheet @close="emit('close')">
-        <form class="space-y-4" @submit.prevent="emit('save', pieces)">
-            <div class="flex items-center gap-4">
-                <ProductImage :src="product.images?.[0]" :icon="product.category?.icon" class="size-24 shrink-0 rounded-lg" />
-                <div class="min-w-0">
-                    <p class="num text-2xl font-bold">{{ usd(product.selling_price) }}</p>
-                    <p class="num text-[15px]" :class="product.stock <= product.low_stock ? 'text-warn' : 'text-soft'">{{ product.stock > 0 ? `សល់ ${product.stock}` : 'អស់ស្តុក' }}</p>
-                    <PromoBadge v-if="product.promotion?.is_active" :promo="product.promotion" class="mt-1 inline-block" />
-                </div>
-            </div>
-            <div class="grid grid-cols-[3.5rem_1fr_3.5rem] gap-2">
-                <button type="button" class="btn btn-line min-h-14 px-0!" aria-label="បន្ថយ" :disabled="!pieces" @click="quantity = pieces - 1"><Icon name="minus" /></button>
-                <input v-model="quantity" type="number" min="0" max="100000" step="1" inputmode="numeric" class="field num text-center text-2xl! font-bold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" aria-label="ចំនួន" @focus="$event.target.select()">
-                <button type="button" class="btn btn-line min-h-14 px-0!" aria-label="បន្ថែម" @click="quantity = pieces + 1"><Icon name="plus" /></button>
-            </div>
-            <p v-if="left < 0 && product.stock > 0" class="num text-[15px] text-warn">លើសស្តុក (សល់ {{ product.stock }}) — នៅតែលក់បាន</p>
-            <button class="btn min-h-14 w-full text-lg" :class="before && !pieces ? 'btn-bad' : 'btn-dark'" :disabled="!before && !pieces" autofocus>{{ action }}<span v-if="pieces && !product.promotion?.is_active" class="num font-normal opacity-80">{{ usd(product.selling_price * pieces) }}</span></button>
+    <Modal :title="facts.name" sheet @close="emit('close')">
+        <form class="space-y-4" @submit.prevent="save">
+            <PromoBadge v-if="product.promotion?.is_active" :promo="product.promotion" class="inline-block" />
+            <ul class="max-h-[55dvh] overflow-y-auto" :class="!one && '-mx-5 divide-y divide-line border-y border-line'">
+                <li v-for="row in rows" :key="row.colour.id" class="flex flex-wrap items-center gap-3" :class="!one && 'px-5 py-3'">
+                    <ProductImage :src="row.colour.images?.[0]" :icon="product.category?.icon" class="shrink-0 rounded-lg" :class="one ? 'size-24' : 'size-14'" />
+                    <div class="min-w-0 flex-1">
+                        <p v-if="!one" class="text-[15px] font-medium wrap-break-word">{{ row.colour.variant || row.colour.sku }}</p>
+                        <p class="num flex flex-wrap items-baseline gap-x-2"><b :class="one && 'text-2xl'">{{ usd(row.colour.selling_price) }}</b><span class="text-sm" :class="tone(row.colour)">{{ left(row.colour) }}</span></p>
+                    </div>
+                    <div class="flex items-center gap-1" :class="one && 'mt-1 w-full gap-2!'">
+                        <button type="button" class="btn btn-line px-0!" :class="one ? 'min-h-14 w-14' : 'w-11'" :aria-label="`បន្ថយ ${row.colour.name}`" :disabled="!pieces(row)" @click="row.quantity = pieces(row) - 1"><Icon name="minus" /></button>
+                        <input v-model="row.quantity" type="number" min="0" max="100000" step="1" inputmode="numeric" class="field num px-1! text-center font-bold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" :class="one ? 'min-h-14 flex-1 text-2xl!' : 'w-12! text-lg!'" :aria-label="`ចំនួន ${row.colour.name}`" @focus="$event.target.select()">
+                        <button type="button" class="btn btn-line px-0!" :class="one ? 'min-h-14 w-14' : 'w-11'" :aria-label="`បន្ថែម ${row.colour.name}`" @click="row.quantity = pieces(row) + 1"><Icon name="plus" /></button>
+                    </div>
+                    <p v-if="row.colour.stock > 0 && pieces(row) > row.colour.stock" class="num w-full text-sm text-warn">លើសស្តុក (សល់ {{ row.colour.stock }}) — នៅតែលក់បាន</p>
+                </li>
+            </ul>
+            <button class="btn min-h-14 w-full text-lg" :class="had && !all ? 'btn-bad' : 'btn-dark'" :disabled="!changed && !(had && one)" autofocus>{{ action }}<span v-if="all && !product.promotion?.is_active" class="num font-normal opacity-80">{{ usd(sum) }}</span></button>
         </form>
     </Modal>
 </template>

@@ -16,6 +16,7 @@ import ProductTile from '../../components/ProductTile.vue';
 import SaleDone from '../../components/SaleDone.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { khr, usd } from '../../format';
+import { itemFacts } from '../../itemFacts';
 import { holdPage } from '../../live';
 import { useNewOrders } from '../../newOrders';
 import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, setQuantity, subtotal, tap, total } from '../../posCart';
@@ -23,7 +24,7 @@ import { loadShop, may, shop, toast, toastError } from '../../store';
 import { usePage } from '../../usePage';
 
 const waiting = useNewOrders();
-const filters = reactive({ search: '', category: '', per_page: 48, first: 'stocked' });
+const filters = reactive({ search: '', category: '', per_page: 48, first: 'stocked', grouped: 1 });
 const { page, loading, load, more } = usePage('admin/products', filters);
 const searchBox = ref(null);
 const list = ref(null);
@@ -34,7 +35,7 @@ const listing = ref(false); // the drafts
 const adding = ref(false); // an item the search did not find
 const asked = ref(null); // the product whose number of pieces is being chosen
 const tapping = ref(false); // what a tap on a product does
-const TAPS = [['add', 'ថែម 1 ភ្លាម', 'ចុចម្ដង ចូលកន្ត្រក 1'], ['ask', 'ជ្រើសចំនួន', 'បើកផ្ទាំងសម្រាប់ថែម ឬដក មុនដាក់ចូលកន្ត្រក']];
+const TAPS = [['add', 'ថែម 1 ភ្លាម', 'ចុចម្ដង ចូលកន្ត្រក 1។ ទំនិញច្រើនពណ៌ បើកផ្ទាំងឱ្យជ្រើសពណ៌'], ['ask', 'ជ្រើសចំនួន', 'បើកផ្ទាំងសម្រាប់ថែម ឬដក មុនដាក់ចូលកន្ត្រក']];
 const sale = ref(null); // the sale just finished
 // The change to give back is only shown here.
 watch(sale, (now) => { holdPage.value = Boolean(now); });
@@ -77,14 +78,22 @@ async function added(sku) {
     }
 }
 
+/** One tile stands for all colours of an item, so those with several always ask. A barcode says which one. */
+const quantityOf = (product) => itemFacts(product).all.reduce((sum, c) => sum + (inCart(c.id)?.quantity ?? 0), 0);
 function tapped(product) {
-    if (tap.value === 'ask') asked.value = product;
+    if (tap.value === 'ask' || product.colours?.length > 1) asked.value = product;
     else addToCart(product);
 }
 
-function counted(quantity) {
-    setQuantity(asked.value, quantity);
+function counted(list) {
+    for (const [product, quantity] of list) setQuantity(product, quantity);
     asked.value = null;
+}
+
+const clearing = ref(false); // asks once more
+function clear() {
+    if (clearing.value) clearCart();
+    clearing.value = !clearing.value;
 }
 
 function paid(result) {
@@ -173,7 +182,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                         <button v-if="may('products')" type="button" class="btn btn-dark w-full" @click="adding = true"><Icon name="plus" />បន្ថែមទំនិញថ្មី</button>
                     </div>
                     <div v-else class="tile-grid">
-                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="inCart(p.id)?.quantity" below-zero @add="tapped" />
+                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="quantityOf(p)" @add="tapped" />
                     </div>
                     <LoadMore :page="page" :loading="loading" @more="more" />
                 </div>
@@ -183,10 +192,7 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
             <aside class="flex w-full flex-col bg-white lg:w-96 lg:border-l lg:border-line" :class="cartOpen ? 'max-lg:fixed max-lg:inset-0 max-lg:z-20' : 'max-lg:hidden'" aria-label="កន្ត្រក">
                 <div class="flex min-h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
                     <h2 class="text-lg">កន្ត្រក <span v-if="count" class="num">({{ count }})</span></h2>
-                    <div class="flex">
-                        <button v-if="cart.items.length" type="button" class="min-h-11 px-3 text-[15px] text-bad hover:underline" @click="clearCart">សម្អាត</button>
-                        <button type="button" class="icon-btn lg:hidden" aria-label="បិទកន្ត្រក" @click="cartOpen = false"><Icon name="close" /></button>
-                    </div>
+                    <button type="button" class="icon-btn size-11! text-ink lg:hidden" aria-label="បិទកន្ត្រក" @click="cartOpen = false"><Icon name="close" /></button>
                 </div>
                 <div class="flex shrink-0 items-center border-b border-line">
                     <button type="button" class="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left hover:bg-mist" :aria-label="`អតិថិជន៖ ${cart.customer?.name ?? 'អតិថិជនទូទៅ'}។ ចុចដើម្បីប្ដូរ`" @click="choosing = true">
@@ -207,6 +213,8 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                 </div>
                 <ul v-else class="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
                     <CartLine v-for="i in cart.items" :key="i.id" :item="i" />
+                    <!-- Far from the button that closes the cart, and only after a second tap. -->
+                    <li class="p-4 text-center"><button type="button" class="btn" :class="clearing ? 'btn-bad' : 'text-soft hover:text-bad'" @click="clear" @blur="clearing = false"><Icon name="trash" class="size-4" />{{ clearing ? 'ចុចម្ដងទៀត ដើម្បីសម្អាតទាំងអស់' : 'សម្អាតកន្ត្រក' }}</button></li>
                 </ul>
                 <div class="shrink-0 space-y-2 border-t border-line p-4">
                     <template v-if="cart.customer?.discount > 0 && cart.items.length">
