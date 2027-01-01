@@ -113,9 +113,12 @@ function stockSaved() {
             </select>
             <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink px-3" :class="!promotions.length && 'max-lg:col-span-2'"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
         </div>
-        <div v-if="may('products') && !choosing" class="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
-            <button type="button" class="btn btn-line" :disabled="exporting" @click="exportAll"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'Export Excel' }}</button>
-            <button type="button" class="btn btn-line" @click="importing = true"><Icon name="upload" />Import Excel</button>
+        <div v-if="!choosing" class="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+            <RouterLink :to="{ name: 'labels' }" class="btn btn-line max-sm:col-span-2"><Icon name="print" />បោះពុម្ពស្លាក Barcode</RouterLink>
+            <template v-if="may('products')">
+                <button type="button" class="btn btn-line" :disabled="exporting" @click="exportAll"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'Export Excel' }}</button>
+                <button type="button" class="btn btn-line" @click="importing = true"><Icon name="upload" />Import Excel</button>
+            </template>
         </div>
 
         <p v-if="!page" class="py-16 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
@@ -144,7 +147,11 @@ function stockSaved() {
                     <select v-else-if="promotions.length" class="field text-[15px]" :class="p.promotion_id && 'border-bad! font-medium text-bad'" :value="p.promotion_id ?? ''" :disabled="switching === p.id" :aria-label="`Promotion ${p.name}`" @change="promote(p, Number($event.target.value) || null)">
                         <option value="">គ្មាន Promotion</option><option v-for="o in promotions" :key="o.id" :value="o.id">{{ o.name }}{{ o.is_active ? '' : ' (បានបិទ)' }}</option>
                     </select>
-                    <button v-if="may('stock')" type="button" class="btn btn-line w-full px-2" :aria-label="`កែស្តុក ${f.name}`" @click="stocking = p">កែស្តុក</button></div>
+                    <div class="flex gap-2">
+                        <button v-if="may('stock')" type="button" class="btn btn-line flex-1 px-2" :aria-label="`កែស្តុក ${f.name}`" @click="stocking = p">កែស្តុក</button>
+                        <RouterLink :to="{ name: 'labels', query: { add: p.id } }" class="btn btn-line px-3" :class="!may('stock') && 'flex-1'" :aria-label="`បោះពុម្ពស្លាក ${f.name}`" title="បោះពុម្ពស្លាក"><Icon name="print" /></RouterLink>
+                    </div>
+                </div>
             </article>
         </div>
         <Pager :page="page" @go="load" />

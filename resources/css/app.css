@@ -82,6 +82,10 @@
 [data-paper='58'] .receipt { width: 48mm; font-size: 12px; }
 [data-strip] .receipt { page: strip; }
 
+/* Labels for the goods, one on each page. Their size is set where they are made (Labels.vue). */
+.label-sheet img { page: label; display: block; break-after: page; }
+.label-sheet img:last-child { break-after: auto; }
+
 @media print {
     .no-print { display: none !important; }
     body { background: #fff; }

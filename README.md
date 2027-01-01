@@ -59,6 +59,16 @@ Admin → ទំនិញ → «Export Excel» ទាញយកទំនិញទ
 App ស្ថិតក្នុង folder ផ្សេង (`12.1 Muoy+Flutter_APK`) ហើយបង្ហាញ `/admin` របស់ Website នេះ។ កែ Website មិនបាច់ធ្វើ APK ថ្មីទេ។
 `resources/js/phoneApp.js` ប្រាប់ App ឱ្យបោះពុម្ព រក្សាទុកឯកសារ Excel និងឆែក Update។
 
+## បោះពុម្ពស្លាក Barcode
+
+Admin → ទំនិញ → «បោះពុម្ពស្លាក Barcode» (ឬរូបម៉ាស៊ីនបោះពុម្ពលើទំនិញនីមួយៗ)។ ជ្រើសទំនិញ ចំនួន ទំហំស្លាក (50×30, 40×30, 30×20 … ឬកំណត់ខ្លួនឯង) រួចបោះពុម្ព។ ម៉ាស៊ីននីមួយៗចាំការកំណត់របស់វា។
+
+- **Y50P (`DP_Y50P_…`)** ប្រើភាសា YPL (`labelLanguages.js` យកតាម [yplib](https://github.com/slastra/yplib), MIT)។ App Android ភ្ជាប់តាម Bluetooth ឬខ្សែ USB។ Chrome ឬ Edge ភ្ជាប់ត្រង់តាម Bluetooth។
+- **Xprinter និងម៉ាស៊ីនស្លាកផ្សេង** ប្រើភាសា TSPL តាម App។
+- ម៉ាស៊ីនផ្សេងទៀត ប្រើផ្ទាំងបោះពុម្ពរបស់ browser។
+
+`labels.js` គូរស្លាក, `labelPrinter.js` ផ្ញើទៅម៉ាស៊ីន និងស្ដាប់ចម្លើយ (អស់ក្រដាស គម្របបើក…)។ ត្រូវការ App ដែលមាន «Labels» ក្នុងឈ្មោះ browser របស់វា។
+
 ## Internet យឺត ឬដាច់
 
 ទូរស័ព្ទ ឬកុំព្យូទ័រនីមួយៗទុកទំព័រ Admin ទំនិញ តម្លៃ ស្តុក និងអតិថិជនមួយច្បាប់ (`resources/js/sw.js`, `kept.js`, `catalogue.js`)។ POS ស្វែងរកក្នុងច្បាប់នោះ ហើយសួរ server តែអ្វីដែលប្ដូរ។

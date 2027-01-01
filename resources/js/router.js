@@ -29,6 +29,7 @@ const router = createRouter({
                 { path: 'products', name: 'products', component: () => import('./pages/admin/Products.vue'), meta: { needs: ['products', 'stock'], title: 'ទំនិញ' } },
                 { path: 'products/new', name: 'product-new', component: () => import('./pages/admin/ProductForm.vue'), meta: { needs: ['products'], title: 'បន្ថែមទំនិញ' } },
                 { path: 'products/:id(\\d+)', name: 'product-edit', component: () => import('./pages/admin/ProductForm.vue'), meta: { needs: ['products'], title: 'កែទំនិញ' } },
+                { path: 'labels', name: 'labels', component: () => import('./pages/admin/Labels.vue'), meta: { needs: ['products', 'stock'], title: 'បោះពុម្ពស្លាក' } },
                 { path: 'categories', name: 'categories', component: () => import('./pages/admin/Categories.vue'), meta: { needs: ['products'], title: 'ប្រភេទទំនិញ' } },
                 { path: 'promotions', name: 'promotions', component: () => import('./pages/admin/Promotions.vue'), meta: { needs: ['products'], title: 'Promotion' } },
                 { path: 'stock', name: 'stock', component: () => import('./pages/admin/Stock.vue'), meta: { needs: ['stock'], title: 'ប្រវត្តិស្តុក' } },

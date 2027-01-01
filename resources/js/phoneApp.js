@@ -9,11 +9,13 @@ const tell = (what, more = {}) => app.postMessage(JSON.stringify({ what, ...more
 export const appVersion = app ? navigator.userAgent.match(/MuoyShopApp\/([\d.]+)/)?.[1] ?? '' : '';
 /** Newer apps print straight to a receipt printer. */
 export const printsItself = Boolean(app) && / Printer\b/.test(navigator.userAgent);
+/** The newest also hold a line to a label printer, whose language the website speaks (labelPrinter.js). */
+export const printsLabels = Boolean(app) && / Labels\b/.test(navigator.userAgent);
 /**
- * App 1.0.0 looks for updates in a place that does not exist, and the first 1.0.2 cannot see the 1.0.2 that replaced it.
+ * App 1.0.0 looks for updates in a place that does not exist, and an older 1.0.2 cannot see the 1.0.2 that replaced it.
  * Their phone's browser gets the new one instead.
  */
-export const mustReplace = appVersion === '1.0.0' || (appVersion === '1.0.2' && !printsItself);
+export const mustReplace = appVersion === '1.0.0' || (appVersion === '1.0.2' && !printsLabels);
 export const lookForUpdate = () => {
     if (mustReplace) location.href = 'https://github.com/Audom-os/Muoy-Shop-APK/releases/latest/download/Muoy-Shop.apk';
     else tell('update');

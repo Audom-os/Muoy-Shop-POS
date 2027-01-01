@@ -1,0 +1,156 @@
+import makeQr from 'qrcode-generator';
+import { reactive, watch } from 'vue';
+import { code128 } from './code128';
+import { usd } from './format';
+import { shop } from './store';
+
+/**
+ * Labels with a barcode to stick on the goods: what is on them, and how big they are. Each device keeps its own.
+ * to: a printer of the Android app, 'ble' for a Y50P from the browser, 'system' for the browser's print window.
+ */
+const KEY = 'muoy-labels';
+export const SIZES = [[50, 30], [50, 40], [50, 25], [50, 20], [40, 30], [40, 20], [30, 20], [30, 15]];
+export const KINDS = { gap: 'ស្លាកដាច់ៗ', mark: 'មានសញ្ញាខ្មៅ', long: 'ក្រដាសវែង' };
+const whole = (v, least, most, usual) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(most, Math.max(least, Math.round(Number(v)))) : usual);
+const clean = (l) => ({
+    width: whole(l?.width, 15, 80, 50),
+    height: whole(l?.height, 10, 100, 30),
+    kind: l?.kind in KINDS ? l.kind : 'gap',
+    code: l?.code === 'qr' ? 'qr' : 'bars',
+    name: l?.name !== false,
+    price: l?.price !== false,
+    shop: l?.shop === true,
+    right: whole(l?.right, -10, 10, 0),
+    down: whole(l?.down, -10, 10, 0),
+    to: typeof l?.to === 'string' ? l.to : '',
+    toName: typeof l?.toName === 'string' ? l.toName : '',
+    language: ['ypl', 'tspl'].includes(l?.language) ? l.language : 'ypl',
+});
+function kept() {
+    try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return clean(); }
+}
+export const label = reactive(kept());
+watch(label, () => {
+    try { localStorage.setItem(KEY, JSON.stringify(label)); } catch { /* private window: kept until the page closes */ }
+});
+export const setSize = (width, height) => Object.assign(label, { width: whole(width, 15, 80, label.width), height: whole(height, 10, 100, label.height) });
+
+/** What is going to be printed: { product, count }. It stays while one looks at other pages. */
+export const chosen = reactive([]);
+export function choose(product, count = 1) {
+    const there = chosen.find((c) => c.product.id === product.id);
+    if (there) there.count = Math.min(999, Number(there.count || 0) + count);
+    else chosen.push({ product, count });
+}
+
+const FONT = '"Kantumruy Pro", "Khmer OS Battambang", "Leelawadee UI", sans-serif';
+export const fontsReady = () => Promise.all([500, 700].map((w) => document.fonts.load(`${w} 24px "Kantumruy Pro"`, 'កក្កា Aa1$'))).catch(() => {});
+
+/** Khmer has no spaces between words; the browser knows where one ends. What does not fit ends in … */
+const words = (text) => (window.Intl?.Segmenter ? [...new Intl.Segmenter('km', { granularity: 'word' }).segment(text)].map((s) => s.segment) : text.split(/(?<=\s)/));
+function lines(pen, text, width, most) {
+    const out = [''];
+    for (const word of words(text)) {
+        if (!out.at(-1) || pen.measureText((out.at(-1) + word).trimEnd()).width <= width) out[out.length - 1] += word;
+        else out.push(word.trimStart());
+    }
+    const shown = out.map((l) => l.trim()).filter(Boolean);
+    if (shown.length > most) shown.splice(most, Infinity, '…');
+    if (shown.length > most) shown.splice(most - 1, 2, `${shown[most - 1]}…`);
+    return shown.map((line) => {
+        while (line.length > 1 && pen.measureText(line).width > width) line = `${line.replace(/…$/, '').slice(0, -1)}…`;
+        return line;
+    });
+}
+
+const DOTS = 8; // in a millimetre
+export const priceOn = (p) => usd(p.sale_price ?? p.price); // not a promotion: that ends, and the label stays
+
+/** The widest bars that fit, or 0 when a scanner could not read them any more. */
+function barsFit(text, width) {
+    const bars = code128(text);
+    const all = bars?.reduce((a, b) => a + b, 0) ?? Infinity;
+    return [3, 2].find((dot) => (all + 12) * dot <= width) ?? 0;
+}
+/** A long code on a small label: bars would be too thin. */
+export const needsQr = (sku) => label.code === 'bars' && !barsFit(String(sku), label.width * DOTS);
+
+/** Draws one label, in black and white only, exactly as the printer puts it on the paper. */
+export function draw(product) {
+    const width = label.width * DOTS, height = label.height * DOTS, sku = String(product.sku ?? '');
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const pen = canvas.getContext('2d', { willReadFrequently: true });
+    pen.fillStyle = '#fff';
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = '#000';
+    pen.textBaseline = 'alphabetic';
+    pen.translate(label.right * DOTS / 2, label.down * DOTS / 2); // steps of half a millimetre
+
+    const size = Math.min(1.7, Math.max(0.6, Math.min(width / 400, height / 240)));
+    const style = (weight, dots, least, tall) => { const px = Math.round(Math.max(least, dots * size)); return { font: `${weight} ${px}px ${FONT}`, px, tall: Math.round(px * tall) }; };
+    const SHOP = style(700, 20, 15, 1.25), NAME = style(500, 26, 17, 1.45), CODE = style(500, 24, 17, 1.2), PRICE = style(700, 36, 23, 1.15);
+    const side = width >= 400 ? 16 : 12, edge = 10; // the head of a 50 mm printer is 48 mm wide
+    const write = (style, text, x, top, align) => {
+        pen.font = style.font;
+        pen.textAlign = align;
+        pen.fillText(text, x, top + Math.round(style.tall / 2 + style.px * 0.36));
+    };
+    const inLines = (style, text, room, most) => { pen.font = style.font; return lines(pen, text, room, most).map((line) => [style, line]); };
+    const tall = (rows) => rows.reduce((sum, [style]) => sum + style.tall, 0);
+    const shopName = label.shop ? shop.settings.shop_name || 'Muoy Shop' : '';
+    const price = label.price ? priceOn(product) : '';
+
+    const dot = label.code === 'bars' ? barsFit(sku, width) : 0;
+    if (dot) {
+        const middle = width / 2, room = width - 2 * side;
+        const foot = price ? PRICE.tall : CODE.tall;
+        const space = height - 2 * edge - foot - 4 - Math.round(8 * size) - 40; // the bars are at least 5 mm high
+        let top = [];
+        for (const [withShop, most] of [[true, 2], [true, 1], [false, 2], [false, 1]]) {
+            top = [...(withShop && shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, product.name, room, most) : [])];
+            if (tall(top) <= space) break;
+            top = [];
+        }
+        let y = edge;
+        for (const [style, text] of top) { write(style, text, middle, y, 'center'); y += style.tall; }
+        const bottom = height - edge - foot;
+        const gap = Math.round(8 * size); // the feet of Khmer letters reach far down
+        const bars = code128(sku), all = bars.reduce((a, b) => a + b, 0) * dot;
+        let x = Math.round((width - all) / 2);
+        bars.forEach((n, i) => { if (i % 2 === 0) pen.fillRect(x, y + gap, n * dot, Math.min(bottom - y - gap - 4, 20 * DOTS)); x += n * dot; });
+        if (!price) write(CODE, sku, middle, bottom, 'center');
+        else {
+            write(CODE, sku, side, bottom + Math.round((foot - CODE.tall) / 2), 'left');
+            write(PRICE, price, width - side, bottom, 'right');
+        }
+    } else {
+        const qr = makeQr(0, 'M');
+        qr.addData(sku || ' ');
+        qr.make();
+        const n = qr.getModuleCount();
+        const beside = width >= height * 1.25;
+        const textOf = (room, most) => [...(shopName ? inLines(SHOP, shopName, room, 1) : []), ...(label.name ? inLines(NAME, product.name, room, most) : []), ...inLines(CODE, sku, room, 1), ...(price ? inLines(PRICE, price, room, 1) : [])];
+        const space = beside ? Math.min(height - 2 * edge, width * 0.48 - side) : Math.min(width - 2 * side, height - 2 * edge - tall(textOf(width - 2 * side, 1)) - 6);
+        const big = Math.max(2, Math.min(10, Math.floor(space / (n + 1))));
+        const wide = big * n;
+        const left = beside ? side + big : Math.round((width - wide) / 2);
+        const at = beside ? Math.round((height - wide) / 2) : edge;
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) pen.fillRect(left + c * big, at + r * big, big, big);
+        const from = beside ? left + wide + 2 * big + 2 : side, room = width - side - from;
+        const most = beside ? height - 2 * edge : height - edge - (at + wide + 6);
+        const text = [4, 3, 2, 1].map((k) => textOf(room, k)).find((t) => tall(t) <= most) ?? textOf(room, 1).slice(-2);
+        let y = beside ? Math.round((height - tall(text)) / 2) : at + wide + 6;
+        for (const [style, line] of text) { write(style, line, beside ? from : width / 2, y, beside ? 'left' : 'center'); y += style.tall; }
+    }
+
+    // The printer knows no grey.
+    const picture = pen.getImageData(0, 0, width, height);
+    const rows = Array.from({ length: height }, () => new Uint8Array(width));
+    for (let i = 0; i < width * height; i++) {
+        const black = picture.data[i * 4] < 140;
+        picture.data.fill(black ? 0 : 255, i * 4, i * 4 + 3);
+        if (black) rows[Math.floor(i / width)][i % width] = 1;
+    }
+    pen.putImageData(picture, 0, 0);
+    return { canvas, width, height, rows };
+}

@@ -22,7 +22,7 @@ const waiting = useNewOrders();
 
 const menu = [
     [['dashboard', 'grid', 'ផ្ទាំងគ្រប់គ្រង'], ['pos', 'till', 'POS លក់ទំនិញ'], ['sales', 'receipt', 'ការលក់', ['sale']], ['orders', 'cart', 'ការបញ្ជាទិញ', ['order']], ['customers', 'users', 'អតិថិជន'], ['reports', 'chart', 'របាយការណ៍']],
-    [['products', 'box', 'ទំនិញ', ['product-new', 'product-edit']], ['categories', 'tag', 'ប្រភេទទំនិញ'], ['promotions', 'gift', 'Promotion'], ['stock', 'layers', 'ប្រវត្តិស្តុក']],
+    [['products', 'box', 'ទំនិញ', ['product-new', 'product-edit', 'labels']], ['categories', 'tag', 'ប្រភេទទំនិញ'], ['promotions', 'gift', 'Promotion'], ['stock', 'layers', 'ប្រវត្តិស្តុក']],
     [['users', 'key', 'អ្នកប្រើប្រាស់'], ['settings', 'gear', 'ការកំណត់']],
 ];
 // Pages the account may not open stay out of its menu.

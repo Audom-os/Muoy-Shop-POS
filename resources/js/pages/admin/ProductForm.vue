@@ -175,6 +175,7 @@ function stockSaved(product) {
                 <h2 class="text-lg">ស្តុក</h2>
                 <FormField v-if="!id && may('stock')" v-slot="{ id: f }" label="ចំនួនដំបូង" :error="errors.stock"><input :id="f" v-model="form.stock" type="number" min="0" step="1" class="field num"></FormField>
                 <div v-else-if="id" class="flex items-center justify-between"><span>មានក្នុងស្តុក <b class="num text-xl">{{ form.stock }}</b></span><button v-if="may('stock')" type="button" class="btn btn-line" @click="dialog = 'stock'">កែស្តុក</button></div>
+                <RouterLink v-if="id" :to="{ name: 'labels', query: { add: id } }" class="btn btn-line w-full"><Icon name="print" />បោះពុម្ពស្លាក Barcode</RouterLink>
                 <FormField v-slot="{ id: f }" label="ជូនដំណឹងពេលសល់ត្រឹម" :error="errors.low_stock"><input :id="f" v-model="form.low_stock" type="number" min="0" step="1" class="field num" required></FormField>
             </section>
 
