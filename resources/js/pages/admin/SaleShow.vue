@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
@@ -53,13 +53,6 @@ async function act(action, data, done, send = api.post) {
         busy.value = false;
     }
 }
-const small = ref(false); // print the narrow till receipt instead of the full invoice
-async function print(narrow) {
-    small.value = narrow;
-    await nextTick();
-    if (narrow) await printReceipt();
-    else window.print();
-}
 </script>
 
 <template>
@@ -68,15 +61,15 @@ async function print(narrow) {
     <div v-else class="mx-auto max-w-2xl">
         <div class="no-print mb-4 grid grid-cols-2 gap-2 *:px-3! sm:flex sm:flex-wrap">
             <RouterLink :to="{ name: 'sales' }" class="btn btn-line"><Icon name="back" />ការលក់</RouterLink>
-            <button type="button" class="btn btn-line" @click="print(false)"><Icon name="print" />បោះពុម្ព A4</button>
-            <button type="button" class="btn btn-line" :disabled="printing" @click="print(true)"><Icon name="print" />បង្កាន់ដៃតូច</button>
+            <button type="button" class="btn btn-line" :disabled="printing" @click="printReceipt"><Icon name="print" />បោះពុម្ព</button>
             <button v-if="sale.status === 'unpaid'" type="button" class="btn btn-dark" @click="dialog = 'pay'">ទទួលប្រាក់</button>
             <button v-if="may('payment_edit') && sale.status === 'paid'" type="button" class="btn btn-line" @click="editMethod"><Icon name="edit" />កែវិធីបង់ប្រាក់</button>
             <button v-if="may('sales_cancel') && sale.status !== 'cancelled'" type="button" class="btn btn-bad sm:ml-auto" @click="dialog = 'cancel'">បោះបង់ការលក់</button>
         </div>
 
-        <Receipt v-if="small" :sale="sale" class="hidden print:block" />
-        <article class="panel p-6 sm:p-8 print:border-0 print:p-0" :class="small && 'print:hidden'">
+        <!-- On paper it is always the receipt of the till. -->
+        <Receipt :sale="sale" class="hidden print:block" />
+        <article class="no-print panel p-6 sm:p-8">
             <header class="flex items-start justify-between gap-4 border-b border-ink pb-5">
                 <div>
                     <img src="/images/logo-full.png" :alt="shop.settings.shop_name" class="w-32">
@@ -94,7 +87,7 @@ async function print(narrow) {
 
             <dl class="grid grid-cols-2 gap-4 py-5 text-[15px]">
                 <div><dt class="text-sm text-soft">អតិថិជន</dt><dd>{{ sale.customer?.name ?? 'អតិថិជនទូទៅ' }}</dd><dd class="num">{{ sale.customer?.phone }}</dd></div>
-                <div class="text-right"><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ paymentText(sale) }}</dd><dd class="no-print text-soft">លក់តាម {{ CHANNELS[sale.channel] }}</dd></div>
+                <div class="text-right"><dt class="text-sm text-soft">បង់ប្រាក់</dt><dd>{{ paymentText(sale) }}</dd><dd class="text-soft">លក់តាម {{ CHANNELS[sale.channel] }}</dd></div>
             </dl>
 
             <div class="table-wrap -mx-4 max-sm:-mx-2">
