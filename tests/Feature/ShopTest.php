@@ -1124,7 +1124,7 @@ class ShopTest extends TestCase
         $this->postJson('/api/admin/customers', ['name' => 'Y', 'discount' => 50])->assertCreated()->assertJsonPath('discount', 0);
     }
 
-    public function test_buy_two_get_one_free_on_chosen_items_instead_of_the_customers_discount(): void
+    public function test_buy_two_get_one_free_on_chosen_items_but_not_for_customers_with_a_discount(): void
     {
         $this->signIn();
         // Two colours of one item, at 10 and 8 dollars, and something else at 10.
@@ -1135,12 +1135,12 @@ class ShopTest extends TestCase
         $other = $this->product(['name' => 'ផ្សេង']);
         $this->getJson('/api/admin/products?promotion='.$gold->promotion_id)->assertJsonCount(2, 'data');
         $this->getJson('/api/shop/products?sale=1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.promo', ['name' => 'ទិញ 2 ថែម 1', 'buy' => 2, 'free' => 1, 'percent_off' => null]);
-        Customer::create(['name' => 'សុខា', 'phone' => '012345678', 'discount' => 10]);
+        $customer = Customer::create(['name' => 'សុខា', 'phone' => '012345678']);
         $send = fn (float $subtotal, array $lines) => $this->postJson('/api/shop/orders', ['subtotal' => $subtotal,
             'items' => collect($lines)->map(fn ($quantity, $id) => ['product_id' => $id, 'quantity' => $quantity])->values()->all()] + $this->orderPayload($other));
 
-        // Two are two. The customer's 10% is for the other item only.
-        $send(30, [$gold->id => 2, $other->id => 1])->assertCreated()->assertJsonPath('items.0.free_quantity', 0)->assertJsonPath('discount', 1)->assertJsonPath('total', 29);
+        // Two are two. A customer without a discount gets what everybody gets.
+        $send(30, [$gold->id => 2, $other->id => 1])->assertCreated()->assertJsonPath('items.0.free_quantity', 0)->assertJsonPath('discount', 0)->assertJsonPath('total', 30);
         // Four pieces in two colours: one is free, the cheaper one.
         $send(38, [$gold->id => 2, $white->id => 2])->assertJsonValidationErrors('items');
         $order = $send(28, [$gold->id => 2, $white->id => 2])->assertCreated()->assertJsonPath('items.1.free_quantity', 1)->assertJsonPath('items.1.line_total', 8)
@@ -1155,13 +1155,27 @@ class ShopTest extends TestCase
         // Six are two free.
         $send(40, [$gold->id => 6])->assertCreated()->assertJsonPath('items.0.free_quantity', 2);
 
+        // One with a discount pays the usual prices less 10%, and nothing is free.
+        $customer->update(['discount' => 10]);
+        $send(20, [$gold->id => 3])->assertJsonValidationErrors('items');
+        $this->travel(2)->minutes();
+        $send(40, [$gold->id => 3, $other->id => 1])->assertCreated()->assertJsonPath('items.0.free_quantity', 0)->assertJsonPath('discount', 4)->assertJsonPath('total', 36);
+        // Nor does a promotion in percent count for them. Anybody else pays 5.
+        $gold->promotion->update(['buy' => null, 'free' => null, 'percent_off' => 50]);
+        $this->getJson("/api/shop/products/{$gold->id}")->assertJsonPath('product.sale_price', 5)->assertJsonPath('product.usual_price', 10);
+        $send(20, [$gold->id => 2])->assertCreated()->assertJsonPath('items.0.unit_price', 10)->assertJsonPath('total', 18);
+        $customer->update(['discount' => 0]);
+        $send(10, [$gold->id => 2])->assertCreated()->assertJsonPath('items.0.unit_price', 5)->assertJsonPath('total', 10);
+        $gold->promotion->update(['buy' => 2, 'free' => 1, 'percent_off' => null]);
+        $this->travel(2)->minutes();
+
         // At the till.
         $this->postJson('/api/admin/sales', ['items' => [['product_id' => $gold->id, 'quantity' => 3, 'free_quantity' => 1, 'unit_price' => 10]]] + $this->salePayload($gold))
             ->assertCreated()->assertJsonPath('total', 20)->assertJsonPath('items.0.free_quantity', 1);
         // Switched off for one colour is off for the item.
         $this->putJson("/api/admin/products/{$white->id}", $form + ['promotion_id' => null])->assertOk();
         $this->assertNull($gold->refresh()->promotion_id);
-        $send(30, [$gold->id => 3])->assertCreated()->assertJsonPath('discount', 3);
+        $send(30, [$gold->id => 3])->assertCreated()->assertJsonPath('discount', 0);
     }
 
     public function test_orders_to_a_province_go_with_the_chosen_courier(): void

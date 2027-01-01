@@ -2,7 +2,7 @@
 import { computed, reactive } from 'vue';
 import { usd } from '../format';
 import { itemFacts } from '../itemFacts';
-import { inCart, lineDiscount, lineOk, lineTotal } from '../posCart';
+import { inCart, lineDiscount, lineOk, lineTotal, ownDiscount, priceOf } from '../posCart';
 import DiscountInput from './DiscountInput.vue';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
@@ -23,8 +23,8 @@ const pieces = (row) => Math.max(0, Math.floor(Number(row.quantity) || 0));
 const all = computed(() => rows.reduce((n, row) => n + pieces(row), 0));
 const had = rows.some((row) => row.before);
 // An item on a promotion is not discounted a second time.
-const promoted = Boolean(props.product.promotion?.is_active);
-const line = (row) => ({ id: row.colour.id, price: row.colour.selling_price, quantity: pieces(row), off: promoted ? '' : row.off, offUnit: row.offUnit });
+const promoted = Boolean(props.product.promotion?.is_active) && !ownDiscount.value;
+const line = (row) => ({ id: row.colour.id, price: priceOf(row.colour), quantity: pieces(row), off: promoted ? '' : row.off, offUnit: row.offUnit });
 const NONE = new Map(); // nothing is free without a promotion
 const full = (row) => lineTotal(line(row), NONE);
 const off = (row) => lineDiscount(line(row), NONE);
@@ -44,13 +44,13 @@ const save = () => emit('save', rows.map((row) => [{ ...row.colour, promotion: p
 <template>
     <Modal :title="facts.name" sheet @close="emit('close')">
         <form class="space-y-4" novalidate @submit.prevent="save">
-            <PromoBadge v-if="product.promotion?.is_active" :promo="product.promotion" class="inline-block" />
+            <PromoBadge v-if="promoted" :promo="product.promotion" class="inline-block" />
             <ul class="max-h-[55dvh] overflow-y-auto" :class="!one && '-mx-5 divide-y divide-line border-y border-line'">
                 <li v-for="row in rows" :key="row.colour.id" class="flex flex-wrap items-center gap-3" :class="!one && 'px-5 py-3'">
                     <ProductImage :src="row.colour.images?.[0]" :icon="product.category?.icon" class="shrink-0 rounded-lg" :class="one ? 'size-24' : 'size-14'" />
                     <div class="min-w-0 flex-1">
                         <p v-if="!one" class="text-[15px] font-medium wrap-break-word">{{ row.colour.variant || row.colour.sku }}</p>
-                        <p class="num flex flex-wrap items-baseline gap-x-2"><b :class="one && 'text-2xl'">{{ usd(row.colour.selling_price) }}</b><span class="text-sm" :class="tone(row.colour)">{{ left(row.colour) }}</span></p>
+                        <p class="num flex flex-wrap items-baseline gap-x-2"><b :class="one && 'text-2xl'">{{ usd(priceOf(row.colour)) }}</b><span class="text-sm" :class="tone(row.colour)">{{ left(row.colour) }}</span></p>
                     </div>
                     <div class="flex items-center gap-1" :class="one && 'mt-1 w-full gap-2!'">
                         <button type="button" class="btn btn-line px-0!" :class="one ? 'min-h-14 w-14' : 'w-11'" :aria-label="`បន្ថយ ${row.colour.name}`" :disabled="!pieces(row)" @click="row.quantity = pieces(row) - 1"><Icon name="minus" /></button>

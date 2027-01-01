@@ -69,16 +69,15 @@ class OrderController extends Controller
             return response()->json($sent->toPublicArray());
         }
 
-        [$lines, $promoted] = $this->lines($data['items']);
+        $percent = Customer::withDiscount($data['name'], $data['phone'])->discount ?? 0;
+        $lines = $this->lines($data['items'], promotions: $percent <= 0);
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         if (abs($subtotal - (float) $data['subtotal']) > 0.004) {
             throw ValidationException::withMessages(['items' => 'តម្លៃទំនិញទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
         }
 
         $delivery = $this->delivery($data, $settings);
-        $percent = Customer::withDiscount($data['name'], $data['phone'])->discount ?? 0;
-        // Items on a promotion are not discounted a second time.
-        $discount = round(array_sum(array_column(array_filter($lines, fn ($line) => ! $promoted[$line['product_id']]), 'line_total')) * $percent / 100, 2);
+        $discount = round($subtotal * $percent / 100, 2);
         if ($discount < (float) ($data['discount'] ?? 0) - 0.02) {
             throw ValidationException::withMessages(['discount' => 'ការបញ្ចុះតម្លៃទើបប្ដូរ។ សូមពិនិត្យតម្លៃថ្មី រួចបញ្ជាទិញម្ដងទៀត។']);
         }
@@ -184,20 +183,19 @@ class OrderController extends Controller
     /**
      * Priced from the shop list. Refuses what cannot be bought, without telling how many are left.
      *
-     * @return array{array<int, array>, array<int, bool>} the lines, and by product id whether it is on a promotion
+     * @param  bool  $promotions  not for customers who have a discount of their own
      */
-    private function lines(array $items): array
+    private function lines(array $items, bool $promotions): array
     {
         $products = Product::query()->with('promotion')->where('is_visible', true)->findMany(array_column($items, 'product_id'))->keyBy('id');
 
-        $promoted = $products->map(fn (Product $product) => $product->promo() !== null)->all();
-        $counted = collect($items)->pluck('quantity', 'product_id')->filter(fn ($quantity, $id) => $products->get($id)?->promo()?->free);
+        $counted = collect($items)->pluck('quantity', 'product_id')->filter(fn ($quantity, $id) => $promotions && $products->get($id)?->promo()?->free);
         $free = FreePieces::count($counted->map(fn ($quantity, $id) => [
             'group' => $products[$id]->promotion_id.'|'.$products[$id]->category_id, 'price' => $products[$id]->sellingPrice(), 'quantity' => (int) $quantity,
             'buy' => $products[$id]->promo()->buy, 'free' => $products[$id]->promo()->free,
         ])->all());
 
-        $lines = array_map(function (array $item) use ($products, $free) {
+        return array_map(function (array $item) use ($products, $free, $promotions) {
             $product = $products->get($item['product_id']);
             $problem = match (true) {
                 $product === null => 'ទំនិញមួយក្នុងកន្ត្រកលែងលក់ហើយ',
@@ -209,16 +207,16 @@ class OrderController extends Controller
                 throw ValidationException::withMessages(['items' => $problem]);
             }
 
+            $price = $promotions ? $product->sellingPrice() : $product->usualPrice();
+
             return [
                 'product_id' => $product->id,
                 'product_name' => $product->name,
-                'unit_price' => $product->sellingPrice(),
+                'unit_price' => $price,
                 'quantity' => (int) $item['quantity'],
                 'free_quantity' => $free[$product->id] ?? 0,
-                'line_total' => round($product->sellingPrice() * ($item['quantity'] - ($free[$product->id] ?? 0)), 2),
+                'line_total' => round($price * ($item['quantity'] - ($free[$product->id] ?? 0)), 2),
             ];
         }, $items);
-
-        return [$lines, $promoted];
     }
 }

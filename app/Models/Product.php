@@ -126,10 +126,16 @@ class Product extends Model
         return $variant ? "{$title} – {$variant}" : $title;
     }
 
+    /** Without a promotion: what customers pay who have a discount of their own. */
+    public function usualPrice(): float
+    {
+        return $this->sale_price ?? $this->price;
+    }
+
     /** A percentage off is taken from the usual price. With a sale price as well, the lower of the two counts. */
     public function sellingPrice(): float
     {
-        $price = $this->sale_price ?? $this->price;
+        $price = $this->usualPrice();
         $percent = $this->promo()?->percent_off;
 
         return $percent === null ? $price : min($price, round($this->price * (100 - $percent) / 100, 2));
@@ -173,6 +179,7 @@ class Product extends Model
             'description' => $this->description,
             'price' => $this->price,
             'sale_price' => $this->sellingPrice() < $this->price ? $this->sellingPrice() : null,
+            'usual_price' => $this->usualPrice(),
             'images' => $this->images ?? [],
             'in_stock' => $this->stock > 0,
             'promo' => $this->promo()?->rule(),

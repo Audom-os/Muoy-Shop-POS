@@ -11,7 +11,7 @@ import ProductImage from '../../components/ProductImage.vue';
 import { AREAS, COURIERS, khr, usd } from '../../format';
 import { grabQuote, shopPlace } from '../../grab';
 import { onLive } from '../../live';
-import { cart, discountable, lineTotal, MAX_QUANTITY, promo, refresh, remove, subtotal } from '../../shopCart';
+import { cart, lineTotal, MAX_QUANTITY, percent, promo, refresh, remove, subtotal } from '../../shopCart';
 import { loadShop, shop, toastError } from '../../store';
 import { telegramOrder } from '../../telegram';
 
@@ -52,8 +52,8 @@ const feeText = computed(() => {
     return inTown.value && grab.value && shopPlace() && !place.value ? 'ជ្រើសទីតាំងលើផែនទី' : 'ហាងនឹងប្រាប់';
 });
 // The shop gives some customers a discount. It is found by their name and phone number together.
-const percent = ref(0);
-const discount = computed(() => Math.round(discountable.value * percent.value) / 100);
+percent.value = 0;
+const discount = computed(() => Math.round(subtotal.value * percent.value) / 100);
 let timer;
 let asked = 0;
 function askDiscount() {
@@ -104,7 +104,7 @@ async function order() {
         errors.value = e.errors ?? {};
         problem.value = e.message;
         if (errors.value.items) refresh().catch(() => {});
-        if (errors.value.discount) askDiscount();
+        if (errors.value.discount || errors.value.items) askDiscount();
         if (errors.value.delivery_fee) loadShop().catch(() => {});
     } finally {
         busy.value = false;
@@ -188,7 +188,7 @@ async function order() {
                 <dl class="num space-y-1 border-t border-line pt-4">
                     <div class="flex justify-between"><dt>តម្លៃទំនិញ</dt><dd>{{ usd(subtotal) }}</dd></div>
                     <div v-if="discount" class="flex justify-between font-medium text-good"><dt>បញ្ចុះតម្លៃ {{ percent }}%</dt><dd>−{{ usd(discount) }}</dd></div>
-                    <p v-if="percent && discountable < subtotal" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះ {{ percent }}% ទៀតទេ</p>
+                    <p v-if="percent && cart.items.some((i) => i.offer)" class="text-sm text-soft">អ្នកមានបញ្ចុះតម្លៃ {{ percent }}% ដូច្នេះមិនរាប់ Promotion ទេ</p>
                     <div class="flex justify-between gap-4"><dt>ថ្លៃដឹក</dt><dd class="text-right">{{ feeText }}</dd></div>
                     <div class="flex items-baseline justify-between text-xl font-bold"><dt>សរុប</dt><dd>{{ usd(total) }}</dd></div>
                     <div class="text-right text-soft">{{ khr(total) }}</div>

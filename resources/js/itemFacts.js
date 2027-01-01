@@ -1,10 +1,11 @@
 import { usd } from './format';
 
-/** What a card says. It stands for every colour of its item: stock together, and the lowest price. */
-export function itemFacts(p) {
+/** What a card says. It stands for every colour of its item: stock together, and the lowest price. priceOf: the price of one colour. */
+export function itemFacts(p, priceOf = (c) => c.selling_price) {
     const all = p.colours?.length > 1 ? p.colours : [p];
     const many = all.length > 1;
-    const [prices, costs] = ['selling_price', 'cost'].map((key) => all.map((c) => c[key] ?? 0));
+    const prices = all.map((c) => priceOf(c) ?? 0);
+    const costs = all.map((c) => c.cost ?? 0);
     const range = (values) => [...new Set([Math.min(...values), Math.max(...values)])].map(usd).join(' – ');
     const out = all.filter((c) => c.stock <= 0).length;
     const low = all.filter((c) => c.stock <= c.low_stock).length;

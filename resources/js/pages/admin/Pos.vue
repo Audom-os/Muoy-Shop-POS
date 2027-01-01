@@ -21,7 +21,7 @@ import { khr, usd } from '../../format';
 import { itemFacts } from '../../itemFacts';
 import { holdPage, onLive } from '../../live';
 import { useNewOrders } from '../../newOrders';
-import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, setQuantity, subtotal, tap, total } from '../../posCart';
+import { addToCart, cart, clearCart, count, customerDiscount, discountOk, discountRoom, drafts, extraDiscount, extraOk, holdCart, inCart, openDraft, ownDiscount, setQuantity, subtotal, tap, total } from '../../posCart';
 import { loadShop, may, shop, toast, toastError } from '../../store';
 import { lastSent } from '../../unsent';
 
@@ -248,7 +248,8 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                         <p class="num flex justify-between"><span>តម្លៃទំនិញ</span><span>{{ usd(subtotal) }}</span></p>
                         <p v-if="customerDiscount" class="num flex justify-between font-medium text-good"><span>បញ្ចុះតម្លៃ {{ cart.customer.discount }}%</span><span>−{{ usd(customerDiscount) }}</span></p>
                     </template>
-                    <p v-if="(cart.customer?.discount > 0 || cart.extra > 0) && cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះថែមទេ</p>
+                    <p v-if="ownDiscount && cart.items.some((i) => i.offer)" class="num text-sm text-soft">សមាជិកមានបញ្ចុះតម្លៃ {{ cart.customer.discount }}% មិនប្រើ Promotion ទេ</p>
+                    <p v-else-if="cart.extra > 0 && cart.items.some((i) => i.promo)" class="text-sm text-soft">ទំនិញ Promotion មិនបញ្ចុះថែមទេ</p>
                     <div class="flex items-center gap-2">
                         <label for="cart-discount" class="mr-auto">{{ cart.customer?.discount > 0 ? 'បញ្ចុះថែម' : 'បញ្ចុះសរុប' }}</label>
                         <span v-if="cart.unit !== '$' && extraDiscount && extraOk" class="num font-medium text-good">−{{ usd(extraDiscount) }}</span>

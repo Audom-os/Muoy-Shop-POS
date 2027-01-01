@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue';
-import { freePieces } from './promo';
+import { freePieces, priceItems } from './promo';
 
 /** What a tap on a product does on this device: 'add' puts one piece in the cart, 'ask' opens a window with the number. */
 const TAP = 'muoy-pos-tap';
@@ -26,6 +26,13 @@ export const cart = reactive({ ...EMPTY, ...open() });
 watch(cart, () => {
     try { sessionStorage.setItem(CART, JSON.stringify(cart)); } catch { /* it lasts until the page is closed */ }
 }, { flush: 'sync' });
+
+/** A customer with a discount of their own is chosen: promotions do not count then. */
+export const ownDiscount = computed(() => cart.customer?.discount > 0);
+const price = () => priceItems(cart.items, ownDiscount.value);
+watch(ownDiscount, price, { immediate: true, flush: 'sync' });
+/** What one piece costs the customer who is chosen now, before their discount. */
+export const priceOf = (product) => (ownDiscount.value ? product.sale_price ?? product.price : product.selling_price);
 
 const cents = (n) => Math.round((Number(n) || 0) * 100);
 
@@ -96,6 +103,7 @@ export function openDraft(draft) {
     dropDraft(draft);
     holdCart();
     Object.assign(cart, { items: draft.items, extra: draft.extra ?? '', unit: draft.unit ?? '%', customer: draft.customer });
+    price();
 }
 
 export const inCart = (id) => cart.items.find((i) => i.id === id);
@@ -110,7 +118,8 @@ export function addToCart(product) {
         // The colours of one item stay together.
         const family = product.group_id ?? product.id;
         const last = cart.items.findLastIndex((i) => i.family === family);
-        cart.items.splice(last < 0 ? cart.items.length : last + 1, 0, { id: product.id, name: product.name, price: product.selling_price, image: product.images?.[0] ?? null, icon: product.category?.icon, category: product.category?.id, stock: product.stock, quantity: 1, promo: product.promotion?.is_active ? product.promotion : null, family });
+        cart.items.splice(last < 0 ? cart.items.length : last + 1, 0, { id: product.id, name: product.name, selling: product.selling_price, usual: product.sale_price ?? product.price, image: product.images?.[0] ?? null, icon: product.category?.icon, category: product.category?.id, stock: product.stock, quantity: 1, offer: product.promotion?.is_active ? product.promotion : null, family });
+        price();
     }
 }
 
