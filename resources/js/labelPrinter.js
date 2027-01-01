@@ -31,13 +31,9 @@ function appLine(to) {
 export const canBluetooth = Boolean(navigator.bluetooth) && window.isSecureContext && !window.MuoyApp;
 const SERVICE = 0x18f0;
 let device = null;
-/** Asks for the printer in the browser's window: those with a known name, or everything that is near. Gives its name. */
-export async function findDevice(all = false) {
-    const which = all ? { acceptAllDevices: true } : { filters: ['DP_', 'DP-', 'Y50', 'KNAON'].map((namePrefix) => ({ namePrefix })) };
-    const next = await navigator.bluetooth.requestDevice({ ...which, optionalServices: [SERVICE] });
-    if (device && device !== next) device.gatt.disconnect();
-    device = next;
-    return device.name ?? '';
+/** Asks for the printer in the browser's window: those with a known name that are near. */
+async function findDevice() {
+    device = await navigator.bluetooth.requestDevice({ filters: ['DP_', 'DP-', 'Y50', 'KNAON'].map((namePrefix) => ({ namePrefix })), optionalServices: [SERVICE] });
 }
 async function browserLine() {
     if (!device) await findDevice();

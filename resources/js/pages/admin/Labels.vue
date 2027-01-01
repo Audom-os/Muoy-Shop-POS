@@ -6,7 +6,7 @@ import Icon from '../../components/Icon.vue';
 import ProductImage from '../../components/ProductImage.vue';
 import SearchBox from '../../components/SearchBox.vue';
 import { isLuck, usual } from '../../labelLanguages';
-import { canBluetooth, findDevice, printLabels, speaks, straighten, tryDark } from '../../labelPrinter';
+import { canBluetooth, printLabels, speaks, straighten, tryDark } from '../../labelPrinter';
 import { DARK, KINDS, SIZES, choose, chosen, draw, drawDark, fontsReady, label, needsQr, priceOn, setSize } from '../../labels';
 import { asks, openBluetooth, printsItself, printsLabels } from '../../phoneApp';
 import { shop, toast, toastError } from '../../store';
@@ -79,14 +79,6 @@ if (label.to === 'ble' && !canBluetooth) label.to = 'system';
 const use = (to, name) => { if (label.to !== to) Object.assign(label, { to, toName: name, language: usual(name) || speaks(name), sure: Boolean(usual(name)), burn: 0, speed: -1 }); };
 const setModel = (language) => Object.assign(label, { language, sure: false });
 const family = computed(() => label.to === 'ble' || label.language !== 'tspl' || speaks(label.toName) === 'ypl'); // a Y50P or alike
-async function connect(all) {
-    try {
-        label.toName = await findDevice(all);
-    } catch (e) {
-        if (e.name !== 'NotFoundError') toastError(e); // nobody chose one
-    }
-}
-
 const busy = ref(false);
 const out = ref(0);
 const goal = ref(0);
@@ -264,10 +256,7 @@ const box = (on) => ['flex min-h-11 cursor-pointer items-center gap-2 rounded-lg
                         <label v-if="canBluetooth" :class="box(label.to === 'ble')"><input v-model="label.to" type="radio" name="to" value="ble" class="sr-only"><Icon name="print" />Y50P តាម Bluetooth</label>
                         <label :class="box(label.to === 'system')"><input v-model="label.to" type="radio" name="to" value="system" class="sr-only"><Icon name="print" />ផ្ទាំងបោះពុម្ពរបស់ម៉ាស៊ីននេះ</label>
                     </div>
-                    <div v-if="label.to === 'ble'" class="text-[15px] text-soft">
-                        <p>បើកម៉ាស៊ីនស្លាក រួចជ្រើសវាក្នុងផ្ទាំងដែលលោតឡើង<template v-if="label.toName"> (មុននេះ <span class="num">{{ label.toName }}</span>)</template>។</p>
-                        <div class="mt-2 grid grid-cols-2 gap-2"><button type="button" class="btn btn-line px-3" @click="connect(false)">ជ្រើសម៉ាស៊ីន</button><button type="button" class="btn btn-line px-3" @click="connect(true)">រកមិនឃើញ?</button></div>
-                    </div>
+                    <p v-if="label.to === 'ble'" class="text-[15px] text-soft">បើកម៉ាស៊ីនស្លាក រួចជ្រើសវាក្នុងផ្ទាំងដែលលោតឡើងពេលបោះពុម្ព។</p>
                     <p v-else class="text-[15px] text-soft">ក្នុងផ្ទាំងបោះពុម្ព សូមជ្រើសម៉ាស៊ីនស្លាក និងក្រដាស <span class="num">{{ label.width }} × {{ label.height }} mm</span>។</p>
                 </template>
                 <div v-if="!old && label.to !== 'system' && isLuck(label.language)" class="space-y-3 rounded-lg border border-line p-3 text-[15px]">
