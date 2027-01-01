@@ -1,4 +1,4 @@
-import { FAMILY, isLuck, LUCK_ASKS, LUCK_MODEL, LUCK_SPEED, luckHeat, luckOut, luckSpeed, one, tspl, usual, yplState, YPL_MODEL, YPL_STATE } from './labelLanguages';
+import { isLuck, LUCK_ASKS, LUCK_MODEL, LUCK_SPEED, luckHeat, luckOut, luckSpeed, one, tspl, usual, yplState, YPL_STATE } from './labelLanguages';
 import { asks, printsLabels } from './phoneApp';
 
 /** The ways to a label printer. Each is a line: send(bytes), ask(bytes) for what the printer answers, and close(). */
@@ -80,13 +80,13 @@ async function browserLine() {
 
 const letters = (bytes) => String.fromCharCode(...bytes).replace(/[^\x20-\x7e]+/g, ' ').trim().slice(0, 40);
 const numbers = (bytes) => [...bytes].slice(0, 24).map((b) => b.toString(16).padStart(2, '0')).join(' ');
-/** Asks the printer who it is, in both ways it may understand. Prints nothing. language: what it answered in, or empty. */
+/** Asks the printer who it is, in both ways it may understand. Prints nothing. Gives what it answered in, or an empty text. */
 async function meet(line) {
     let said = await line.ask(YPL_STATE);
     if (yplState(said) === null) said = await line.ask(YPL_STATE); // the first words after connecting may get lost
-    if (yplState(said) !== null) return { language: 'ypl', said: `Y ${letters(await line.ask(YPL_MODEL))}` };
+    if (yplState(said) !== null) return 'ypl';
     const name = await line.ask(LUCK_MODEL);
-    return { language: letters(name).length > 1 ? 'luck' : '', said: `${numbers(said) || '-'} / ${numbers(name) || '-'} ${letters(name)}`.trim() };
+    return letters(name).length > 1 ? 'luck' : '';
 }
 
 /** Waits until the printer has done what it was sent. One that never answers is trusted. */
@@ -114,22 +114,6 @@ async function put(line, language, label, kind, how) {
     if (language === 'ypl') await ready(line);
     await line.send(one(language, label, kind, how));
     if (language !== 'ypl') await wait(700 + label.height * 4);
-}
-
-/** Prints a label with a number on it in every language a Y50P may speak. Gives what the printer said about itself. */
-export async function tryLanguages(pictureOf, { to, tried }) {
-    const line = printsLabels ? appLine(to) : await browserLine();
-    try {
-        const { said } = await meet(line);
-        for (const [i, language] of FAMILY.entries()) {
-            tried(i + 1);
-            await put(line, language, pictureOf(i + 1), 'gap').catch((e) => { if (e.message === PROBLEMS.unreachable) throw e; });
-            await wait(1200); // what was not understood must not run into the next
-        }
-        return said;
-    } finally {
-        await line.close().catch(() => {});
-    }
 }
 
 /**
@@ -178,7 +162,7 @@ export async function straighten({ to, language }) {
 /**
  * Prints each of labels: { picture(), count }. printed(n) hears how many came out; stopped() says whether to go on.
  * to: a printer of the app, or 'ble'; name: what it is called; dark: 1 to 3; burn, speed: for 3, the clearest of tryDark; family: it is a Y50P or alike; sure: its language was seen on paper.
- * Gives the language, or an empty text when nothing was printed because the printer does not say which one it speaks.
+ * Gives the language: by the name, by what the printer answers, or else the given one.
  */
 export async function printLabels(labels, { to, name, family, sure, language, kind, dark, burn, speed, printed, stopped }) {
     const line = printsLabels ? appLine(to) : await browserLine();
@@ -186,8 +170,7 @@ export async function printLabels(labels, { to, name, family, sure, language, ki
     let done = 0;
     try {
         if (family && !sure) {
-            language = usual(name) || (await meet(line)).language;
-            if (!language) return '';
+            language = usual(to === 'ble' ? device.name ?? '' : name) || await meet(line) || language;
         }
         if (isLuck(language)) await setHeat(line, { dark, burn, speed: dark === 3 ? speed : -1 });
         for (const { picture, count } of labels) {

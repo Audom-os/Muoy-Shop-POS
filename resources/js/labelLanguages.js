@@ -63,8 +63,6 @@ export function ypl(small, kind = 'gap', squeeze = 8) {
 }
 export const YPL_STATE = Uint8Array.from(STATE);
 
-export const YPL_MODEL = Uint8Array.from(frame(1, 4));
-
 /**
  * The same maker's other printers, often called DP_…: short commands that begin with 10 FF, and the picture as on a receipt.
  * With the wrong word to begin with they feed the paper and print nothing, so there are three of them.
@@ -114,7 +112,7 @@ export const LUCK_MODEL = Uint8Array.from([...WAKE, 0x10, 0xff, 0x20, 0xf0]);
 /** Seen on paper: the shop's own DP_Y50P_1282 speaks this one. Empty for a name that tells nothing. */
 export const usual = (name) => (/^DP[_-]/i.test(name) ? 'luck' : '');
 
-/** What a Y50P may speak, the likely ones first. Its label with number 1, 2, … shows which (Labels.vue). */
+/** What a Y50P may speak. */
 export const FAMILY = ['luck', 'ypl', 'aiyin', 'luck2', 'tsplmid'];
 /** One label in one of these languages. */
 export function one(language, label, kind, how) {
