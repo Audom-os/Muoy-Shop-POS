@@ -811,9 +811,17 @@ class ShopTest extends TestCase
         $this->getJson("/api/shop/products/{$black->id}")->assertJsonPath('product.promo', null)->assertJsonPath('product.sale_price', null);
         $this->getJson('/api/shop/products?sale=1')->assertJsonCount(2, 'data');
 
+        // A whole category from the list: also what was on another promotion when asked for, and off again.
+        $this->putJson("/api/admin/promotions/{$first->id}/products", ['on' => true, 'replace' => true, 'category_id' => $white->category_id])->assertJsonPath('changed', 2);
+        $this->assertSame([$first->id, $first->id, $first->id], $on());
+        $this->deleteJson("/api/admin/categories/{$white->category_id}/promotion")->assertOk()->assertJsonPath('changed', 2);
+        $this->assertSame([null, null, $first->id], $on());
+        $this->putJson("/api/admin/promotions/{$sale}/products", ['on' => true, 'category_id' => $white->category_id])->assertJsonPath('changed', 2);
+
         $this->deleteJson("/api/admin/promotions/{$sale}")->assertNoContent();
         $this->assertSame([null, null, $first->id], $on());
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['stock']]));
+        $this->deleteJson("/api/admin/categories/{$white->category_id}/promotion")->assertForbidden();
         $this->putJson("/api/admin/products/{$white->id}/promotion", ['promotion_id' => $first->id])->assertForbidden();
         $this->postJson('/api/admin/promotions', $form)->assertForbidden();
         $this->getJson("/api/admin/promotions/{$first->id}/categories")->assertForbidden();

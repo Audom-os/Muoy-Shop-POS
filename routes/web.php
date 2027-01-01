@@ -85,6 +85,7 @@ Route::prefix('api')->group(function () {
                 Route::get('promotions/{promotion}/categories', [PromotionController::class, 'categories']);
                 Route::put('promotions/{promotion}/products', [PromotionController::class, 'products']);
                 Route::apiResource('promotions', PromotionController::class)->except('show');
+                Route::delete('categories/{category}/promotion', [PromotionController::class, 'clear']);
                 Route::apiResource('categories', CategoryController::class)->except('show');
             });
             Route::middleware('allow:stock')->group(function () {

@@ -48,15 +48,23 @@ class PromotionController extends Controller
         ])->get(['id', 'name']));
     }
 
-    /** Many items at once: a category, or without one the whole shop. Items on another promotion keep it. */
+    /** Many items at once: a category, or without one the whole shop. Items on another promotion keep it, unless replace is asked for. */
     public function products(Request $request, Promotion $promotion): JsonResponse
     {
-        $data = $request->validate(['category_id' => 'nullable|integer|exists:categories,id', 'on' => 'required|boolean']);
+        $data = $request->validate(['category_id' => 'nullable|integer|exists:categories,id', 'on' => 'required|boolean', 'replace' => 'boolean']);
         $changed = Product::query()->when($data['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
-            ->where('promotion_id', $data['on'] ? null : $promotion->id)
+            ->when($data['on'] && ($data['replace'] ?? false),
+                fn ($q) => $q->where(fn ($q) => $q->whereNull('promotion_id')->orWhere('promotion_id', '!=', $promotion->id)),
+                fn ($q) => $q->where('promotion_id', $data['on'] ? null : $promotion->id))
             ->update(['promotion_id' => $data['on'] ? $promotion->id : null]);
 
         return response()->json(['changed' => $changed]);
+    }
+
+    /** No item of this category is on any promotion any more. */
+    public function clear(Category $category): JsonResponse
+    {
+        return response()->json(['changed' => $category->products()->whereNotNull('promotion_id')->update(['promotion_id' => null])]);
     }
 
     private function validated(Request $request, ?Promotion $promotion = null): array

@@ -48,14 +48,33 @@ async function promote(product, id) {
 }
 
 /** The chosen category, or the whole shop, at once. */
-const asking = ref(null); // true: put on, false: take off
-const place = computed(() => { const name = shop.categories.find((c) => c.id === filters.category)?.name; return name ? `ប្រភេទ «${name}»` : 'ហាង'; });
+const asking = ref(null); // { promotion, on, replace, count }; without a promotion: off every promotion
+const inPlace = computed(() => shop.categories.find((c) => c.id === filters.category)?.name);
+const place = computed(() => (inPlace.value ? `ប្រភេទ «${inPlace.value}»` : 'ហាង'));
 const changing = ref(false);
+async function ask(promotion, on) {
+    const question = { promotion, on, replace: false, count: null };
+    asking.value = question;
+    if (!promotion) return;
+    try {
+        const rows = (await api.get(`admin/promotions/${promotion.id}/categories`)).filter((c) => !filters.category || c.id === filters.category);
+        const sum = (key) => rows.reduce((n, c) => n + c[key], 0);
+        if (asking.value?.promotion === promotion) asking.value.count = { on: sum('on'), elsewhere: sum('elsewhere'), free: sum('total') - sum('on') - sum('elsewhere') };
+    } catch { /* it works without the numbers too */ }
+}
+function askFromList(e) {
+    const { value } = e.target;
+    e.target.value = '';
+    ask(promotions.value.find((p) => p.id === Number(value)) ?? null, value !== 'off');
+}
 async function promoteAll() {
+    const { promotion, on, replace } = asking.value;
     changing.value = true;
     try {
-        const { changed } = await api.put(`admin/promotions/${choosing.value.id}/products`, { category_id: filters.category || null, on: asking.value });
-        toast(asking.value ? `បានដាក់ ${changed} មុខ` : `បានដក ${changed} មុខ`);
+        const { changed } = promotion
+            ? await api.put(`admin/promotions/${promotion.id}/products`, { category_id: filters.category || null, on, replace })
+            : await api.delete(`admin/categories/${filters.category}/promotion`);
+        toast(on ? `បានដាក់ ${changed} មុខ ក្នុង «${promotion.name}»` : `បានដក ${changed} មុខ`);
         asking.value = null;
         reload();
     } catch (e) {
@@ -95,8 +114,8 @@ function stockSaved() {
     <div class="space-y-4">
         <div v-if="choosing" class="panel flex flex-wrap items-center gap-3 border-bad! p-4">
             <p class="mr-auto">ជ្រើសទំនិញសម្រាប់ <b class="text-bad">{{ choosing.name }}</b></p>
-            <button type="button" class="btn btn-line" @click="asking = true">ដាក់ទាំង{{ place }}</button>
-            <button type="button" class="btn btn-line" @click="asking = false">ដកចេញទាំង{{ place }}</button>
+            <button type="button" class="btn btn-line" @click="ask(choosing, true)">ដាក់ទាំង{{ place }}</button>
+            <button type="button" class="btn btn-line" @click="ask(choosing, false)">ដកចេញទាំង{{ place }}</button>
             <RouterLink :to="{ name: 'promotions' }" class="btn btn-dark"><Icon name="check" />រួចរាល់</RouterLink>
         </div>
         <div class="panel grid grid-cols-2 gap-3 p-4 lg:grid-cols-[1fr_auto_auto_auto_auto]">
@@ -113,7 +132,12 @@ function stockSaved() {
             </select>
             <RouterLink v-if="may('products')" :to="{ name: 'product-new' }" class="btn btn-line border-ink px-3" :class="!promotions.length && 'max-lg:col-span-2'"><Icon name="plus" />បន្ថែមទំនិញ</RouterLink>
         </div>
-        <div v-if="!choosing" class="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+        <div v-if="!choosing" class="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:justify-end">
+            <select v-if="promotions.length && inPlace" class="field border-ink! font-medium max-sm:col-span-2 sm:mr-auto sm:w-auto sm:max-w-md" :aria-label="`ដាក់ Promotion ទាំង${place}`" @change="askFromList">
+                <option value="">ដាក់ Promotion ទាំង{{ place }}</option>
+                <option v-for="o in promotions" :key="o.id" :value="o.id">{{ o.name }}{{ o.is_active ? '' : ' (បានបិទ)' }}</option>
+                <option value="off">ដក Promotion ចេញទាំងអស់</option>
+            </select>
             <RouterLink :to="{ name: 'labels' }" class="btn btn-line max-sm:col-span-2"><Icon name="print" />បោះពុម្ពស្លាក Barcode</RouterLink>
             <template v-if="may('products')">
                 <button type="button" class="btn btn-line" :disabled="exporting" @click="exportAll"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'Export Excel' }}</button>
@@ -155,9 +179,15 @@ function stockSaved() {
             </article>
         </div>
         <Pager :page="page" @go="load" />
-        <Modal v-if="asking !== null" :title="asking ? 'ដាក់ទំនិញច្រើនម្ដង?' : 'ដកទំនិញច្រើនម្ដង?'" @close="asking = null">
-            <p>{{ asking ? `ទំនិញទាំងអស់ក្នុង${place} នឹងចូល «${choosing.name}»។ ទំនិញដែលមាន Promotion ផ្សេងរួចហើយ នៅដដែល។` : `ទំនិញទាំងអស់ក្នុង${place} នឹងចេញពី «${choosing.name}»។` }}</p>
-            <div class="mt-5 flex justify-end gap-2"><button type="button" class="btn btn-line" @click="asking = null">បោះបង់</button><button type="button" class="btn btn-dark" :disabled="changing" @click="promoteAll">{{ asking ? 'ដាក់ចូល' : 'ដកចេញ' }}</button></div>
+        <Modal v-if="asking" :title="asking.on ? 'ដាក់ទំនិញច្រើនម្ដង?' : 'ដកទំនិញច្រើនម្ដង?'" @close="asking = null">
+            <p v-if="!asking.on">ទំនិញទាំងអស់ក្នុង{{ place }} {{ asking.promotion ? `នឹងចេញពី «${asking.promotion.name}»` : 'នឹងលែងមាន Promotion' }}។</p>
+            <template v-else>
+                <p>ទំនិញទាំងអស់ក្នុង{{ place }} នឹងចូល <b class="text-bad">{{ asking.promotion.name }}</b>។</p>
+                <p v-if="asking.count" class="num mt-1 text-[15px] text-soft">ដាក់ថ្មី {{ asking.count.free + (asking.replace ? asking.count.elsewhere : 0) }} មុខ<template v-if="asking.count.on"> · មានរួចហើយ {{ asking.count.on }} មុខ</template></p>
+                <label v-if="asking.count?.elsewhere" class="mt-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2"><input v-model="asking.replace" type="checkbox" class="size-5 shrink-0 accent-ink"><span class="num">ប្ដូរទំនិញ {{ asking.count.elsewhere }} មុខ ដែលនៅ Promotion ផ្សេង មកនេះដែរ</span></label>
+                <p v-if="!asking.promotion.is_active" class="mt-3 rounded-lg bg-warn-bg px-3 py-2 text-[15px] text-warn">Promotion នេះកំពុងបិទ។ តម្លៃមិនទាន់ប្ដូរទេ រហូតដល់បើកវា។</p>
+            </template>
+            <div class="mt-5 flex justify-end gap-2"><button type="button" class="btn btn-line" @click="asking = null">បោះបង់</button><button type="button" class="btn btn-dark" :disabled="changing" @click="promoteAll">{{ asking.on ? 'ដាក់ចូល' : 'ដកចេញ' }}</button></div>
         </Modal>
         <InventoryImport v-if="importing" @close="importing = false" @done="imported" />
         <StockDialog v-if="stocking" :product="stocking" @close="stocking = null" @saved="stockSaved" />
