@@ -38,6 +38,19 @@ self.addEventListener('install', (event) => event.waitUntil((VERSION === 'dev' ?
 self.addEventListener('activate', (event) => event.waitUntil(VERSION === 'dev' ? leave() : tidy()));
 self.addEventListener('message', (event) => { if (event.data === 'version') event.ports[0].postMessage(VERSION); });
 
+// The server sends an empty message when a customer has ordered (App\Support\Push), also while no page is open.
+const open = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((page) => new URL(page.url).pathname.startsWith('/admin'));
+self.addEventListener('push', (event) => event.waitUntil((async () => {
+    const pages = await open();
+    for (const page of pages) page.postMessage('order'); // they fetch it, and ring
+    if (pages.some((page) => page.visibilityState === 'visible')) return;
+    await self.registration.showNotification('មាន Order ថ្មី', { body: 'Muoy Shop', icon: '/images/favicon.png', tag: 'order', renotify: true, requireInteraction: true });
+})()));
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    event.waitUntil(open().then((pages) => (pages.length ? pages[0].focus() : self.clients.openWindow('/admin/orders?status=new'))));
+});
+
 async function shell(request) {
     return await (await caches.open(APP)).match(SHELL) ?? fetch(request);
 }

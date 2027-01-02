@@ -3,7 +3,9 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { alarm, answerAlarm, startAlarm, tryAlarm } from '../alarm';
 import { usd } from '../format';
+import { checkOrders } from '../newOrders';
 import { appVersion, asks, ringsItself, tell } from '../phoneApp';
+import { allow as allowPush, later, push } from '../push';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
 import SwitchMark from './SwitchMark.vue';
@@ -48,6 +50,10 @@ onMounted(async () => {
 
 <template>
     <p v-if="alarm.sound && alarm.blocked && !ringsItself" class="no-print flex items-center justify-center gap-2 bg-mist px-4 py-2 text-[15px]"><Icon name="bell" />ចុចកន្លែងណាក៏បានលើទំព័រនេះម្ដង ដើម្បីឲ្យមានសំឡេងពេលមាន Order</p>
+    <div v-else-if="alarm.sound && push.ask" class="no-print flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-mist px-4 py-2 text-[15px]">
+        <span class="flex items-center gap-2"><Icon name="bell" />អនុញ្ញាតការជូនដំណឹង ដើម្បីឲ្យ Browser នេះរោទ៍គ្រប់ពេលមាន Order</span>
+        <span class="flex gap-2"><button type="button" class="btn btn-dark px-4" @click="allowPush(checkOrders)">អនុញ្ញាត</button><button type="button" class="btn btn-line px-4" @click="later">ពេលក្រោយ</button></span>
+    </div>
 
     <Modal v-if="alarm.orders.length" title="មាន Order ថ្មី" sheet @close="answerAlarm">
         <ul class="divide-y divide-line">
@@ -63,6 +69,10 @@ onMounted(async () => {
         <div class="space-y-3">
             <button type="button" role="switch" :aria-checked="alarm.sound" class="flex min-h-12 w-full items-center gap-3 rounded-lg border border-line px-4 text-left font-medium hover:border-ink" @click="alarm.sound = !alarm.sound"><Icon name="bell" /><span class="flex-1">រោទ៍ពេលមាន Order ពី Website</span><SwitchMark :on="alarm.sound" /></button>
             <p class="text-[15px] text-soft">{{ ringsItself ? 'រោទ៍ និងញ័រ 10 វិនាទី ទោះទូរស័ព្ទចាក់សោ បិទសំឡេង ឬបិទ App ក៏ដោយ។' : 'រោទ៍ 10 វិនាទី ពេលទំព័រ Admin ឬ POS បើកនៅលើម៉ាស៊ីននេះ។' }} វាឈប់គ្រប់ឧបករណ៍ ពេលម្នាក់បានមើល Order។</p>
+            <div v-if="!ringsItself && alarm.sound && !push.works" class="flex items-center gap-3 rounded-lg bg-warn-bg px-4 py-2 text-[15px]">
+                <span class="flex-1">{{ push.refused ? 'Browser នេះបានបិទការជូនដំណឹង។ សូមបើកវាវិញក្នុងការកំណត់របស់ Browser។ ' : '' }}ពេលនេះវារោទ៍តែក្នុងរយៈពេល 30 នាទី ក្រោយប្រើចុងក្រោយ។</span>
+                <button v-if="!push.refused" type="button" class="btn btn-dark px-4" @click="allowPush(checkOrders)">អនុញ្ញាត</button>
+            </div>
             <template v-if="ringsItself && alarm.sound">
                 <template v-for="([title, why], key) in STEPS" :key="key">
                     <div v-if="key in allowed" class="flex items-center gap-3 rounded-lg px-4 py-2" :class="allowed[key] ? 'border border-line' : 'bg-warn-bg'">
@@ -70,7 +80,6 @@ onMounted(async () => {
                         <Icon v-if="allowed[key]" name="check" class="text-good" /><button v-else type="button" class="btn btn-dark px-4" @click="allow(key)">អនុញ្ញាត</button>
                     </div>
                 </template>
-                <p class="text-sm text-soft">ដើម្បីសន្សំថ្ម ទូរស័ព្ទចាក់សោឆែក Order រៀងរាល់ 1 នាទី។ ពេលសាកថ្ម ឬបើកអេក្រង់ រៀងរាល់ 15 វិនាទី។</p>
             </template>
             <p v-if="tried && ringsItself" class="font-medium">វារោទ៍ក្នុង 5 វិនាទី។ ចាក់សោទូរស័ព្ទឥឡូវ ដើម្បីសាក។</p>
             <div class="grid grid-cols-2 gap-2 pt-1"><button type="button" class="btn btn-line" @click="tryIt">សាកសំឡេង</button><button type="button" class="btn btn-dark" @click="alarm.settings = false">រួចរាល់</button></div>

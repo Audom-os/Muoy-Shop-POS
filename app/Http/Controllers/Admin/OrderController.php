@@ -9,6 +9,7 @@ use App\Models\Sale;
 use App\Models\User;
 use App\Support\Khqr;
 use App\Support\LiveStamp;
+use App\Support\Push;
 use App\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class OrderController extends Controller
     }
 
     /** For the number in the menu, and the sound. When the Telegram bot already tells staff about new orders, there is no number. */
-    public function waiting(TelegramBot $bot): JsonResponse
+    public function waiting(Request $request, TelegramBot $bot, Push $push): JsonResponse
     {
         $told = $bot->enabled() && User::query()->where('is_active', true)->whereNotNull('telegram_chat_id')->exists();
 
@@ -46,13 +47,13 @@ class OrderController extends Controller
             'count' => $told ? 0 : Order::query()->where('status', 'new')->count(),
             'stamp' => LiveStamp::admin(), // tells open pages that there is something new
             'recent' => Order::news(),
-        ]);
+        ] + $push->pace($request->user(), $request->string('push')->toString()));
     }
 
-    /** Small, because the Android app asks for it all day, also while it is closed (OrderWatch.kt there). */
-    public function pulse(): JsonResponse
+    /** Small, for the Android app, also while it is closed (OrderWatch.kt there). push: the name by which the server tells it about orders. */
+    public function pulse(Request $request, Push $push): JsonResponse
     {
-        return response()->json(['recent' => Order::news()]);
+        return response()->json(['recent' => Order::news()] + $push->pace($request->user(), $request->string('push')->toString()));
     }
 
     /** Someone stopped the sound: it stops on every device. */

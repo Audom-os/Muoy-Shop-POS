@@ -11,6 +11,7 @@ use App\Support\FreePieces;
 use App\Support\GrabFee;
 use App\Support\Khqr;
 use App\Support\Numbering;
+use App\Support\Push;
 use App\Support\TelegramBot;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -37,7 +38,7 @@ class OrderController extends Controller
         );
     }
 
-    public function store(Request $request, TelegramBot $bot): JsonResponse
+    public function store(Request $request, TelegramBot $bot, Push $push): JsonResponse
     {
         $settings = Setting::values();
         $data = $request->validate([
@@ -104,6 +105,7 @@ class OrderController extends Controller
             // Two taps at the same moment: both get the one order.
             return response()->json(Order::query()->where('request_key', $data['request_key'])->firstOrFail()->toPublicArray());
         }
+        $push->order();
         $bot->announce($order);
 
         return response()->json($order->toPublicArray(), 201);

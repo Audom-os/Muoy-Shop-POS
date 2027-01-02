@@ -20,9 +20,10 @@ class SpaController extends Controller
         return $this->page($shop['shop_name'], "{$shop['shop_name']} · {$shop['tagline']}");
     }
 
-    public function product(Product $product): View
+    /** By its number, because «web», which would look it up, is not on this route. */
+    public function product(int $product): View
     {
-        abort_unless($product->is_visible, 404);
+        $product = Product::query()->where('is_visible', true)->findOrFail($product);
         $shop = Setting::values();
 
         return $this->page(

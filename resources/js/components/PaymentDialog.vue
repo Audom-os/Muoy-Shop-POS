@@ -55,11 +55,13 @@ const bank = reactive({ watching: false, earlier: null, website: false });
 const asking = computed(() => (form.mode === 'aba' && code.value ? { amount: total.value, in_riel: form.riel } : null));
 let shownAt;
 let timer;
+const PATIENCE = 15 * 60000; // a forgotten window must not keep the server awake
 async function look(asked) {
     const found = await api.get('admin/khqr/payment', { ...asked, waited: Math.round((Date.now() - shownAt) / 1000) }).catch(() => null);
     if (asked !== asking.value || !shownAt) return;
     if (found) Object.assign(bank, { watching: found.watching, earlier: found.earlier ?? null, website: found.website ?? false });
     if (found && !found.watching) return;
+    if (Date.now() - shownAt > PATIENCE) return void (bank.watching = false);
     if (found?.payment && !busy.value) await pay(found.payment.id);
     if (asked === asking.value && shownAt) timer = setTimeout(look, 2000, asked);
 }

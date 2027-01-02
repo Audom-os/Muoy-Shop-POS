@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\KhqrController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\PromotionController;
+use App\Http\Controllers\Admin\PushController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SettingController;
@@ -21,6 +22,8 @@ use App\Http\Controllers\ServiceWorkerController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SpaController;
 use App\Http\Controllers\TelegramController;
+use App\Http\Middleware\SharedAnswer;
+use App\Http\Middleware\TellOthers;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -31,10 +34,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('api/live', LiveController::class)->withoutMiddleware('web');
 
 Route::prefix('api')->group(function () {
-    // Customer website (public)
-    Route::get('shop', [ShopController::class, 'shop']);
-    Route::get('shop/products', [ShopController::class, 'products']);
-    Route::get('shop/products/{product}', [ShopController::class, 'product'])->whereNumber('product');
+    // Customer website (public). What is the same for everybody comes from the CDN, so a visitor does not wake the server.
+    Route::withoutMiddleware('web')->middleware(SharedAnswer::class.':600')->group(function () {
+        Route::get('shop', [ShopController::class, 'shop']);
+        Route::get('shop/products', [ShopController::class, 'products']);
+        Route::get('shop/products/{product}', [ShopController::class, 'product'])->whereNumber('product');
+    });
     Route::get('shop/cart', [OrderController::class, 'cart']);
     Route::post('shop/orders', [OrderController::class, 'store'])->middleware('throttle:5,1,orders');
     Route::post('shop/discount', [OrderController::class, 'discount'])->middleware('throttle:20,1,discount');
@@ -51,8 +56,9 @@ Route::prefix('api')->group(function () {
         Route::post('account/telegram', [TelegramController::class, 'link'])->middleware('throttle:10,1,telegram-link');
         Route::delete('account/telegram', [TelegramController::class, 'unlink']);
 
-        Route::prefix('admin')->group(function () {
+        Route::prefix('admin')->middleware(TellOthers::class)->group(function () {
             // Every account: what is needed to sell
+            Route::get('shop', [ShopController::class, 'shop']); // as it is now, not from the CDN
             Route::get('catalogue', CatalogueController::class);
             Route::get('products', [ProductController::class, 'index']);
             Route::get('customers/match', [CustomerController::class, 'match']);
@@ -64,11 +70,17 @@ Route::prefix('api')->group(function () {
             Route::get('orders', [AdminOrderController::class, 'index']);
             Route::get('orders/waiting', [AdminOrderController::class, 'waiting']);
             Route::get('orders/pulse', [AdminOrderController::class, 'pulse']);
-            Route::post('orders/seen', [AdminOrderController::class, 'seen']);
+            Route::post('orders/seen', [AdminOrderController::class, 'seen'])->withoutMiddleware(TellOthers::class); // says it itself
             Route::get('orders/{order}', [AdminOrderController::class, 'show'])->where('order', 'ORD-\d+|\d+');
             Route::get('orders/{order}/khqr', [AdminOrderController::class, 'khqr'])->whereNumber('order');
             Route::post('orders/{order}/accept', [AdminOrderController::class, 'accept']);
             Route::post('orders/{order}/cancel', [AdminOrderController::class, 'cancel']);
+
+            Route::withoutMiddleware(TellOthers::class)->prefix('push')->group(function () {
+                Route::get('/', [PushController::class, 'keys']);
+                Route::post('/', [PushController::class, 'keep'])->middleware('throttle:30,1,push');
+                Route::delete('/', [PushController::class, 'forget']);
+            });
 
             // Staff accounts need the permission ticked in «អ្នកប្រើប្រាស់»
             Route::middleware('allow:reports')->group(function () {
@@ -78,9 +90,9 @@ Route::prefix('api')->group(function () {
                 Route::get('reports/export', [ReportController::class, 'export']);
             });
             Route::middleware('allow:products')->group(function () {
-                Route::post('uploads', [ProductController::class, 'upload']);
+                Route::post('uploads', [ProductController::class, 'upload'])->withoutMiddleware(TellOthers::class);
                 Route::get('inventory/export', [InventoryController::class, 'export']);
-                Route::post('inventory/preview', [InventoryController::class, 'preview'])->middleware('throttle:20,1,inventory');
+                Route::post('inventory/preview', [InventoryController::class, 'preview'])->middleware('throttle:20,1,inventory')->withoutMiddleware(TellOthers::class);
                 Route::post('inventory/import', [InventoryController::class, 'import'])->middleware('throttle:20,1,inventory');
                 Route::apiResource('products', ProductController::class)->except('index');
                 Route::put('products/{product}/promotion', [ProductController::class, 'promote']);
@@ -100,6 +112,12 @@ Route::prefix('api')->group(function () {
             Route::put('customers/{customer}', [CustomerController::class, 'update'])->middleware('allow:customers_edit');
             Route::delete('customers/{customer}', [CustomerController::class, 'destroy'])->middleware('allow:customers_delete');
             Route::put('settings', [SettingController::class, 'update'])->middleware('allow:settings');
+            Route::middleware('allow:settings')->withoutMiddleware(TellOthers::class)->prefix('settings/push')->group(function () {
+                Route::get('/', [PushController::class, 'show']);
+                Route::post('/', [PushController::class, 'connect'])->middleware('throttle:10,1,push-connect');
+                Route::post('test', [PushController::class, 'test'])->middleware('throttle:10,1,push-test');
+                Route::delete('/', [PushController::class, 'disconnect']);
+            });
 
             // Owners only
             Route::apiResource('users', UserController::class)->except('show')->middleware('owner');
@@ -118,5 +136,8 @@ Route::get('uploads/{path}', PhotoController::class)->withoutMiddleware('web')
 
 Route::get('sw.js', ServiceWorkerController::class)->withoutMiddleware('web');
 
-Route::get('product/{product}', [SpaController::class, 'product'])->whereNumber('product');
-Route::get('{any?}', [SpaController::class, 'index'])->where('any', '.*');
+// The page itself is the same for everybody; the key for sending forms comes with the first answer of the API (resources/js/api.js).
+Route::withoutMiddleware('web')->middleware(SharedAnswer::class.':600')->group(function () {
+    Route::get('product/{product}', [SpaController::class, 'product'])->whereNumber('product');
+    Route::get('{any?}', [SpaController::class, 'index'])->where('any', '.*');
+});

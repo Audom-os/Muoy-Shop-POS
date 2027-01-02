@@ -62,6 +62,7 @@ async function request(method, url, data, { timeout = data instanceof FormData ?
         const text = await res.text();
         try { json = text ? JSON.parse(text) : null; } catch { if (res.ok) throw new Error('not from the shop'); } // the sign-in page of a WiFi
         net.online = true;
+        if (res.headers.get('x-vercel-cache') === 'STALE') window.dispatchEvent(new Event('muoy-stale')); // live.js looks again
     } catch {
         net.online = false;
         throw new ApiError(0, NO_ANSWER);
@@ -102,5 +103,5 @@ export default {
     get: (url, params, options) => request('GET', url, params, options),
     post: (url, data, options) => request('POST', url, data, options),
     put: (url, data) => request('PUT', url, data),
-    delete: (url) => request('DELETE', url),
+    delete: (url, data) => request('DELETE', url, data),
 };

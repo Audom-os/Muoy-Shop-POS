@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import api from '../../api';
 import FormField from '../../components/FormField.vue';
 import MapField from '../../components/MapField.vue';
+import PushCard from '../../components/PushCard.vue';
 import TelegramLink from '../../components/TelegramLink.vue';
 import { COURIERS, KHQR_SETTINGS } from '../../format';
 import { auth, loadShop, may, shop, toast, toastError } from '../../store';
@@ -104,6 +105,7 @@ async function saveAccount() {
                 <FormField v-slot="{ id }" label="ពាក្យសម្ងាត់បច្ចុប្បន្ន" :error="accountErrors.current_password"><input :id="id" v-model="account.current_password" type="password" class="field" autocomplete="current-password" required></FormField>
                 <button class="btn btn-dark" :disabled="busy === 'account'">រក្សាទុកគណនី</button>
             </form>
+            <PushCard v-if="may('settings')" />
             <TelegramLink v-if="auth.user.telegram !== null" />
         </div>
     </div>

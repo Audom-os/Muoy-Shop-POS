@@ -32,20 +32,25 @@ const open = ref(true); // a code is on the screen
 
 // Follows the shop's answer while the page is in view: closely while the customer is paying.
 let timer;
+let since = Date.now(); // a page that stays open must not keep the server awake
+function back() {
+    since = Date.now();
+    follow();
+}
 async function follow() {
     if (!order.value?.request_key || ['paid', 'cancelled'].includes(progress.value)) return clearInterval(timer);
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible' || Date.now() - since > 20 * 60000) return;
     const now = await api.get(`shop/orders/${order.value.request_key}`).catch(() => null);
     if (!now) return;
     order.value = now;
     try { sessionStorage.setItem('muoy-order', JSON.stringify(now)); } catch { /* the page still shows it */ }
 }
 follow();
+for (const event of ['visibilitychange', 'pointerdown']) document.addEventListener(event, back);
 watch(() => paying.value && open.value, (close) => { clearInterval(timer); timer = setInterval(follow, close ? 3000 : 20000); }, { immediate: true });
-document.addEventListener('visibilitychange', follow);
 onBeforeUnmount(() => {
     clearInterval(timer);
-    document.removeEventListener('visibilitychange', follow);
+    for (const event of ['visibilitychange', 'pointerdown']) document.removeEventListener(event, back);
 });
 
 // The invoice takes the place of the code, at the top.

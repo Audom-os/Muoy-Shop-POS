@@ -6,8 +6,8 @@ use App\Support\LiveStamp;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Asked three times a minute by every open page and phone, so the CDN answers most of them. No session, no cookies.
- * They ask the server for orders and lists only when a stamp is another one than before: that saves most of its memory and time.
+ * Asked by pages that someone is working on, so the CDN answers most of them. No session, no cookies.
+ * They ask the server for orders and lists only when a stamp is another one than before. Nobody may ask this all day: see Push.
  */
 class LiveController extends Controller
 {

@@ -5,9 +5,12 @@ import { loadShop, shop } from './store';
 /**
  * Keeps open pages up to date, so nobody has to reload: new data is fetched quietly, and a new version of
  * the website is loaded when that disturbs nobody.
+ * The server sleeps when nobody has asked for five minutes, and costs memory until then. So a page asks while someone
+ * works on it, and otherwise waits until the server tells it something (push.js, and Push.kt in the app).
  */
 const EVERY = 30000;
-const OFTEN = 20000; // while someone waits for orders
+const WORKING = 3 * 60000; // after this long without a touch nobody works on the page
+const SELDOM = 10 * 60000; // pages of customers: what they show comes from the CDN, which keeps it this long
 const IDLE = 20000; // nobody has touched the page for this long
 const MARK = 'muoy-version';
 
@@ -20,13 +23,13 @@ export function noteStamp(area, stamp) {
     if (stamp) seen[area] = stamp;
 }
 
-/** For who waits for orders: told what the server said each time, and whether to ask also while the page is out of view. */
+/** For who waits for orders: told what the server said each time. pace() says after how long to ask although nobody works on the page. */
 const waiters = new Set();
 let last = null;
 export function awaitNews(waiter) {
     waiters.add(waiter);
     if (last) waiter.told(last);
-    look();
+    if (!last || Date.now() - looked > EVERY) look();
     return () => waiters.delete(waiter);
 }
 
@@ -87,10 +90,13 @@ function keepPages() {
     }, 3000);
 }
 
+/** How long nobody has touched the page. */
+export const untouched = () => Date.now() - touched;
+
+const began = Date.now();
 let looked = 0;
 async function look() {
     const seen = document.visibilityState === 'visible';
-    if (!seen && ![...waiters].some((w) => w.always())) return;
     if (Date.now() - looked < 1000) return; // several reasons at once are one question
     looked = Date.now();
     const now = await api.get('live', null, { timeout: 10000 }).catch(() => null); // the next look comes soon
@@ -103,6 +109,22 @@ async function look() {
     if (free() && renew()) return;
     noteStamp('shop', now.shop);
 }
+/** Something changed in the shop, as the server said by itself. */
+export const noteChange = (stamp) => noteStamp('admin', stamp);
+
+/** A customer who is still here, or comes back, after a while. */
+function lookAgain() {
+    if (waiters.size || document.hidden || Date.now() - Math.max(began, looked) < SELDOM) return;
+    look();
+    changes.shop++;
+}
+/** The CDN answered with something old and fetches it anew: look once more when it is there. */
+let freshens = 0;
+window.addEventListener('muoy-stale', () => {
+    if (Date.now() - freshens < 60000) return;
+    freshens = Date.now();
+    setTimeout(() => { changes.shop++; }, 5000);
+});
 
 export function startLive(router) {
     const touch = () => { touched = Date.now(); };
@@ -115,6 +137,7 @@ export function startLive(router) {
     router.afterEach((to, from) => {
         if (to.path !== from.path) typed = false;
         if (to.meta.auth) keepPages();
+        else lookAgain();
     });
     // The files of an old version are gone after an update. Then the page can only be opened anew.
     const lost = (url) => {
@@ -126,10 +149,18 @@ export function startLive(router) {
     window.addEventListener('vite:preloadError', () => setTimeout(lost, 500));
 
     onLive('shop', () => { if (shop.ready) loadShop().catch(() => {}); });
-    look();
-    setInterval(() => { if (Date.now() - looked > (waiters.size ? OFTEN : EVERY) - 1000) look(); }, 5000);
-    setInterval(() => { if (!net.online) look(); }, 8000);
-    document.addEventListener('visibilitychange', look);
+    setInterval(() => {
+        const since = Date.now() - looked + 1000;
+        const working = !document.hidden && untouched() < WORKING && since > EVERY;
+        if (waiters.size && (working || [...waiters].some((w) => since > w.pace()))) look();
+    }, 5000);
+    setInterval(() => { if (!net.online && (!document.hidden || waiters.size)) look(); }, 8000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        touched = Date.now();
+        if (waiters.size) look();
+        else lookAgain();
+    });
     window.addEventListener('online', look);
     worker?.addEventListener('controllerchange', look);
     watch(() => net.online, (on) => {

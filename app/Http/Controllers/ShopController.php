@@ -51,9 +51,10 @@ class ShopController extends Controller
         );
     }
 
-    public function product(Product $product): JsonResponse
+    /** By its number, because «web», which would look it up, is not on this route. */
+    public function product(int $product): JsonResponse
     {
-        abort_unless($product->is_visible, 404);
+        $product = Product::query()->where('is_visible', true)->findOrFail($product);
 
         $colours = $product->colours()->with(['category', 'promotion'])->where('is_visible', true)->get();
         $related = Product::onePerGroup(

@@ -11,6 +11,7 @@ async function link() {
     busy.value = true;
     try {
         url.value = (await api.post('account/telegram')).url;
+        setTimeout(() => { url.value = ''; }, 10 * 60000); // it works no longer, and nobody asks any more
     } catch (e) {
         toastError(e);
     } finally {

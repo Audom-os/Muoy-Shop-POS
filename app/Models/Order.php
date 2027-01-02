@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Push;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -90,7 +91,9 @@ class Order extends Model
     public static function markSeen(array $ids): void
     {
         // Not a change of the order: the lists of the shop need not look again.
-        self::query()->whereKey($ids)->whereNull('seen_at')->toBase()->update(['seen_at' => now()]);
+        if (self::query()->whereKey($ids)->whereNull('seen_at')->toBase()->update(['seen_at' => now()])) {
+            app(Push::class)->news(); // the other devices stop ringing
+        }
     }
 
     /** new, confirmed (still to pay), paid or cancelled: the order and its sale seen as one. */

@@ -14,6 +14,7 @@ import { useNewOrders } from '../newOrders';
 import { appVersion, lookForUpdate } from '../phoneApp';
 import { clearCart } from '../posCart';
 import { choosing, printer } from '../printer';
+import { stopPush } from '../push';
 import { adminHome, auth, loadShop, mayOpen, shop, toast, toastError } from '../store';
 import { sendSales, unsent } from '../unsent';
 
@@ -38,6 +39,7 @@ async function logout() {
     if (unsent.value.length) await sendSales(true);
     if (unsent.value.length) return toast('មានវិក្កយបត្រមិនទាន់ផ្ញើ។ សូមភ្ជាប់ Internet សិន មុនចាកចេញ', true);
     try {
+        await stopPush();
         await api.post('logout');
         stopAlarm();
         auth.user = null;

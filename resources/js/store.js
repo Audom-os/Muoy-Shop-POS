@@ -16,7 +16,7 @@ export async function loadShop() {
     const known = auth.user && !shop.ready && await recall('shop');
     if (known && !shop.ready) showShop(known);
     try {
-        const data = await api.get('shop');
+        const data = await api.get(auth.user ? 'admin/shop' : 'shop'); // customers get it from the CDN, some minutes old
         showShop(data);
         if (auth.user) remember('shop', data);
     } catch (e) {

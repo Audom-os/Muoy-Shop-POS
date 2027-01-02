@@ -5,13 +5,14 @@ namespace App\Actions;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Support\Khqr;
+use App\Support\Push;
 use App\Support\TelegramBot;
 use Illuminate\Support\Facades\DB;
 
 /** Accepts or cancels a website order, once. The admin pages and the Telegram bot both use this. */
 class SettleOrder
 {
-    public function __construct(private RecordSale $record, private TelegramBot $bot) {}
+    public function __construct(private RecordSale $record, private TelegramBot $bot, private Push $push) {}
 
     /**
      * Turns the order into a sale with an invoice: paid now, or cash on delivery still to be received.
@@ -54,6 +55,7 @@ class SettleOrder
             $locked->update(['status' => 'done', 'sale_id' => $sale->id, 'user_id' => $userId]);
         });
 
+        $this->push->news();
         $settled = $order->fresh();
         $this->bot->removeKhqr($settled);
         $this->bot->tellCustomer($settled);
@@ -63,6 +65,7 @@ class SettleOrder
     {
         DB::transaction(fn () => $this->lockNew($order)->update(['status' => 'cancelled', 'user_id' => $userId]));
 
+        $this->push->news();
         $this->bot->removeKhqr($order->fresh());
     }
 
