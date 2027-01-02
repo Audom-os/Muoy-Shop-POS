@@ -26,7 +26,7 @@ class User extends Authenticatable
      * Accounts themselves are not on the list, or staff could give themselves the rest.
      */
     public const PERMISSIONS = [
-        'reports', 'cost', 'products', 'stock', 'payment_edit', 'sales_cancel', 'customers_edit', 'customers_delete', 'settings',
+        'reports', 'cost', 'products', 'stock', 'payment_edit', 'sales_cancel', 'customers_edit', 'customers_delete', 'expenses', 'settings',
     ];
 
     protected $attributes = ['role' => 'staff', 'is_active' => true, 'permissions' => '["customers_edit","payment_edit"]'];

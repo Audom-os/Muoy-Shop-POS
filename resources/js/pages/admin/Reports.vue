@@ -1,30 +1,33 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import api from '../../api';
 import BarChart from '../../components/BarChart.vue';
+import ExpenseDialog from '../../components/ExpenseDialog.vue';
+import ExpenseList from '../../components/ExpenseList.vue';
 import Icon from '../../components/Icon.vue';
+import PeriodPicker from '../../components/PeriodPicker.vue';
+import ProductSales from '../../components/ProductSales.vue';
 import TopList from '../../components/TopList.vue';
-import { CHANNELS, daysAgo, isoDay, khr, PAYMENTS, shortDay, usd } from '../../format';
+import { CHANNELS, isoDay, khr, PAYMENTS, shortDay, usd } from '../../format';
 import { onLive } from '../../live';
 import { may, toast, toastError } from '../../store';
 
+const route = useRoute();
+const router = useRouter();
 const today = isoDay();
-const now = new Date();
-const presets = [
-    ['ថ្ងៃនេះ', today, today],
-    ['ម្សិលមិញ', daysAgo(1), daysAgo(1)],
-    ['7 ថ្ងៃ', daysAgo(6), today],
-    ['ខែនេះ', `${today.slice(0, 8)}01`, today],
-    ['ខែមុន', isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)), isoDay(new Date(now.getFullYear(), now.getMonth(), 0))],
-    ['ឆ្នាំនេះ', `${today.slice(0, 4)}-01-01`, today],
-];
-const range = reactive({ from: today, to: today, by: 'revenue' });
-const picked = ref('ថ្ងៃនេះ'); // by name: on 1 January today, this month and this year are the same dates
+const asked = route.query;
+const range = reactive({ from: asked.from ?? today, to: asked.to ?? today, by: asked.by === 'qty' ? 'qty' : 'revenue' });
+const item = ref(asked.item ?? null); // the best seller whose invoices are open
 const data = ref(null);
 const loading = ref(false);
+const spending = ref(null); // { expense } while the window for expenses is open
 let latest = 0;
 
-watch(range, async () => {
+// In the address, so that the way back from an invoice ends where it began.
+watch([range, item], () => router.replace({ query: { ...range, ...(item.value ? { item: item.value } : {}) } }));
+
+async function load() {
     if (!range.from || !range.to) return;
     const mine = ++latest;
     loading.value = true;
@@ -36,7 +39,8 @@ watch(range, async () => {
     } finally {
         if (mine === latest) loading.value = false;
     }
-}, { immediate: true });
+}
+watch(range, load, { immediate: true });
 
 onLive('admin', async () => {
     const mine = latest;
@@ -58,7 +62,7 @@ async function exportExcel() {
     }
 }
 
-const activeDays = computed(() => data.value.daily.filter((d) => d.orders).reverse());
+const activeDays = computed(() => data.value.daily.filter((d) => d.orders || d.expenses).reverse());
 const money = computed(() => {
     const p = data.value.payments;
     return { ...p, received: p.cash.revenue + p.aba.revenue + p.acleda.revenue + p.other.revenue };
@@ -78,21 +82,28 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
 
 <template>
     <div class="space-y-5">
-        <div class="grid grid-cols-3 items-center gap-2 sm:flex sm:flex-wrap">
-            <button v-for="[text, from, to] in presets" :key="text" type="button" class="btn px-2 sm:px-4" :class="picked === text ? 'btn-dark' : 'btn-line'" :aria-pressed="picked === text" @click="picked = text; Object.assign(range, { from, to })">{{ text }}</button>
-            <div class="col-span-3 grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap lg:ml-auto">
-                <input v-model="range.from" type="date" @input="picked = null" class="field sm:w-auto" :max="range.to" aria-label="ពីថ្ងៃ"><span class="max-sm:hidden">–</span><input v-model="range.to" type="date" @input="picked = null" class="field sm:w-auto" :min="range.from" aria-label="ដល់ថ្ងៃ">
-                <button type="button" class="btn btn-line border-ink px-4 max-sm:col-span-2" :disabled="exporting || !data?.totals.orders" @click="exportExcel"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'ទាញយក Excel' }}</button>
-            </div>
-        </div>
+        <PeriodPicker v-model:from="range.from" v-model:to="range.to">
+            <button type="button" class="btn btn-line border-ink px-4 max-sm:col-span-2" :disabled="exporting || !(data?.totals.orders || data?.totals.expenses_count)" @click="exportExcel"><Icon name="download" />{{ exporting ? 'កំពុងរៀបចំ…' : 'ទាញយក Excel' }}</button>
+        </PeriodPicker>
 
         <p v-if="!data" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
         <div v-else class="space-y-5" :class="loading && 'opacity-60'">
-            <section class="panel grid grid-cols-2 gap-px overflow-hidden bg-line! *:bg-white *:p-4 sm:*:p-5" :class="may('cost') ? 'lg:grid-cols-4' : 'lg:grid-cols-3'" aria-label="សង្ខេប">
-                <div :class="!may('cost') && 'max-lg:col-span-2'"><p class="text-soft">ចំណូល</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.revenue) }}</p></div>
-                <div v-if="may('cost')"><p class="text-soft">ចំណេញ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.profit) }}</p><p class="num text-sm text-soft">{{ margin }}% នៃចំណូល</p></div>
+            <section class="panel grid grid-cols-2 gap-px overflow-hidden bg-line! *:bg-white *:p-4 sm:*:p-5" :class="may('cost') ? 'lg:grid-cols-3' : 'lg:grid-cols-5'" aria-label="សង្ខេប">
+                <div><p class="text-soft">ចំណូល</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.revenue) }}</p></div>
+                <div><p class="text-soft">ចំណាយ</p><p class="text-2xl leading-normal font-bold">{{ usd(-data.totals.expenses) }}</p></div>
+                <div :class="!may('cost') && 'max-lg:col-span-2'"><p class="text-soft">នៅសល់</p><p class="text-2xl leading-normal font-bold" :class="data.totals.left < 0 && 'text-bad'">{{ usd(data.totals.left) }}</p><p class="text-sm text-soft">ចំណូល ដក ចំណាយ</p></div>
+                <div v-if="may('cost')"><p class="text-soft">ចំណេញ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.profit) }}</p><p class="num text-sm text-soft">{{ margin }}% នៃចំណូល<template v-if="data.totals.expenses"> · មុនដកចំណាយ</template></p></div>
                 <div><p class="text-soft">វិក្កយបត្រ</p><p class="text-2xl leading-normal font-bold">{{ data.totals.orders }}</p></div>
                 <div><p class="text-soft">បានបញ្ចុះតម្លៃ</p><p class="text-2xl leading-normal font-bold">{{ usd(data.totals.discount) }}</p></div>
+            </section>
+
+            <section v-if="data.expenses.length || may('expenses')" class="panel overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3">
+                    <h2 class="text-lg">ចំណាយ <span v-if="!data.expenses.length" class="text-[15px] font-normal text-soft">មិនទាន់មាន</span></h2>
+                    <button v-if="may('expenses')" type="button" class="btn btn-line px-4" @click="spending = {}"><Icon name="plus" />បន្ថែមចំណាយ</button>
+                </div>
+                <ExpenseList v-if="data.expenses.length" class="border-t border-line" :rows="data.expenses" @open="spending = { expense: $event }" />
+                <RouterLink v-if="data.totals.expenses_count > data.expenses.length && may('expenses')" :to="{ name: 'expenses', query: { from: range.from, to: range.to } }" class="flex min-h-12 items-center justify-center border-t border-line text-[15px] font-medium hover:bg-mist">បង្ហាញទាំង {{ data.totals.expenses_count }}</RouterLink>
             </section>
 
             <p v-if="!data.totals.orders" class="panel py-16 text-center text-soft">គ្មានការលក់ក្នុងរយៈពេលនេះទេ</p>
@@ -120,11 +131,11 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                 </section>
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 class="text-lg">លក់ដាច់ជាងគេ</h2><p class="text-sm text-soft">មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ</p></div>
+                    <div><h2 class="text-lg">លក់ដាច់ជាងគេ</h2><p class="text-sm text-soft">ចុចលើទំនិញ ដើម្បីមើលវិក្កយបត្រ · មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ</p></div>
                     <div class="flex gap-2"><button v-for="[key, text] in [['revenue', 'តាមចំណូល'], ['qty', 'តាមចំនួន']]" :key="key" type="button" class="btn px-4" :class="range.by === key ? 'btn-dark' : 'btn-line'" :aria-pressed="range.by === key" @click="range.by = key">{{ text }}</button></div>
                 </div>
                 <div class="grid items-start gap-5 lg:grid-cols-2">
-                    <TopList title="Top ទំនិញ" :rows="data.products" :by="data.by" photos :profit="may('cost')" />
+                    <TopList title="Top ទំនិញ" :rows="data.products" :by="data.by" photos opens :profit="may('cost')" @open="item = $event" />
                     <TopList title="Top ប្រភេទ" :rows="data.categories" :by="data.by" :profit="may('cost')" />
                 </div>
 
@@ -138,12 +149,13 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                     <h2 class="px-5 pt-5 pb-1 text-lg">ប្រាក់ប្រចាំថ្ងៃ</h2>
                     <div class="table-wrap max-h-96 overflow-y-auto">
                         <table class="table">
-                            <thead class="sticky top-0 bg-white"><tr><th>ថ្ងៃ</th><th v-for="(text, key) in PAYMENTS" :key="key" class="r">{{ text }}</th><th class="r">ជំពាក់</th><th class="r">សរុប</th></tr></thead>
+                            <thead class="sticky top-0 bg-white"><tr><th>ថ្ងៃ</th><th v-for="(text, key) in PAYMENTS" :key="key" class="r">{{ text }}</th><th class="r">ជំពាក់</th><th class="r">សរុប</th><template v-if="data.totals.expenses"><th class="r">ចំណាយ</th><th class="r">នៅសល់</th></template></tr></thead>
                             <tbody>
                                 <tr v-for="d in activeDays" :key="d.date">
                                     <td class="num">{{ shortDay(d.date) }}/{{ d.date.slice(0, 4) }}</td>
                                     <td v-for="key in [...Object.keys(PAYMENTS), 'unpaid']" :key="key" class="r" :class="!d[key] && 'text-soft'">{{ d[key] ? usd(d[key]) : '—' }}</td>
                                     <td class="r font-medium">{{ usd(d.revenue) }}</td>
+                                    <template v-if="data.totals.expenses"><td class="r" :class="!d.expenses && 'text-soft'">{{ d.expenses ? usd(-d.expenses) : '—' }}</td><td class="r font-medium">{{ usd(d.revenue - d.expenses) }}</td></template>
                                 </tr>
                             </tbody>
                         </table>
@@ -158,5 +170,7 @@ const margin = computed(() => (data.value.totals.revenue ? Math.round((data.valu
                 </div>
             </template>
         </div>
+        <ProductSales v-if="item" :name="item" :from="range.from" :to="range.to" @close="item = null" />
+        <ExpenseDialog v-if="spending" :expense="spending.expense" :day="range.to < today ? range.to : today" @close="spending = null" @saved="load" />
     </div>
 </template>

@@ -25,7 +25,7 @@ class LiveStamp
     /** What the admin pages list. */
     public static function admin(): string
     {
-        return self::of(['products', 'categories', 'orders', 'sales', 'customers', 'promotions']);
+        return self::of(['products', 'categories', 'orders', 'sales', 'customers', 'promotions', 'expenses']);
     }
 
     private static function of(array $tables): string

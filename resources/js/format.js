@@ -1,6 +1,6 @@
 import { shop } from './store';
 
-export const usd = (value) => `$${Number(value ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const usd = (value) => `${value < -0.004 ? '-' : ''}$${Math.abs(Number(value ?? 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Riel, rounded to the nearest 100 because smaller notes are not used. */
 export const rate = () => Number(shop.settings.exchange_rate || 4100);
@@ -92,5 +92,5 @@ export const PERMISSIONS = [
     ['ការលក់', { payment_edit: ['កែវិធីបង់ប្រាក់', 'ឧ. ប្ដូរសាច់ប្រាក់ទៅ KHQR លើវិក្កយបត្របង់រួច'], sales_cancel: ['បោះបង់ការលក់', 'ទំនិញចូលស្តុកវិញ'] }],
     ['អតិថិជន', { customers_edit: ['កែព័ត៌មានអតិថិជន'], customers_delete: ['លុបអតិថិជន'] }],
     ['ទំនិញ', { products: ['បន្ថែម កែ និងលុបទំនិញ', 'រួមទាំងតម្លៃលក់ រូបភាព និងប្រភេទ'], stock: ['កែស្តុក', 'និងមើលប្រវត្តិស្តុក'] }],
-    ['លុយ និងហាង', { reports: ['ផ្ទាំងគ្រប់គ្រង និងរបាយការណ៍', 'ឃើញចំណូលរបស់ហាង'], cost: ['ឃើញថ្លៃដើម និងចំណេញ'], settings: ['កែព័ត៌មានហាង', 'លេខទូរស័ព្ទ អាសយដ្ឋាន អត្រាប្ដូរប្រាក់'] }],
+    ['លុយ និងហាង', { reports: ['ផ្ទាំងគ្រប់គ្រង និងរបាយការណ៍', 'ឃើញចំណូលរបស់ហាង'], cost: ['ឃើញថ្លៃដើម និងចំណេញ'], expenses: ['កត់ត្រាចំណាយ', 'បន្ថែម កែ និងលុបចំណាយរបស់ហាង'], settings: ['កែព័ត៌មានហាង', 'លេខទូរស័ព្ទ អាសយដ្ឋាន អត្រាប្ដូរប្រាក់'] }],
 ];

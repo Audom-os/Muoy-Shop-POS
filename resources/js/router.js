@@ -34,6 +34,7 @@ const router = createRouter({
                 { path: 'promotions', name: 'promotions', component: () => import('./pages/admin/Promotions.vue'), meta: { needs: ['products'], title: 'Promotion' } },
                 { path: 'stock', name: 'stock', component: () => import('./pages/admin/Stock.vue'), meta: { needs: ['stock'], title: 'ប្រវត្តិស្តុក' } },
                 { path: 'customers', name: 'customers', component: () => import('./pages/admin/Customers.vue'), meta: { title: 'អតិថិជន' } },
+                { path: 'expenses', name: 'expenses', component: () => import('./pages/admin/Expenses.vue'), meta: { needs: ['expenses'], title: 'ចំណាយ' } },
                 { path: 'reports', name: 'reports', component: () => import('./pages/admin/Reports.vue'), meta: { needs: ['reports'], title: 'របាយការណ៍' } },
                 { path: 'users', name: 'users', component: () => import('./pages/admin/Users.vue'), meta: { owner: true, title: 'អ្នកប្រើប្រាស់' } },
                 { path: 'settings', name: 'settings', component: () => import('./pages/admin/Settings.vue'), meta: { title: 'ការកំណត់' } },

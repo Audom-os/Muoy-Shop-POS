@@ -84,6 +84,9 @@ class SalesReport
         $this->invoices();
         $this->products();
         $this->categories();
+        if ($this->spent()) {
+            $this->expenses();
+        }
         $this->summary($summary, $days);
         $this->book->setActiveSheetIndex(0);
 
@@ -151,9 +154,13 @@ class SalesReport
         $this->line($sheet, $all, ['ចំណូលសរុប', "=C{$received}+C".($all - 1), "=D{$received}+D".($all - 1)]);
         $this->total($sheet, "B{$all}:E{$all}");
         $this->shares($sheet, $first, $all, $all);
+        if ($this->spent()) {
+            $this->line($sheet, ++$row, ['ចំណាយ', null, $totals['expenses']]);
+            $this->line($sheet, ++$row, ['នៅសល់ (ចំណូល ដក ចំណាយ)', null, "=D{$all}-D".($row - 1)], bold: true);
+        }
 
         // Where the customers came from
-        $row = $all + 2;
+        $row += 2;
         $this->section($sheet, $row, 'លក់តាម');
         $this->head($sheet, $row + 1, ['កន្លែងលក់', 'វិក្កយបត្រ', 'ទឹកប្រាក់', 'ភាគរយ'], ['text', 'int', 'usd', 'pct']);
         $first = $row += 2;
@@ -179,8 +186,8 @@ class SalesReport
     private function days(): array
     {
         $days = collect($this->report['daily']);
-        $sold = $days->keys()->filter(fn ($i) => $days[$i]['orders'] > 0);
-        // Leave out the empty days before the first sale and after the last one.
+        $sold = $days->keys()->filter(fn ($i) => $days[$i]['orders'] > 0 || $days[$i]['expenses'] > 0);
+        // Leave out the empty days at both ends.
         $days = $sold->isEmpty() ? collect() : $days->slice($sold->first(), $sold->last() - $sold->first() + 1)->values();
         $other = fn ($d) => round($d['revenue'] - $d['cash'] - $d['aba'] - $d['acleda'] - $d['unpaid'], 2);
         $hasOther = $days->contains(fn ($d) => $other($d) > 0);
@@ -189,12 +196,17 @@ class SalesReport
             ['ថ្ងៃ', 14, 'date'], ['វិក្កយបត្រ', 13, 'int'], ['សាច់ប្រាក់', 16, 'usd'], ['KHQR ABA', 16, 'usd'], ['KHQR AC', 16, 'usd'],
             $hasOther ? ['ផ្សេងៗ', 16, 'usd'] : null, ['នៅជំពាក់', 16, 'usd'], ['សរុប', 17, 'usd'],
         ]));
+        $total = Coordinate::stringFromColumnIndex(count($columns));
+        if ($this->spent()) {
+            array_push($columns, ['ចំណាយ', 16, 'usd'], ['នៅសល់', 17, 'usd']);
+        }
         $rows = $days->map(fn ($d) => [
             Date::PHPToExcel(Carbon::parse($d['date'])), $d['orders'], $d['cash'], $d['aba'], $d['acleda'], ...($hasOther ? [$other($d)] : []), $d['unpaid'], $d['revenue'],
+            ...($this->spent() ? [$d['expenses'], round($d['revenue'] - $d['expenses'], 2)] : []),
         ]);
         [$first, $last] = $this->table('ប្រចាំថ្ងៃ', 'ប្រាក់ប្រចាំថ្ងៃ', $columns, $rows);
 
-        return [$first, $last, Coordinate::stringFromColumnIndex(count($columns))];
+        return [$first, $last, $total];
     }
 
     private function invoices(): void
@@ -243,6 +255,20 @@ class SalesReport
             ...($this->seesCost ? [round($c->revenue - $c->profit, 2), (float) $c->profit] : []),
         ]);
         $this->table('ប្រភេទលក់ដាច់', 'ប្រភេទលក់ដាច់ (មុនដកបញ្ចុះតម្លៃលើវិក្កយបត្រ)', $columns, $rows);
+    }
+
+    private function spent(): bool
+    {
+        return $this->report['totals']['expenses_count'] > 0;
+    }
+
+    private function expenses(): void
+    {
+        $columns = [['ថ្ងៃ', 14, 'date'], ['Note', 60, 'text'], ['បង់ជារៀល', 17, 'int'], ['ចំណាយ', 17, 'usd'], ['អ្នកកត់', 20, 'text']];
+        $rows = collect($this->report['expenses'])->reverse()->values()->map(fn ($e) => [
+            Date::PHPToExcel(Carbon::parse($e->spent_on)), $e->note, $e->riel, $e->amount, $e->user?->name,
+        ]);
+        $this->table('ចំណាយ', 'ចំណាយ', $columns, $rows);
     }
 
     /**

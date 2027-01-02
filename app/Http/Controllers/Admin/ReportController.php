@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exports\SalesReport;
 use App\Http\Controllers\Controller;
+use App\Models\Expense;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -17,7 +18,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Revenue counts every sale that is not cancelled, including unpaid ones;
- * money still owed is reported separately. Profit is revenue minus cost.
+ * money still owed is reported separately. Profit is revenue minus cost. What the shop
+ * spent (expenses) comes off the revenue only, as «left»: buying goods may be written down
+ * there too, and their cost is already out of the profit.
  */
 class ReportController extends Controller
 {
@@ -26,7 +29,7 @@ class ReportController extends Controller
         $today = today();
 
         return response()->json([
-            'today' => $this->totals($today, $today),
+            'today' => $this->withExpenses($this->totals($today, $today), $today, $today),
             'yesterday' => $this->totals($today->copy()->subDay(), $today->copy()->subDay()),
             'owed' => (float) Sale::where('status', 'unpaid')->sum('total'),
             'owed_count' => Sale::where('status', 'unpaid')->count(),
@@ -40,7 +43,22 @@ class ReportController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        return response()->json($this->report(...$this->range($request), by: $this->by($request), products: 20));
+        return response()->json($this->report(...$this->range($request), by: $this->by($request), products: 20, expenses: 5));
+    }
+
+    /** The invoices behind one line of the best sellers, newest first. */
+    public function product(Request $request): JsonResponse
+    {
+        $name = $request->validate(['name' => 'required|string|max:255'])['name'];
+        $sales = $this->between(Sale::query()->active(), ...$this->range($request))
+            ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')->where('sale_items.product_name', $name)
+            ->select(['sales.id', 'sales.invoice_no', 'sales.sold_at', 'sales.status', 'sales.customer_id'])
+            ->selectRaw('SUM(sale_items.quantity) as qty, SUM(sale_items.line_total - sale_items.discount) as revenue')
+            ->groupBy('sales.id', 'sales.invoice_no', 'sales.sold_at', 'sales.status', 'sales.customer_id')
+            ->with('customer:id,name')->withCasts(['qty' => 'integer', 'revenue' => 'float'])
+            ->orderByDesc('sales.sold_at')->orderByDesc('sales.id')->get();
+
+        return response()->json(['sales' => $sales, 'qty' => (int) $sales->sum('qty'), 'revenue' => round((float) $sales->sum('revenue'), 2)]);
     }
 
     /** The same report as an Excel file, with every invoice and product. */
@@ -103,13 +121,15 @@ class ReportController extends Controller
         return $rows->each(fn ($row) => $row->setAttribute('image', $photos->get($row->product_id)?->images[0] ?? null));
     }
 
-    private function report(Carbon $from, Carbon $to, string $by, ?int $products = null): array
+    private function report(Carbon $from, Carbon $to, string $by, ?int $products = null, ?int $expenses = null): array
     {
         $sales = fn () => $this->between(Sale::query()->active(), $from, $to);
 
         return [
             'by' => $by,
-            'totals' => $this->totals($from, $to),
+            'totals' => $this->withExpenses($this->totals($from, $to), $from, $to),
+            'expenses' => Expense::query()->between($from, $to)->with('user:id,name')
+                ->orderByDesc('spent_on')->orderByDesc('id')->when($expenses, fn ($q) => $q->limit($expenses))->get(),
             'daily' => $this->daily($from, $to),
             'channels' => $sales()->selectRaw('channel as name, COUNT(*) as orders, SUM(total) as revenue')
                 ->groupBy('channel')->orderByDesc('revenue')->withCasts(['revenue' => 'float'])->get(),
@@ -164,6 +184,15 @@ class ReportController extends Controller
         ] + (auth()->user()->allows('cost') ? ['profit' => round((float) $row->profit, 2)] : []);
     }
 
+    /** What was spent in these days, and what is left of the revenue. */
+    private function withExpenses(array $totals, Carbon $from, Carbon $to): array
+    {
+        $row = Expense::query()->between($from, $to)->selectRaw('COUNT(*) as number, COALESCE(SUM(amount), 0) as spent')->toBase()->first();
+        $spent = round((float) $row->spent, 2);
+
+        return $totals + ['expenses' => $spent, 'expenses_count' => (int) $row->number, 'left' => round($totals['revenue'] - $spent, 2)];
+    }
+
     /** One row per day, with zero for days without sales. */
     private function daily(Carbon $from, Carbon $to): array
     {
@@ -174,8 +203,9 @@ class ReportController extends Controller
                 SUM(CASE WHEN status = 'paid' AND payment_method = 'acleda' THEN total ELSE 0 END) as acleda,
                 SUM(CASE WHEN status = 'unpaid' THEN total ELSE 0 END) as unpaid")
             ->groupByRaw('DATE(sold_at)')->toBase()->get()->keyBy('day');
+        $spent = Expense::query()->between($from, $to)->selectRaw('spent_on, SUM(amount) as spent')->groupBy('spent_on')->toBase()->pluck('spent', 'spent_on');
 
-        return collect(CarbonPeriod::create($from, $to))->map(function ($date) use ($rows) {
+        return collect(CarbonPeriod::create($from, $to))->map(function ($date) use ($rows, $spent) {
             $row = $rows->get($date->format('Y-m-d'));
 
             return [
@@ -186,6 +216,7 @@ class ReportController extends Controller
                 'aba' => round((float) ($row->aba ?? 0), 2),
                 'acleda' => round((float) ($row->acleda ?? 0), 2),
                 'unpaid' => round((float) ($row->unpaid ?? 0), 2),
+                'expenses' => round((float) ($spent[$date->format('Y-m-d')] ?? 0), 2),
             ];
         })->values()->all();
     }

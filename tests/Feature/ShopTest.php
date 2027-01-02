@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BankPayment;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\Expense;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Promotion;
@@ -210,7 +211,7 @@ class ShopTest extends TestCase
     public static function adminUrls(): array
     {
         return [
-            ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/products'], ['GET', '/api/admin/catalogue'],
+            ['GET', '/api/admin/dashboard'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/reports/product'], ['GET', '/api/admin/expenses'], ['POST', '/api/admin/expenses'], ['PUT', '/api/admin/expenses/1'], ['DELETE', '/api/admin/expenses/1'], ['GET', '/api/admin/products'], ['GET', '/api/admin/catalogue'],
             ['POST', '/api/admin/products'], ['GET', '/api/admin/sales'], ['POST', '/api/admin/sales'],
             ['GET', '/api/admin/customers'], ['PUT', '/api/admin/sales/1/payment-method'], ['POST', '/api/admin/uploads'], ['PUT', '/api/admin/settings'], ['PUT', '/api/account'], ['POST', '/api/account/telegram'], ['DELETE', '/api/account/telegram'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
             ['GET', '/api/admin/khqr'], ['GET', '/api/admin/khqr/payment'], ['GET', '/api/admin/orders'], ['GET', '/api/admin/orders/1'], ['GET', '/api/admin/orders/waiting'], ['GET', '/api/admin/orders/pulse'], ['POST', '/api/admin/orders/seen'], ['POST', '/api/admin/orders/1/accept'], ['POST', '/api/admin/orders/1/cancel'],
@@ -242,7 +243,7 @@ class ShopTest extends TestCase
             $this->assertStringNotContainsString('cost', $response->content());
         }
 
-        foreach ([['GET', 'dashboard'], ['GET', 'reports'], ['GET', 'users'], ['POST', 'users'], ['PUT', 'settings'], ['POST', 'products'], ['GET', "products/{$product->id}"],
+        foreach ([['GET', 'dashboard'], ['GET', 'reports'], ['GET', 'reports/product'], ['GET', 'expenses'], ['POST', 'expenses'], ['GET', 'users'], ['POST', 'users'], ['PUT', 'settings'], ['POST', 'products'], ['GET', "products/{$product->id}"],
             ['PUT', "products/{$product->id}"], ['DELETE', "products/{$product->id}"], ['POST', "products/{$product->id}/stock"], ['GET', 'stock-movements'],
             ['GET', 'categories'], ['POST', 'uploads'], ['POST', "sales/{$id}/cancel"], ['DELETE', "customers/{$customer}"]] as [$method, $url]) {
             $this->json($method, "/api/admin/{$url}")->assertForbidden();
@@ -263,7 +264,8 @@ class ShopTest extends TestCase
         $sale = $this->postJson('/api/admin/sales', $this->salePayload($product))->json('id');
         // permission => requests it opens: method, address, data
         $doors = [
-            'reports' => [['GET', 'dashboard'], ['GET', "reports?{$range}"]],
+            'reports' => [['GET', 'dashboard'], ['GET', "reports?{$range}"], ['GET', "reports/product?{$range}&name=x"]],
+            'expenses' => [['GET', "expenses?{$range}"], ['POST', 'expenses', ['amount' => 1, 'currency' => 'usd', 'spent_on' => today()->toDateString()]]],
             'products' => [['GET', "products/{$product->id}"], ['GET', 'categories']],
             'stock' => [['GET', 'stock-movements'], ['POST', "products/{$product->id}/stock", ['type' => 'in', 'quantity' => 1]]],
             'payment_edit' => [['PUT', "sales/{$sale}/payment-method", ['payment_method' => 'aba']]],
@@ -474,6 +476,63 @@ class ShopTest extends TestCase
         $this->assertEqualsCanonicalizing(['ចិញ្ចៀន', 'មួក', 'ទំនិញដែលបានលុប'], $this->getJson($url)->json('categories.*.name'));
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => ['reports']]));
         $this->assertStringNotContainsString('profit', $this->getJson($url)->assertOk()->content());
+    }
+
+    public function test_a_best_seller_opens_the_invoices_it_was_sold_on(): void
+    {
+        $this->signIn();
+        [$ring, $hat] = [$this->product(['name' => 'ចិញ្ចៀន']), $this->product(['name' => 'មួក'])];
+        $sell = fn (Product $product, array $extra = [], int $qty = 2) => $this->postJson('/api/admin/sales', $this->salePayload($product, $extra, $qty))->assertCreated()->json();
+        $first = $sell($ring, ['customer_name' => 'ដារ៉ា']);
+        $sell($hat);
+        // Two products of one name are one line in the report, and one invoice here.
+        $second = $sell($ring, ['items' => [['product_id' => $ring->id, 'quantity' => 1, 'unit_price' => 10], ['product_id' => $this->product(['name' => 'ចិញ្ចៀន'])->id, 'quantity' => 2, 'unit_price' => 8]]]);
+        $cancelled = $sell($ring);
+        $this->postJson("/api/admin/sales/{$cancelled['id']}/cancel")->assertOk();
+        $sell($ring, ['sold_on' => today()->subDays(3)->toDateString()], 1);
+
+        $url = '/api/admin/reports/product?'.http_build_query(['from' => today()->toDateString(), 'to' => today()->toDateString(), 'name' => 'ចិញ្ចៀន']);
+        $answer = $this->getJson($url)->assertOk()->assertJsonPath('qty', 5)->assertJsonPath('revenue', 46)
+            ->assertJsonPath('sales.0.qty', 3)->assertJsonPath('sales.0.revenue', 26)->assertJsonPath('sales.1.customer.name', 'ដារ៉ា');
+        $this->assertSame([$second['invoice_no'], $first['invoice_no']], $answer->json('sales.*.invoice_no'));
+    }
+
+    public function test_expenses_come_off_the_income_at_once(): void
+    {
+        $this->signIn();
+        $today = today()->toDateString();
+        $this->postJson('/api/admin/sales', $this->salePayload($this->product()))->assertCreated(); // $20, cost $8
+        $spend = fn (array $extra) => $this->postJson('/api/admin/expenses', $extra + ['currency' => 'usd', 'spent_on' => $today]);
+
+        $power = $spend(['amount' => 5.5, 'note' => 'ថ្លៃភ្លើង'])->assertCreated()->json('id');
+        $ice = $spend(['amount' => 4100, 'currency' => 'khr'])->assertCreated()->assertJsonPath('amount', 1)->assertJsonPath('riel', 4100)->json('id');
+        $spend(['amount' => 30, 'note' => 'ឈ្នួល', 'spent_on' => today()->subDay()->toDateString()])->assertCreated();
+        foreach ([['amount' => 0], ['amount' => -5], ['amount' => 10.5, 'currency' => 'khr'], ['amount' => 5, 'currency' => 'eur'], ['amount' => 5, 'spent_on' => today()->addDay()->toDateString()], []] as $wrong) {
+            $spend($wrong)->assertUnprocessable();
+        }
+
+        $url = "/api/admin/reports?from={$today}&to={$today}";
+        $this->getJson($url)->assertOk()->assertJsonPath('totals.revenue', 20)->assertJsonPath('totals.expenses', 6.5)->assertJsonPath('totals.left', 13.5)->assertJsonPath('totals.profit', 12)
+            ->assertJsonPath('daily.0.expenses', 6.5)->assertJsonCount(2, 'expenses')->assertJsonPath('expenses.1.note', 'ថ្លៃភ្លើង');
+        $this->getJson('/api/admin/dashboard')->assertJsonPath('today.left', 13.5);
+        $this->getJson('/api/admin/expenses?from='.today()->subDay()->toDateString()."&to={$today}")->assertJsonPath('sum', 36.5)->assertJsonPath('total', 3)->assertJsonPath('data.0.id', $ice);
+
+        // A new rate does not change what was spent before.
+        Setting::updateOrCreate(['key' => 'exchange_rate'], ['value' => '4000']);
+        $this->putJson("/api/admin/expenses/{$ice}", ['amount' => 4100, 'currency' => 'khr', 'spent_on' => $today, 'note' => 'ទឹកកក'])->assertOk()->assertJsonPath('amount', 1)->assertJsonPath('note', 'ទឹកកក');
+        $this->putJson("/api/admin/expenses/{$ice}", ['amount' => 8000, 'currency' => 'khr', 'spent_on' => $today])->assertOk()->assertJsonPath('amount', 2);
+        $this->deleteJson("/api/admin/expenses/{$power}")->assertNoContent();
+        $this->getJson($url)->assertJsonPath('totals.left', 18);
+
+        $file = $this->get("/api/admin/reports/export?from={$today}&to={$today}")->assertOk()->baseResponse->getFile()->getPathname();
+        $book = IOFactory::load($file);
+        unlink($file);
+        $this->assertSame('ចំណាយ', $book->getSheetNames()[5]);
+        $this->assertEquals([8000, 2], array_slice($book->getSheetByName('ចំណាយ')->toArray(null, true, false)[5], 2, 2));
+        $this->assertEquals([20, 2, 18], array_slice($book->getSheetByName('ប្រចាំថ្ងៃ')->toArray(null, true, false)[5], 6));
+        $summary = collect($book->getSheetByName('សង្ខេប')->toArray(null, true, false));
+        $this->assertEquals(18, $summary->firstWhere(1, 'នៅសល់ (ចំណូល ដក ចំណាយ)')[3]);
+        $this->assertSame(2, Expense::count());
     }
 
     public function test_report_downloads_as_excel(): void

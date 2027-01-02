@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CustomerController;
+use App\Http\Controllers\Admin\ExpenseController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\KhqrController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
@@ -73,6 +74,7 @@ Route::prefix('api')->group(function () {
             Route::middleware('allow:reports')->group(function () {
                 Route::get('dashboard', [ReportController::class, 'dashboard']);
                 Route::get('reports', [ReportController::class, 'show']);
+                Route::get('reports/product', [ReportController::class, 'product']);
                 Route::get('reports/export', [ReportController::class, 'export']);
             });
             Route::middleware('allow:products')->group(function () {
@@ -92,6 +94,7 @@ Route::prefix('api')->group(function () {
                 Route::get('stock-movements', [ProductController::class, 'movements']);
                 Route::post('products/{product}/stock', [ProductController::class, 'stock']);
             });
+            Route::apiResource('expenses', ExpenseController::class)->except('show')->middleware('allow:expenses');
             Route::put('sales/{sale}/payment-method', [SaleController::class, 'changePaymentMethod'])->middleware('allow:payment_edit');
             Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->middleware('allow:sales_cancel');
             Route::put('customers/{customer}', [CustomerController::class, 'update'])->middleware('allow:customers_edit');

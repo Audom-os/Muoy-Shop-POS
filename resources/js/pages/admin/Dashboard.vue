@@ -34,6 +34,7 @@ onLive('admin', () => load().catch(() => {}));
                 <p class="text-soft">លក់បានថ្ងៃនេះ</p>
                 <p class="text-2xl leading-normal lg:text-4xl font-bold">{{ usd(data.today.revenue) }}</p>
                 <p class="num text-[15px] text-soft">{{ khr(data.today.revenue) }} <span class="whitespace-nowrap">· {{ data.today.orders }} វិក្កយបត្រ</span></p>
+                <p v-if="data.today.expenses" class="num mt-1 text-[15px]">ចំណាយ {{ usd(-data.today.expenses) }} <span class="block">នៅសល់ <b :class="data.today.left < 0 && 'text-bad'">{{ usd(data.today.left) }}</b></span></p>
             </div>
             <div>
                 <p class="text-soft">លក់បានម្សិលមិញ</p>
