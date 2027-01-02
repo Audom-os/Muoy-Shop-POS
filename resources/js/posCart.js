@@ -1,4 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue';
+import { appVersion } from './phoneApp';
 import { freePieces, priceItems } from './promo';
 
 /** What a tap on a product does on this device: 'add' puts one piece in the cart, 'ask' opens a window with the number. */
@@ -13,18 +14,21 @@ watch(tap, (now) => {
 
 /** Lives outside the page and in the tab's own storage, so the cart survives other admin pages and a reload. */
 const CART = 'muoy-pos-cart';
+// Android may close the page of the app to get memory, and with it a tab's own storage. A cart of another day is not meant any more.
+const box = appVersion ? localStorage : sessionStorage;
+const HALF_DAY = 12 * 3600000;
 const EMPTY = { items: [], extra: '', unit: '%', customer: null }; // extra: the discount typed in at the till, in unit: % or $
 function open() {
     try {
-        const saved = JSON.parse(sessionStorage.getItem(CART));
-        return Array.isArray(saved?.items) ? saved : {};
+        const { at, ...saved } = JSON.parse(box.getItem(CART)) ?? {};
+        return Array.isArray(saved.items) && Date.now() - at < HALF_DAY ? saved : {};
     } catch {
         return {};
     }
 }
 export const cart = reactive({ ...EMPTY, ...open() });
 watch(cart, () => {
-    try { sessionStorage.setItem(CART, JSON.stringify(cart)); } catch { /* it lasts until the page is closed */ }
+    try { box.setItem(CART, JSON.stringify({ ...cart, at: Date.now() })); } catch { /* it lasts until the page is closed */ }
 }, { flush: 'sync' });
 
 /** A customer with a discount of their own is chosen: promotions do not count then. */

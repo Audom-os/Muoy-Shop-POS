@@ -3,7 +3,6 @@
  * App\Http\Controllers\ServiceWorkerController. What the pages show comes from the API and is kept by resources/js/kept.js.
  */
 const APP = `muoy-app-${VERSION}`;
-const PHOTOS = 'muoy-photos';
 const SHELL = '/admin'; // the same page for every address below it
 
 async function install() {
@@ -25,7 +24,7 @@ async function install() {
 /** An open page may still need files of the version before this one. */
 async function tidy() {
     const versions = (await caches.keys()).filter((name) => name.startsWith('muoy-app-') && name !== APP);
-    await Promise.all(versions.slice(0, -1).map((name) => caches.delete(name)));
+    await Promise.all([...versions.slice(0, -1), 'muoy-photos'].map((name) => caches.delete(name))); // photos were kept here once
     await self.clients.claim();
 }
 
@@ -43,23 +42,24 @@ async function shell(request) {
     return await (await caches.open(APP)).match(SHELL) ?? fetch(request);
 }
 
-async function kept(request, name) {
+async function kept(request) {
     const found = await caches.match(request, { ignoreVary: true });
     if (found) return found;
     const answer = await fetch(request);
     if (answer.status === 200) {
         const copy = answer.clone();
-        caches.open(name).then((cache) => cache.put(request, copy)).catch(() => {}); // a full disk must not break the page
+        caches.open(APP).then((cache) => cache.put(request, copy)).catch(() => {}); // a full disk must not break the page
     }
     return answer;
 }
 
+// Photos do not pass through here: that took a lot of memory, and a second copy of each on the phone. The browser keeps
+// them by itself (PhotoController says for how long), also without Internet, and makes room when it needs some.
 self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
     if (VERSION === 'dev' || request.method !== 'GET' || url.origin !== location.origin) return;
     if (request.mode === 'navigate') {
         if (/^\/admin(\/|$)/.test(url.pathname)) event.respondWith(shell(request));
-    } else if (/^\/(build\/assets|images)\//.test(url.pathname)) event.respondWith(kept(request, APP));
-    else if (url.pathname.startsWith('/uploads/')) event.respondWith(kept(request, PHOTOS));
+    } else if (/^\/(build\/assets|images)\//.test(url.pathname)) event.respondWith(kept(request));
 });

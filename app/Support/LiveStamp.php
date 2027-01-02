@@ -28,6 +28,12 @@ class LiveStamp
         return self::of(['products', 'categories', 'orders', 'sales', 'customers', 'promotions', 'expenses']);
     }
 
+    /** What is new about the website orders: one more, one changed, or one that somebody has seen. */
+    public static function orders(): string
+    {
+        return self::hash(DB::table('orders')->selectRaw('count(*) as number, max(updated_at) as changed, sum(case when seen_at is null then 1 else 0 end) as unseen')->first());
+    }
+
     private static function of(array $tables): string
     {
         $query = DB::query();
@@ -38,7 +44,12 @@ class LiveStamp
         // Several sales can happen within the second that updated_at counts in.
         $query->selectSub(DB::table('products')->selectRaw('sum(stock)'), 'stock');
 
-        // With a key, so that nobody can work the stock out of it.
-        return substr(hash_hmac('sha256', json_encode([$query->first(), Setting::values()]), config('app.key')), 0, 16);
+        return self::hash([$query->first(), Setting::values()]);
+    }
+
+    /** With a key, so that nobody can work the stock or the sales out of it. */
+    private static function hash(mixed $facts): string
+    {
+        return substr(hash_hmac('sha256', json_encode($facts), config('app.key')), 0, 16);
     }
 }

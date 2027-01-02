@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Photo;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Product photos, where the web server has no public/uploads folder to serve them from.
@@ -13,10 +13,10 @@ class PhotoController extends Controller
 {
     public function __invoke(string $path): Response
     {
-        $disk = Storage::disk('uploads');
-        abort_unless($disk->exists($path), 404);
+        $photo = Photo::read($path);
+        abort_if($photo === null, 404);
 
-        return response($disk->get($path), 200, [
+        return response($photo, 200, [
             'Content-Type' => 'image/'.str_replace('jpg', 'jpeg', pathinfo($path, PATHINFO_EXTENSION)),
             'Cache-Control' => 'public, max-age=31536000, s-maxage=31536000, immutable',
         ]);

@@ -9,6 +9,9 @@ class Photo
 {
     public const THUMB_SIDE = 480;
 
+    /** For the shop's own pages: less than half the memory of a thumb on a phone. Made when it is asked for. */
+    public const SMALL_SIDE = 320;
+
     /** The photo as a JPEG no larger than $side, or null when it is not a readable image. */
     public static function fit(string $bytes, int $side): ?string
     {
@@ -33,6 +36,19 @@ class Photo
     public static function thumb(string $path): string
     {
         return 'thumbs/'.pathinfo($path, PATHINFO_FILENAME).'.jpg';
+    }
+
+    /** What is behind an address below /uploads, or null. */
+    public static function read(string $path): ?string
+    {
+        $disk = Storage::disk('uploads');
+        $small = str_starts_with($path, 'small/');
+        $file = $small ? 'thumbs/'.basename($path) : $path;
+        if (! $disk->exists($file)) {
+            return null;
+        }
+
+        return $small ? self::fit($disk->get($file), self::SMALL_SIDE) : $disk->get($file);
     }
 
     public static function makeThumb(string $path): bool

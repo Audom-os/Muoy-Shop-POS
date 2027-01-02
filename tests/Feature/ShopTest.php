@@ -84,7 +84,7 @@ class ShopTest extends TestCase
         $product = $this->product();
         $this->getJson('/api/admin/orders/waiting')->assertUnauthorized();
         $shop = fn () => $this->getJson('/api/live')->assertOk()->json('shop');
-        $response = $this->getJson('/api/live')->assertOk()->assertJsonCount(2);
+        $response = $this->getJson('/api/live')->assertOk()->assertJsonCount(4);
         // The CDN may only keep an answer without cookies.
         $this->assertSame([], $response->headers->getCookies());
         $this->assertStringContainsString('s-maxage=10', $response->headers->get('Cache-Control'));
@@ -103,6 +103,18 @@ class ShopTest extends TestCase
         $this->assertSame($before, $admin());
         Customer::create(['name' => 'ដារ៉ា', 'phone' => '012 345 678']);
         $this->assertNotSame($before, $admin());
+        // The same is said to everybody, without what it is.
+        $this->assertSame($admin(), $this->getJson('/api/live')->json('admin'));
+        $orders = fn () => $this->getJson('/api/live')->json('orders');
+        $before = $orders();
+        $product->moveStock(-1, 'sale');
+        $this->assertSame($before, $orders());
+        $order = Order::create(['request_key' => (string) Str::uuid(), 'order_no' => 'ORD-00001', 'name' => 'ក', 'phone' => '012', 'area' => 'siem_reap', 'address' => 'ខ', 'payment' => 'khqr', 'subtotal' => 1, 'total' => 1]);
+        $this->assertNotSame($before, $new = $orders());
+        Order::markSeen([$order->id]); // the other devices stop ringing
+        $this->assertNotSame($new, $orders());
+        $set = $shop();
+        Customer::create(['name' => 'សុខា', 'phone' => '012 345 679']);
         // A customer of the shop is nothing for the website.
         $this->assertSame($set, $shop());
     }
@@ -970,7 +982,10 @@ class ShopTest extends TestCase
             $this->assertStringContainsString('immutable', $photo->headers->get('Cache-Control'));
             $this->assertEmpty($photo->headers->getCookies());
         }
+        $small = str_replace('/thumbs/', '/small/', $thumb);
+        $this->assertSame([320, 213], array_slice(getimagesizefromstring($this->get($small)->assertOk()->assertHeader('Content-Type', 'image/jpeg')->content()), 0, 2));
         $this->get('/uploads/products/missing.jpg')->assertNotFound();
+        $this->get('/uploads/small/missing.jpg')->assertNotFound();
 
         $product = $this->product(['images' => [$path]]);
         $this->deleteJson("/api/admin/products/{$product->id}")->assertNoContent();

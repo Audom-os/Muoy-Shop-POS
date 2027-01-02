@@ -8,7 +8,7 @@ import DiscountInput from '../../components/DiscountInput.vue';
 import DraftList from '../../components/DraftList.vue';
 import Icon from '../../components/Icon.vue';
 import LocalNotice from '../../components/LocalNotice.vue';
-import LoadMore from '../../components/LoadMore.vue';
+import LazyRows from '../../components/LazyRows.vue';
 import Modal from '../../components/Modal.vue';
 import NetNotice from '../../components/NetNotice.vue';
 import OrderAlarm from '../../components/OrderAlarm.vue';
@@ -30,13 +30,8 @@ const CameraScan = defineAsyncComponent(() => import('../../components/CameraSca
 
 const waiting = useNewOrders();
 const filters = reactive({ search: '', category: '' });
-// The items are on this device already. Only as many tiles as can be seen are drawn.
-const STEP = 48;
-const shown = ref(STEP);
 const loading = ref(true);
 const found = computed(() => findItems(filters));
-const page = computed(() => (ready.value ? { data: found.value.slice(0, shown.value), current_page: Math.ceil(shown.value / STEP), last_page: Math.ceil(found.value.length / STEP) } : null));
-const more = () => { if (shown.value < found.value.length) shown.value += STEP; };
 const refresh = () => refreshCatalogue().catch(() => {});
 openCatalogue().finally(() => { loading.value = false; });
 onLive('admin', refresh);
@@ -58,10 +53,7 @@ onBeforeUnmount(() => { holdPage.value = false; });
 if (!shop.ready) loadShop().catch(() => {}); // the list says it when nothing can be loaded
 
 // A new search or category starts at the top of the list again.
-watch(filters, () => {
-    shown.value = STEP;
-    list.value?.scrollTo(0, 0);
-});
+watch(filters, () => list.value?.scrollTo(0, 0));
 
 /** A barcode scanner types the code and presses Enter. */
 async function scan() {
@@ -142,7 +134,6 @@ function paid(result) {
     sale.value = result;
     clearCart();
     filters.search = '';
-    shown.value = STEP;
 }
 
 // The server has written the sale on the screen: now it has its invoice number.
@@ -221,16 +212,13 @@ const chip = (on) => ['min-h-11 shrink-0 rounded-lg border px-4 text-[15px]', on
                 <button type="button" class="icon-btn my-3 mr-3 size-11 border border-line bg-white text-ink sm:mr-4" :aria-label="`ពេលចុចលើទំនិញ៖ ${TAPS.find(([key]) => key === tap)[1]}។ ចុចដើម្បីប្ដូរ`" @click="tapping = true"><Icon name="gear" /></button>
                 </div>
                 <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-4">
-                    <p v-if="!page" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
-                    <div v-else-if="!page.data.length" class="mx-auto max-w-sm space-y-3 py-16 text-center">
+                    <p v-if="!ready" class="py-20 text-center text-soft">{{ loading ? 'កំពុងផ្ទុក…' : 'មិនអាចផ្ទុកបានទេ' }}</p>
+                    <div v-else-if="!found.length" class="mx-auto max-w-sm space-y-3 py-16 text-center">
                         <p class="text-lg wrap-anywhere">{{ filters.search.trim() ? `រកមិនឃើញ «${filters.search.trim()}»` : 'មិនទាន់មានទំនិញទេ' }}</p>
                         <button v-if="filters.category && filters.search.trim()" type="button" class="btn btn-line w-full" @click="filters.category = ''"><Icon name="search" />រកក្នុងប្រភេទទាំងអស់</button>
                         <button v-if="may('products')" type="button" class="btn btn-dark w-full" @click="adding = true"><Icon name="plus" />បន្ថែមទំនិញថ្មី</button>
                     </div>
-                    <div v-else class="tile-grid">
-                        <ProductTile v-for="p in page.data" :key="p.id" :product="p" :quantity="quantityOf(p)" @add="tapped" />
-                    </div>
-                    <LoadMore :page="page" :loading="loading" @more="more" />
+                    <LazyRows v-else v-slot="{ item }" :items="found" grid="tile-grid"><ProductTile :product="item" :quantity="quantityOf(item)" @add="tapped" /></LazyRows>
                 </div>
                 <button v-if="count" type="button" class="btn btn-dark m-3 mt-0 min-h-14 shrink-0 justify-between text-lg lg:hidden" @click="cartOpen = true"><span class="flex items-center gap-2"><Icon name="cart" />មើលកន្ត្រក ({{ count }})</span><b class="num">{{ usd(total) }}</b></button>
             </main>

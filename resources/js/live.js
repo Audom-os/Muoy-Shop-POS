@@ -7,6 +7,7 @@ import { loadShop, shop } from './store';
  * the website is loaded when that disturbs nobody.
  */
 const EVERY = 30000;
+const OFTEN = 20000; // while someone waits for orders
 const IDLE = 20000; // nobody has touched the page for this long
 const MARK = 'muoy-version';
 
@@ -17,6 +18,16 @@ const seen = {};
 export function noteStamp(area, stamp) {
     if (stamp && seen[area] && seen[area] !== stamp) changes[area]++;
     if (stamp) seen[area] = stamp;
+}
+
+/** For who waits for orders: told what the server said each time, and whether to ask also while the page is out of view. */
+const waiters = new Set();
+let last = null;
+export function awaitNews(waiter) {
+    waiters.add(waiter);
+    if (last) waiter.told(last);
+    look();
+    return () => waiters.delete(waiter);
 }
 
 /** For pages: calls refresh() when something changed, for as long as the page is open. */
@@ -44,7 +55,10 @@ function renew(url) {
     return true;
 }
 
-const free = () => !typed && !holdPage.value && !document.querySelector('dialog[open]') && Date.now() - touched > IDLE;
+const idle = () => !holdPage.value && !document.querySelector('dialog[open]');
+const free = () => !typed && idle() && Date.now() - touched > IDLE;
+/** Whether the page can be closed without losing anything. The POS keeps its cart itself. */
+export const nothingToLose = () => idle() && (!typed || location.pathname === '/admin/pos');
 
 /** Pages of the shop's own area open from this device (sw.js). Those of a new version must be here before a reload helps. */
 const worker = navigator.serviceWorker;
@@ -73,10 +87,18 @@ function keepPages() {
     }, 3000);
 }
 
+let looked = 0;
 async function look() {
-    if (document.visibilityState !== 'visible') return;
+    const seen = document.visibilityState === 'visible';
+    if (!seen && ![...waiters].some((w) => w.always())) return;
+    if (Date.now() - looked < 1000) return; // several reasons at once are one question
+    looked = Date.now();
     const now = await api.get('live', null, { timeout: 10000 }).catch(() => null); // the next look comes soon
     if (!now) return;
+    last = now;
+    for (const waiter of waiters) waiter.told(now);
+    noteStamp('admin', now.admin);
+    if (!seen) return noteStamp('shop', now.shop);
     if (mine && now.app !== mine && await arrived(now.app)) waiting = now.app;
     if (free() && renew()) return;
     noteStamp('shop', now.shop);
@@ -105,7 +127,7 @@ export function startLive(router) {
 
     onLive('shop', () => { if (shop.ready) loadShop().catch(() => {}); });
     look();
-    setInterval(look, EVERY);
+    setInterval(() => { if (Date.now() - looked > (waiters.size ? OFTEN : EVERY) - 1000) look(); }, 5000);
     setInterval(() => { if (!net.online) look(); }, 8000);
     document.addEventListener('visibilitychange', look);
     window.addEventListener('online', look);

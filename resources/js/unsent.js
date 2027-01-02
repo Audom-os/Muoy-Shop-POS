@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import api, { net } from './api';
 import { dropSale, keepSale, keptSales } from './kept';
+import { nothingToLose } from './live';
 import { auth } from './store';
 
 /**
@@ -8,6 +9,8 @@ import { auth } from './store';
  * stay here until it is back. Each carries its own key: sent twice, it is still written once.
  */
 export const unsent = ref([]); // { key, no, at, payload, sale, error }
+/** The app asks this after a long while in the background, before it closes the page to give its memory back (lib/shop_page.dart there). */
+window.muoyMayRest = () => !unsent.value.length && nothingToLose();
 /** The newest sale that reached the server: { key, sale }. */
 export const lastSent = shallowRef(null);
 const SLOW = 8000; // until then a sale is simply on its way

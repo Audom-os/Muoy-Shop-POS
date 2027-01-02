@@ -114,7 +114,7 @@ Route::prefix('api')->group(function () {
 
 // Without «web»: a photo sent with a session cookie could not be kept by browsers and the CDN.
 Route::get('uploads/{path}', PhotoController::class)->withoutMiddleware('web')
-    ->where('path', '(products|thumbs)/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)');
+    ->where('path', '(products|thumbs|small)/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)');
 
 Route::get('sw.js', ServiceWorkerController::class)->withoutMiddleware('web');
 
